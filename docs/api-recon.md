@@ -168,6 +168,9 @@ The feed is in good shape overall — the game payload is comprehensive and ever
 plate-appearance outcome is correctly typed. The items below are edges to handle, not
 evidence of a bad source.
 
+**This section is the living registry of provider quirks.** When implementation work
+turns up a new one, record it here — code comments cite these items by name.
+
 1. **`event_type: "unknown"` mostly means "not a batting outcome."** 30 of 108 plays carry
    it, but ~22 are roster moves (`Jacqui Reynolds to p for Rakyung Kim.`,
    `Elodie Ciamarro pinch hit for Keira Izumi.`, `Katherine Murphy to lf.`) and ~5 are
@@ -200,6 +203,27 @@ evidence of a bad source.
    websocket frames**, so it is baked in upstream of the proxy, not a transport artifact.
    Capturing more carefully cannot fix it — a reference site needs a curated
    name-correction table, and player identity should key on `players[].id`, never on name.
+8. **Zero-valued stat keys are omitted.** Per-player `hitting`/`pitching` objects carry
+   only nonzero counting stats (plus precomputed rate stats): a batter who never walked
+   has no `bb` key, and a pitcher who faced six batters over two perfect innings has no
+   `h`, `r`, `er`, or `bb`. An absent key means 0, so ingestion must default rather than
+   error, and a boxscore line alone can't distinguish "zero" from "not tracked" — full
+   derived completeness comes from play-by-play (the PBP derivation ticket).
+9. **Bench players who never appeared have `id: ""`.** They arrive with `name`,
+   `uniform`, `bats`/`throws`, but an empty `id`, empty `position`, `spot: "0"`, and no
+   stat sub-objects. There is nothing to key on, so boxscore ingestion drops them; the
+   player universe only accumulates players who actually appear. (`starters[]` entries
+   carry no ids either — only name/uniform/position/spot.)
+10. **`so` is total strikeouts; `kl` is the looking subset.** Verified against the
+    2026-08-02 SF@BOS play-by-play: away narratives show 4 strikeouts (3 looking,
+    1 swinging) against totals `so: 4, kl: 3`; home shows 6 (4 looking) against
+    `so: 6, kl: 4`. Render `so` as the box score SO column; don't add them.
+11. **Team naming is inconsistent across records, and boxscores are the best source.**
+    The games index mixes real franchise names ("New York Heights"), Presto's internal
+    `<City> WPBL` form (also used by `presto_data.rpi.teamName`), and outright blanks —
+    sometimes for the same team id across entries. Boxscore `teams[].name` carried the
+    real franchise name in every snapshot observed so far. Identity must key on team id;
+    display names upgrade placeholder → real and never downgrade (`TeamNames.ShouldReplace`).
 
 ## Implications for ingestion
 
@@ -217,7 +241,4 @@ evidence of a bad source.
 ## Open questions
 
 - Do `game_type` values other than `regular` appear (postseason, exhibition)?
-- **Team naming is inconsistent across records** — the schedule carries both
-  "New York Heights" / "San Francisco Firebells" and "New York WPBL" / "San Francisco WPBL"
-  for the same franchises, and `presto_data.rpi.teamName` uses the `<City> WPBL` form.
   Canonicalize on `team_id`, never on name.

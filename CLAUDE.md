@@ -13,3 +13,9 @@ The five canonical triage roles, each using its default label string. See `docs/
 ### Domain docs
 
 Single-context — `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Provider quirks
+
+Facts and edge cases about the Presto feed live in `docs/api-recon.md` § "Data quality
+caveats" — the living registry. When you discover a new quirk of the upstream data,
+record it there in the same pass as the code that handles it.
