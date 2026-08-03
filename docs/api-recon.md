@@ -229,6 +229,18 @@ turns up a new one, record it here — code comments cite these items by name.
     sometimes for the same team id across entries. Boxscore `teams[].name` carried the
     real franchise name in every snapshot observed so far. Identity must key on team id;
     display names upgrade placeholder → real and never downgrade (`TeamNames.ShouldReplace`).
+13. **`pitch_events[]` is derived, and its labels are wrong for two of the six codes.**
+    Each play's `pitch_events` is exactly its `pitch_sequence` string re-encoded one entry
+    per character (verified across all 502 archived games with plays: codes concatenate
+    back to the string, numbering is contiguous) — it adds no information. The proxy's
+    `type`/`description` enrichment mislabels `P` as `pitchout` (~24.8k occurrences,
+    absurd) and leaves `K` as `unknown`. Verified against outcomes: `P` terminates every
+    ball-in-play event and never appears mid-sequence, so it means **ball put in play**;
+    `K` ends every called-third-strike strikeout, so it means **called strike** (`B` ends
+    every walk, `S` ends swinging strikeouts). Full map: `B` ball, `K` called strike,
+    `S` swinging strike, `F` foul, `P` in play, `H` hit by pitch (192 occurrences, matches
+    the 192 `hit_by_pitch` events exactly). Trust the code characters (`PitchCodes` owns
+    the mapping); discard the proxy's labels.
 
 ## Implications for ingestion
 

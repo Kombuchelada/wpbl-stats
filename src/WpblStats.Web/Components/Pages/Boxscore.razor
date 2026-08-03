@@ -116,6 +116,37 @@ else
             </tbody>
         </table>
     }
+
+    @if (_plays.Count > 0)
+    {
+        <section class="play-by-play">
+            <h2>Play-by-play</h2>
+            @foreach (var halfInning in _plays.GroupBy(p => (p.Inning, p.Half)))
+            {
+                <section class="half-inning"
+                         data-half-inning="@($"{halfInning.Key.Half.ToString().ToLowerInvariant()}-{halfInning.Key.Inning}")">
+                    <h3>@Display.HalfInningLabel(halfInning.Key.Half, halfInning.Key.Inning)</h3>
+                    <ol class="plays">
+                        @foreach (var play in halfInning)
+                        {
+                            <li data-play-sequence="@play.Sequence">
+                                <span class="narrative">@play.Narrative</span>
+                                @if (play.Pitches.Count > 0)
+                                {
+                                    <span class="pitch-sequence">
+                                        @foreach (var pitch in play.Pitches.OrderBy(p => p.Sequence))
+                                        {
+                                            <abbr title="@PitchCodes.Describe(pitch.Code)">@pitch.Code</abbr>
+                                        }
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ol>
+                </section>
+            }
+        </section>
+    }
 }
 
 @code {
@@ -126,6 +157,7 @@ else
     private Linescore? _homeLinescore;
     private IReadOnlyList<BattingLine> _battingLines = [];
     private IReadOnlyList<PitchingLine> _pitchingLines = [];
+    private IReadOnlyList<Play> _plays = [];
 
     private int InningCount => Math.Max(
         _awayLinescore?.InningRuns.Count ?? 0, _homeLinescore?.InningRuns.Count ?? 0);
@@ -158,6 +190,14 @@ else
             .Include(l => l.Player)
             .Where(l => l.GameId == _game.Id)
             .OrderBy(l => l.AppearanceOrder)
+            .ToListAsync();
+
+        // Sequence order is game order; half-innings are contiguous within it, so
+        // grouping the ordered list by (inning, half) yields half-innings in game order.
+        _plays = await Db.Plays.AsNoTracking()
+            .Include(p => p.Pitches)
+            .Where(p => p.GameId == _game.Id)
+            .OrderBy(p => p.Sequence)
             .ToListAsync();
     }
 }

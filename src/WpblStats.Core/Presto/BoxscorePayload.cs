@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using WpblStats.Core.Domain;
 
 namespace WpblStats.Core.Presto;
 
@@ -19,6 +20,13 @@ public sealed class BoxscorePayload
     /// <summary>Null iff <see cref="IsEmptyShell"/> — the shell carries no team data worth keeping.</summary>
     public required BoxscoreTeam? AwayTeam { get; init; }
     public required BoxscoreTeam? HomeTeam { get; init; }
+
+    /// <summary>
+    /// Play-by-play in game order; empty for shells and games without play data. Mixes
+    /// plate-appearance outcomes with substitutions and baserunning annotations
+    /// (docs/api-recon.md caveat 1) — this is the raw stream, unfiltered.
+    /// </summary>
+    public required IReadOnlyList<BoxscorePlay> Plays { get; init; }
 
     /// <summary>
     /// The provider serves pre-game "empty shell" boxscores for unplayed (and ghost)
@@ -48,6 +56,46 @@ public sealed class BoxscorePayload
             SourceUpdatedAt = wire.SourceUpdatedAt,
             AwayTeam = isShell ? null : ToTeam(wire, "away"),
             HomeTeam = isShell ? null : ToTeam(wire, "home"),
+            Plays = isShell ? [] : (wire.Plays ?? []).Select(p => ToPlay(p, wire.GameId)).ToList(),
+        };
+    }
+
+    private static BoxscorePlay ToPlay(WirePlay wire, string gameId)
+    {
+        if (string.IsNullOrEmpty(wire.TeamId))
+            throw new FormatException($"Play {wire.Sequence} is missing 'team_id' (game_id: '{gameId}').");
+
+        return new BoxscorePlay
+        {
+            Sequence = wire.Sequence,
+            Inning = wire.Inning,
+            Half = wire.Half switch
+            {
+                "top" => InningHalf.Top,
+                "bottom" => InningHalf.Bottom,
+                _ => throw new FormatException(
+                    $"Play {wire.Sequence} has unrecognized half '{wire.Half}' (game_id: '{gameId}')."),
+            },
+            BattingTeamId = wire.TeamId,
+            BatterName = wire.BatterName ?? "",
+            PitcherName = wire.PitcherName ?? "",
+            Outs = wire.Outs,
+            // The wire's bases_occupied/bases_loaded aggregates are dropped: verified
+            // across every archived play to derive exactly from the three runner fields.
+            RunnerOnFirst = wire.FirstBase ?? "",
+            RunnerOnSecond = wire.SecondBase ?? "",
+            RunnerOnThird = wire.ThirdBase ?? "",
+            Narrative = wire.Narrative ?? "",
+            EventType = wire.EventType ?? "",
+            IsHit = wire.IsHit,
+            IsScoringPlay = wire.IsScoringPlay,
+            RunsScored = wire.RunsScored,
+            // The wire's pitch_events[] is the same string re-encoded, with unreliable
+            // labels (docs/api-recon.md caveat 13) — the code characters are the record.
+            PitchSequence = wire.PitchSequence ?? "",
+            Balls = wire.Balls,
+            Strikes = wire.Strikes,
+            Fouls = wire.Fouls,
         };
     }
 
@@ -130,6 +178,30 @@ public sealed class BoxscorePayload
         [JsonPropertyName("game_status")] public string? GameStatus { get; set; }
         [JsonPropertyName("source_updated_at")] public DateTimeOffset? SourceUpdatedAt { get; set; }
         [JsonPropertyName("teams")] public List<WireTeam>? Teams { get; set; }
+        [JsonPropertyName("plays")] public List<WirePlay>? Plays { get; set; }
+    }
+
+    private sealed class WirePlay
+    {
+        [JsonPropertyName("sequence")] public int Sequence { get; set; }
+        [JsonPropertyName("inning")] public int Inning { get; set; }
+        [JsonPropertyName("half")] public string? Half { get; set; }
+        [JsonPropertyName("team_id")] public string? TeamId { get; set; }
+        [JsonPropertyName("batter_name")] public string? BatterName { get; set; }
+        [JsonPropertyName("pitcher_name")] public string? PitcherName { get; set; }
+        [JsonPropertyName("outs")] public int Outs { get; set; }
+        [JsonPropertyName("first_base")] public string? FirstBase { get; set; }
+        [JsonPropertyName("second_base")] public string? SecondBase { get; set; }
+        [JsonPropertyName("third_base")] public string? ThirdBase { get; set; }
+        [JsonPropertyName("narrative")] public string? Narrative { get; set; }
+        [JsonPropertyName("event_type")] public string? EventType { get; set; }
+        [JsonPropertyName("is_hit")] public bool IsHit { get; set; }
+        [JsonPropertyName("is_scoring_play")] public bool IsScoringPlay { get; set; }
+        [JsonPropertyName("runs_scored")] public int RunsScored { get; set; }
+        [JsonPropertyName("pitch_sequence")] public string? PitchSequence { get; set; }
+        [JsonPropertyName("balls")] public int Balls { get; set; }
+        [JsonPropertyName("strikes")] public int Strikes { get; set; }
+        [JsonPropertyName("fouls")] public int Fouls { get; set; }
     }
 
     private sealed class WireTeam
@@ -194,6 +266,50 @@ public sealed class BoxscorePlayer
 
     public required BoxscoreBattingLine? Batting { get; init; }
     public required BoxscorePitchingLine? Pitching { get; init; }
+}
+
+/// <summary>
+/// One entry of the play-by-play stream: a plate-appearance outcome, substitution, or
+/// baserunning annotation. Batter and pitcher arrive as names only — the provider gives
+/// plays no player ids.
+/// </summary>
+public sealed class BoxscorePlay
+{
+    /// <summary>The provider's 1-based play order across the whole game.</summary>
+    public required int Sequence { get; init; }
+
+    public required int Inning { get; init; }
+    public required InningHalf Half { get; init; }
+
+    /// <summary>Provider id of the batting team.</summary>
+    public required string BattingTeamId { get; init; }
+
+    public required string BatterName { get; init; }
+    public required string PitcherName { get; init; }
+
+    /// <summary>Outs when the play begins.</summary>
+    public required int Outs { get; init; }
+
+    /// <summary>Runner names at the start of the play; empty for an unoccupied base.</summary>
+    public required string RunnerOnFirst { get; init; }
+    public required string RunnerOnSecond { get; init; }
+    public required string RunnerOnThird { get; init; }
+
+    public required string Narrative { get; init; }
+
+    /// <summary>Provider event type, e.g. "strikeout", "double" — "unknown" for substitutions and annotations.</summary>
+    public required string EventType { get; init; }
+
+    public required bool IsHit { get; init; }
+    public required bool IsScoringPlay { get; init; }
+    public required int RunsScored { get; init; }
+
+    /// <summary>Pitch codes in pitch order, e.g. "KFBS" (see <see cref="PitchCodes"/>); empty for non-pitch entries.</summary>
+    public required string PitchSequence { get; init; }
+
+    public required int Balls { get; init; }
+    public required int Strikes { get; init; }
+    public required int Fouls { get; init; }
 }
 
 public sealed class BoxscoreBattingLine

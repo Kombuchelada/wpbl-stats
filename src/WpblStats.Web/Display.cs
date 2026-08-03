@@ -14,4 +14,16 @@ public static class Display
 
     public static string StartLabel(DateTimeOffset? scheduledStart) =>
         scheduledStart?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "TBD";
+
+    public static string HalfInningLabel(InningHalf half, int inning) =>
+        $"{(half == InningHalf.Top ? "Top" : "Bottom")} {Ordinal(inning)}";
+
+    private static string Ordinal(int number) => number switch
+    {
+        _ when number % 100 is 11 or 12 or 13 => $"{number}th",
+        _ when number % 10 == 1 => $"{number}st",
+        _ when number % 10 == 2 => $"{number}nd",
+        _ when number % 10 == 3 => $"{number}rd",
+        _ => $"{number}th",
+    };
 }

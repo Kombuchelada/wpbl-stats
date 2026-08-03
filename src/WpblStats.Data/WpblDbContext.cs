@@ -12,6 +12,8 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<Linescore> Linescores => Set<Linescore>();
     public DbSet<BattingLine> BattingLines => Set<BattingLine>();
     public DbSet<PitchingLine> PitchingLines => Set<PitchingLine>();
+    public DbSet<Play> Plays => Set<Play>();
+    public DbSet<Pitch> Pitches => Set<Pitch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -66,6 +68,21 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);
             line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<Play>(play =>
+        {
+            play.HasIndex(p => new { p.GameId, p.Sequence }).IsUnique();
+            play.HasOne(p => p.Game).WithMany().HasForeignKey(p => p.GameId);
+            play.HasOne(p => p.Team).WithMany().HasForeignKey(p => p.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            play.Property(p => p.Half).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<Pitch>(pitch =>
+        {
+            pitch.HasIndex(p => new { p.PlayId, p.Sequence }).IsUnique();
+            pitch.HasOne(p => p.Play).WithMany(p => p.Pitches).HasForeignKey(p => p.PlayId);
         });
     }
 }

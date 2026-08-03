@@ -181,6 +181,32 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("Linescores");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.Pitch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PlayId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("Pitches");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.PitchingLine", b =>
                 {
                     b.Property<int>("Id")
@@ -230,6 +256,93 @@ namespace WpblStats.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("PitchingLines");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.Play", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Balls")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BatterName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Fouls")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Half")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Inning")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsHit")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsScoringPlay")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Narrative")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Outs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PitchSequence")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PitcherName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RunnerOnFirst")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RunnerOnSecond")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RunnerOnThird")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("RunsScored")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Strikes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("GameId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("Plays");
                 });
 
             modelBuilder.Entity("WpblStats.Core.Domain.Player", b =>
@@ -380,6 +493,17 @@ namespace WpblStats.Data.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.Pitch", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Play", "Play")
+                        .WithMany("Pitches")
+                        .HasForeignKey("PlayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Play");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.PitchingLine", b =>
                 {
                     b.HasOne("WpblStats.Core.Domain.Game", "Game")
@@ -407,6 +531,25 @@ namespace WpblStats.Data.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.Play", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.Team", b =>
                 {
                     b.HasOne("WpblStats.Core.Domain.Season", "Season")
@@ -416,6 +559,11 @@ namespace WpblStats.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Season");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.Play", b =>
+                {
+                    b.Navigation("Pitches");
                 });
 #pragma warning restore 612, 618
         }

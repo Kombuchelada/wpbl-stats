@@ -5,8 +5,8 @@ using WpblStats.Core.Presto;
 namespace WpblStats.Data;
 
 /// <summary>
-/// Upserts a boxscore snapshot — players, per-player game lines, and linescores — keyed on
-/// provider ids. Idempotent: re-ingesting the same payload changes nothing, and a snapshot
+/// Upserts a boxscore snapshot — players, per-player game lines, linescores, and
+/// play-by-play — keyed on provider ids. Idempotent: re-ingesting the same payload changes nothing, and a snapshot
 /// older than what the game already carries (per the provider's <c>source_updated_at</c>)
 /// never regresses it. The newest snapshot wins wholesale: lines it no longer contains are
 /// deleted, so post-hoc corrections replace stale rows instead of leaving them behind.
@@ -42,8 +42,9 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
         var pitchingLines = await db.PitchingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
             .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
 
-        UpsertTeam(game, ResolveTeam(game, payload.AwayTeam), payload.AwayTeam, players, linescores, battingLines, pitchingLines);
-        UpsertTeam(game, ResolveTeam(game, payload.HomeTeam), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
+        UpsertTeam(game, ResolveTeam(game, payload.AwayTeam.TeamId, "Boxscore team"), payload.AwayTeam, players, linescores, battingLines, pitchingLines);
+        UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
+        await UpsertPlaysAsync(game, payload, cancellationToken);
 
         // Lines the newest snapshot no longer contains are stale corrections.
         db.BattingLines.RemoveRange(battingLines.Values);
@@ -54,17 +55,17 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
     }
 
     /// <summary>
-    /// Matches the payload team to the game's teams by provider id — never by side alone,
-    /// so a mismatched payload fails loudly instead of attributing lines to the wrong team.
+    /// Matches a provider team id to the game's teams — never by side alone, so a
+    /// mismatched payload fails loudly instead of attributing rows to the wrong team.
     /// </summary>
-    private static Team ResolveTeam(Game game, BoxscoreTeam entry)
+    private static Team ResolveTeam(Game game, string providerTeamId, string subject)
     {
-        if (game.AwayTeam!.ProviderId == entry.TeamId)
+        if (game.AwayTeam!.ProviderId == providerTeamId)
             return game.AwayTeam;
-        if (game.HomeTeam!.ProviderId == entry.TeamId)
+        if (game.HomeTeam!.ProviderId == providerTeamId)
             return game.HomeTeam;
         throw new InvalidOperationException(
-            $"Boxscore team '{entry.TeamId}' does not match either team of game '{game.ProviderId}'.");
+            $"{subject} '{providerTeamId}' does not match either team of game '{game.ProviderId}'.");
     }
 
     private void UpsertTeam(
@@ -141,6 +142,57 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
         line.RunsBattedIn = batting.RunsBattedIn;
         line.Walks = batting.Walks;
         line.Strikeouts = batting.Strikeouts;
+    }
+
+    private async Task UpsertPlaysAsync(Game game, BoxscorePayload payload, CancellationToken cancellationToken)
+    {
+        var existing = await db.Plays.Include(p => p.Pitches).Where(p => p.GameId == game.Id)
+            .ToDictionaryAsync(p => p.Sequence, cancellationToken);
+
+        foreach (var entry in payload.Plays)
+        {
+            // Matched plays leave the dictionary; leftovers are stale and get deleted.
+            if (!existing.Remove(entry.Sequence, out var play))
+            {
+                play = new Play { Game = game, Sequence = entry.Sequence };
+                db.Plays.Add(play);
+            }
+
+            var battingTeam = ResolveTeam(game, entry.BattingTeamId, $"Play {entry.Sequence} batting team");
+
+            // The pitch rows unpack the code string; rebuild them only when it changes.
+            if (play.PitchSequence != entry.PitchSequence)
+            {
+                db.Pitches.RemoveRange(play.Pitches);
+                play.Pitches = entry.PitchSequence
+                    .Select((code, index) => new Pitch { Play = play, Sequence = index + 1, Code = code.ToString() })
+                    .ToList();
+            }
+
+            play.Team = battingTeam;
+            play.Inning = entry.Inning;
+            play.Half = entry.Half;
+            play.BatterName = entry.BatterName;
+            play.PitcherName = entry.PitcherName;
+            play.Outs = entry.Outs;
+            play.RunnerOnFirst = entry.RunnerOnFirst;
+            play.RunnerOnSecond = entry.RunnerOnSecond;
+            play.RunnerOnThird = entry.RunnerOnThird;
+            play.Narrative = entry.Narrative;
+            play.EventType = entry.EventType;
+            play.IsHit = entry.IsHit;
+            play.IsScoringPlay = entry.IsScoringPlay;
+            play.RunsScored = entry.RunsScored;
+            play.PitchSequence = entry.PitchSequence;
+            play.Balls = entry.Balls;
+            play.Strikes = entry.Strikes;
+            play.Fouls = entry.Fouls;
+        }
+
+        // Plays the newest snapshot no longer contains are stale corrections.
+        foreach (var stale in existing.Values)
+            db.Pitches.RemoveRange(stale.Pitches);
+        db.Plays.RemoveRange(existing.Values);
     }
 
     private void UpsertPitchingLine(
