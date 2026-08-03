@@ -67,13 +67,25 @@ wss://stats.womensprobaseballleague.com/v1/ws?channels=game:<id>,boxscore:<id>
 
 Same host, no auth, channels comma-joined and URL-encoded. Observed envelope types:
 
-| `envelope.type` | Meaning |
-| --- | --- |
-| `subscribed` | subscription ack |
-| `game_snapshot` | full game-state push on connect |
-| `boxscore_snapshot` | full boxscore push on connect |
-| `boxscore_updated` | boxscore change (see below — not a patch) |
-| `tracking_activity_updated` | TrackMan item, in `data.new_value` |
+| `envelope.type` | Channel | Meaning |
+| --- | --- | --- |
+| `subscribed` | — | subscription ack |
+| `game_snapshot` | game | full game-state push on connect |
+| `boxscore_snapshot` | boxscore | full boxscore push on connect |
+| `boxscore_updated` | boxscore | boxscore change (see below — not a patch) |
+| `status_changed` | game | `entity_type: game_state`, scalar diff, e.g. `"In Progress - Top of 3rd"` → `"…Bottom of 3rd"` |
+| `score_changed` | game | `entity_type: game_state`, scalar diff |
+| `tracking_activity_updated` | boxscore | TrackMan item, in `data.new_value` — never observed |
+
+`status_changed` and `score_changed` were not visible in the JS bundle and only
+turned up once a capture was left running against a live game. Assume the list above
+is still incomplete: archive every frame regardless of `type`, which is what
+`tools/capture.py` does.
+
+The two `game`-channel events are **cheap scalar diffs** — `old_value` and `new_value`
+are plain strings, a few hundred bytes. Only `boxscore_updated` carries the heavy
+payload. If a future consumer needs live score and inning without the 77 KB, subscribing
+to `game:<id>` alone is enough.
 
 Every envelope carries:
 
