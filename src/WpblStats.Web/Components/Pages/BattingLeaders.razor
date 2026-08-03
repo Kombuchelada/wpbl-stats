@@ -85,9 +85,7 @@
         new("ops", "OPS", true, r => r.Ops, r => Display.Rate3(r.Ops)),
     ];
 
-    // The player and team columns need no glossary entry.
-    private static readonly IReadOnlyList<string> LegendKeys =
-        Columns.Skip(2).Select(c => c.Header).ToList();
+    private static readonly IReadOnlyList<string> LegendKeys = Leaderboards.LegendKeys(Columns);
 
     private LeaderboardColumn<SeasonBattingLine> _sort = Columns.First(c => c.Key == "avg");
     private bool _descending = true;

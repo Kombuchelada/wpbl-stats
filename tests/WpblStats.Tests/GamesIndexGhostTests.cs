@@ -26,6 +26,7 @@ public sealed class GamesIndexGhostTests(PostgresFixture postgres)
 
         // The archived snapshot holds 32 entries; only the ghost lacks team ids.
         Assert.Equal(31, payload.Games.Count);
+        Assert.Equal(1, payload.SkippedGhostEntries);
         Assert.DoesNotContain(payload.Games, g => g.GameId == GhostGameId);
     }
 

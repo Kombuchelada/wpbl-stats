@@ -78,9 +78,7 @@
         new("kbb", "K/BB", true, r => r.StrikeoutsPerWalk, r => Display.Fixed2(r.StrikeoutsPerWalk)),
     ];
 
-    // The player and team columns need no glossary entry.
-    private static readonly IReadOnlyList<string> LegendKeys =
-        Columns.Skip(2).Select(c => c.Header).ToList();
+    private static readonly IReadOnlyList<string> LegendKeys = Leaderboards.LegendKeys(Columns);
 
     private LeaderboardColumn<SeasonPitchingLine> _sort = Columns.First(c => c.Key == "era");
     private bool _descending;

@@ -14,6 +14,10 @@ public sealed record LeaderboardColumn<TRow>(
 
 public static class Leaderboards
 {
+    /// <summary>Legend abbreviations for a column set — every stat column after player and team.</summary>
+    public static IReadOnlyList<string> LegendKeys<TRow>(IEnumerable<LeaderboardColumn<TRow>> columns) =>
+        columns.Skip(2).Select(c => c.Header).ToList();
+
     /// <summary>Sorts with undefined values last, ties broken by the tiebreak key.</summary>
     public static IReadOnlyList<TRow> Sort<TRow>(
         IEnumerable<TRow> rows,

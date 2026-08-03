@@ -39,23 +39,23 @@
         </thead>
         <tbody>
             <tr>
-                <td>@Bat(l => l.Games)</td>
-                <td>@Bat(l => l.PlateAppearances)</td>
-                <td>@Bat(l => l.AtBats)</td>
-                <td>@Bat(l => l.Runs)</td>
-                <td>@Bat(l => l.Hits)</td>
-                <td>@Bat(l => l.Doubles)</td>
-                <td>@Bat(l => l.Triples)</td>
-                <td>@Bat(l => l.HomeRuns)</td>
-                <td>@Bat(l => l.RunsBattedIn)</td>
-                <td>@Bat(l => l.Walks)</td>
-                <td>@Bat(l => l.Strikeouts)</td>
-                <td>@Bat(l => l.StolenBases)</td>
-                <td>@Bat(l => l.CaughtStealing)</td>
-                <td>@BatRate(l => l.BattingAverage)</td>
-                <td>@BatRate(l => l.OnBasePercentage)</td>
-                <td>@BatRate(l => l.Slugging)</td>
-                <td>@BatRate(l => l.Ops)</td>
+                <td>@BattingCell(l => l.Games)</td>
+                <td>@BattingCell(l => l.PlateAppearances)</td>
+                <td>@BattingCell(l => l.AtBats)</td>
+                <td>@BattingCell(l => l.Runs)</td>
+                <td>@BattingCell(l => l.Hits)</td>
+                <td>@BattingCell(l => l.Doubles)</td>
+                <td>@BattingCell(l => l.Triples)</td>
+                <td>@BattingCell(l => l.HomeRuns)</td>
+                <td>@BattingCell(l => l.RunsBattedIn)</td>
+                <td>@BattingCell(l => l.Walks)</td>
+                <td>@BattingCell(l => l.Strikeouts)</td>
+                <td>@BattingCell(l => l.StolenBases)</td>
+                <td>@BattingCell(l => l.CaughtStealing)</td>
+                <td>@BattingRateCell(l => l.BattingAverage)</td>
+                <td>@BattingRateCell(l => l.OnBasePercentage)</td>
+                <td>@BattingRateCell(l => l.Slugging)</td>
+                <td>@BattingRateCell(l => l.Ops)</td>
             </tr>
         </tbody>
     </table>
@@ -102,15 +102,15 @@
         </thead>
         <tbody>
             <tr>
-                <td>@Pit(l => l.Games)</td>
-                <td>@PitInnings()</td>
-                <td>@Pit(l => l.Hits)</td>
-                <td>@Pit(l => l.Runs)</td>
-                <td>@Pit(l => l.EarnedRuns)</td>
-                <td>@Pit(l => l.Walks)</td>
-                <td>@Pit(l => l.Strikeouts)</td>
-                <td>@PitRateLow(l => l.EarnedRunAverage)</td>
-                <td>@PitRateLow(l => l.Whip)</td>
+                <td>@PitchingCell(l => l.Games)</td>
+                <td>@InningsPitchedCell()</td>
+                <td>@PitchingCell(l => l.Hits)</td>
+                <td>@PitchingCell(l => l.Runs)</td>
+                <td>@PitchingCell(l => l.EarnedRuns)</td>
+                <td>@PitchingCell(l => l.Walks)</td>
+                <td>@PitchingCell(l => l.Strikeouts)</td>
+                <td>@PitchingRateCell(l => l.EarnedRunAverage)</td>
+                <td>@PitchingRateCell(l => l.Whip)</td>
             </tr>
         </tbody>
     </table>
@@ -204,19 +204,19 @@
             .ToListAsync();
     }
 
-    private MarkupString Bat(Func<SeasonBattingLine, int> stat) =>
+    private MarkupString BattingCell(Func<SeasonBattingLine, int> stat) =>
         Display.StatCell(stat(_seasonBatting!).ToString(), _leads!.LeadsBatting(_seasonBatting!, stat));
 
-    private MarkupString BatRate(Func<SeasonBattingLine, double?> stat) =>
+    private MarkupString BattingRateCell(Func<SeasonBattingLine, double?> stat) =>
         Display.StatCell(Display.Rate3(stat(_seasonBatting!)), _leads!.LeadsQualifiedBatting(_seasonBatting!, stat));
 
-    private MarkupString Pit(Func<SeasonPitchingLine, int> stat) =>
+    private MarkupString PitchingCell(Func<SeasonPitchingLine, int> stat) =>
         Display.StatCell(stat(_seasonPitching!).ToString(), _leads!.LeadsPitching(_seasonPitching!, stat));
 
-    private MarkupString PitInnings() =>
+    private MarkupString InningsPitchedCell() =>
         Display.StatCell(_seasonPitching!.InningsPitched, _leads!.LeadsPitching(_seasonPitching!, l => l.Outs));
 
-    private MarkupString PitRateLow(Func<SeasonPitchingLine, double?> stat) =>
+    private MarkupString PitchingRateCell(Func<SeasonPitchingLine, double?> stat) =>
         Display.StatCell(Display.Fixed2(stat(_seasonPitching!)), _leads!.LeadsQualifiedPitchingLow(_seasonPitching!, stat));
 
     private IEnumerable<string> BioParts()

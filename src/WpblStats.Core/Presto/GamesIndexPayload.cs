@@ -10,6 +10,12 @@ public sealed class GamesIndexPayload
 {
     public required IReadOnlyList<GamesIndexGame> Games { get; init; }
 
+    /// <summary>
+    /// Entries dropped for lacking team ids — the blank-record ghost (caveat 3).
+    /// Surfaced so ingestion can log the skip instead of losing entries silently.
+    /// </summary>
+    public required int SkippedGhostEntries { get; init; }
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         // The feed serializes most numerics as strings; parse defensively.
@@ -23,7 +29,12 @@ public sealed class GamesIndexPayload
         if (wire.Games is null)
             throw new FormatException("Games index payload has no 'games' array.");
 
-        return new GamesIndexPayload { Games = wire.Games.Where(HasTeamIds).Select(ToGame).ToList() };
+        var usable = wire.Games.Where(HasTeamIds).ToList();
+        return new GamesIndexPayload
+        {
+            Games = usable.Select(ToGame).ToList(),
+            SkippedGhostEntries = wire.Games.Count - usable.Count,
+        };
     }
 
     // The blank-record ghost (docs/api-recon.md caveat 3) can arrive with no team ids

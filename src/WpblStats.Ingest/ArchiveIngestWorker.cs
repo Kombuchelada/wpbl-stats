@@ -33,15 +33,25 @@ public sealed class ArchiveIngestWorker(
 
         await LoadLedgerAsync(stoppingToken);
 
+        var caughtUp = false;
         while (!stoppingToken.IsCancellationRequested)
         {
-            await IngestNewSnapshotsAsync(
+            var ingested = await IngestNewSnapshotsAsync(
                 Path.Combine(restDirectory, "games"), SearchOption.TopDirectoryOnly,
                 IngestGamesIndexSnapshotAsync, stoppingToken);
             // Boxscore snapshots sit one level deeper, in a directory per game.
-            await IngestNewSnapshotsAsync(
+            ingested += await IngestNewSnapshotsAsync(
                 Path.Combine(restDirectory, "boxscore"), SearchOption.AllDirectories,
                 IngestBoxscoreSnapshotAsync, stoppingToken);
+
+            if (!caughtUp)
+            {
+                // Approximate by design: the capture worker keeps appending while we
+                // catch up, so "caught up" means "drained everything the first scan saw".
+                caughtUp = true;
+                logger.LogInformation("Caught up with the archive: {Count} snapshots ingested on startup", ingested);
+            }
+
             await Task.Delay(pollInterval, stoppingToken);
         }
     }
@@ -57,7 +67,7 @@ public sealed class ArchiveIngestWorker(
             logger.LogInformation("Ledger holds {Count} already-ingested snapshots; skipping them", _processed.Count);
     }
 
-    private async Task IngestNewSnapshotsAsync(
+    private async Task<int> IngestNewSnapshotsAsync(
         string directory,
         SearchOption searchOption,
         Func<string, CancellationToken, Task<string>> ingestFile,
@@ -66,19 +76,24 @@ public sealed class ArchiveIngestWorker(
         if (!Directory.Exists(directory))
         {
             logger.LogWarning("Archive directory {Directory} does not exist yet", directory);
-            return;
+            return 0;
         }
 
         var pending = Directory.EnumerateFiles(directory, "*.json", searchOption)
-            .Where(f => !_processed.Contains(Path.GetRelativePath(_archiveRoot, f)))
+            .Where(f => !_processed.Contains(LedgerPath(f)))
             .Order()
             .ToList();
 
+        var ingested = 0;
         foreach (var file in pending)
         {
             try
             {
                 var summary = await ingestFile(file, cancellationToken);
+                // The ledger write shares the guard: if it fails, the file simply isn't
+                // marked and next poll re-ingests it (idempotent) rather than the
+                // exception killing the worker loop.
+                await MarkIngestedAsync(LedgerPath(file), cancellationToken);
                 logger.LogInformation("Ingested {File} ({Summary})", Path.GetRelativePath(directory, file), summary);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -92,9 +107,14 @@ public sealed class ArchiveIngestWorker(
                 continue;
             }
 
-            await MarkIngestedAsync(Path.GetRelativePath(_archiveRoot, file), cancellationToken);
+            ingested++;
         }
+
+        return ingested;
     }
+
+    /// <summary>The file's ledger key: its path relative to the archive root.</summary>
+    private string LedgerPath(string file) => Path.GetRelativePath(_archiveRoot, file);
 
     private async Task MarkIngestedAsync(string relativePath, CancellationToken cancellationToken)
     {
@@ -114,7 +134,9 @@ public sealed class ArchiveIngestWorker(
         await new GamesIndexIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
             .IngestAsync(payload, cancellationToken);
 
-        return $"{payload.Games.Count} games";
+        return payload.SkippedGhostEntries == 0
+            ? $"{payload.Games.Count} games"
+            : $"{payload.Games.Count} games, {payload.SkippedGhostEntries} ghost entries skipped";
     }
 
     private async Task<string> IngestBoxscoreSnapshotAsync(string file, CancellationToken cancellationToken)
