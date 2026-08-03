@@ -1,0 +1,41 @@
+{
+ "count": 1,
+ "games": [
+  {
+   "game_id": "x2027gamex000001",
+   "provider": "presto",
+   "season_id": "x2027seasonx0001",
+   "home_team_id": "9f08or2mffx81409",
+   "away_team_id": "vhubhz8li07tmgq8",
+   "home_team_name": "Boston Hunters",
+   "away_team_name": "San Francisco Firebells",
+   "game_type": "regular",
+   "venue": "",
+   "counts_in_standings": true,
+   "status": "Final",
+   "scheduled_start": "2027-08-02T23:30:00Z",
+   "completed_at": "2027-08-03T02:22:06Z",
+   "updated_at": "2027-08-03T02:22:06Z",
+   "presto_data": {
+    "teams": {
+     "homeTeam": {
+      "season": {
+       "seasonName": "Womens Pro Baseball League 2027"
+      }
+     }
+    }
+   },
+   "state": {
+    "game_id": "x2027gamex000001",
+    "status": "Final",
+    "home_score": 3,
+    "away_score": 11,
+    "inning": 9,
+    "half": "",
+    "outs": 3,
+    "batter_id": "",
+    "updated_at": "2027-08-03T02:22:06Z"
+   }
+  }
+ ]
+}

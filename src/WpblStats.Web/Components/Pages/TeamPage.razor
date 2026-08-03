@@ -124,7 +124,13 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _team = await Db.Teams.AsNoTracking().SingleOrDefaultAsync(t => t.ProviderId == TeamId);
+        // Team rows are season-scoped and provider team ids recur across seasons.
+        // Multi-season UI is out of MVP scope (#19), so the page deliberately shows
+        // the team's latest season row; roster, schedule, and stats follow from it.
+        _team = await Db.Teams.AsNoTracking()
+            .Where(t => t.ProviderId == TeamId)
+            .OrderByDescending(t => t.SeasonId)
+            .FirstOrDefaultAsync();
         if (_team is null)
         {
             Navigation.NotFound();

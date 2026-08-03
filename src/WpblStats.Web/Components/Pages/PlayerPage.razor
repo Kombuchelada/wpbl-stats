@@ -158,23 +158,35 @@
             return;
         }
 
-        _seasonBatting = await Db.SeasonBattingLines.AsNoTracking()
+        // Multi-season UI is out of MVP scope (#19), so the page deliberately shows a
+        // single season: the player's most recent one, i.e. the highest season id she
+        // has a season line in (seasons are created in the order the league publishes
+        // them). Older seasons' lines and logs are simply not rendered yet.
+        var battingLines = await Db.SeasonBattingLines.AsNoTracking()
             .Include(l => l.Team)
-            .SingleOrDefaultAsync(l => l.PlayerId == _player.Id);
-        _seasonPitching = await Db.SeasonPitchingLines.AsNoTracking()
+            .Where(l => l.PlayerId == _player.Id)
+            .ToListAsync();
+        var pitchingLines = await Db.SeasonPitchingLines.AsNoTracking()
             .Include(l => l.Team)
-            .SingleOrDefaultAsync(l => l.PlayerId == _player.Id);
+            .Where(l => l.PlayerId == _player.Id)
+            .ToListAsync();
+        var latestSeasonId = battingLines.Select(l => l.SeasonId)
+            .Concat(pitchingLines.Select(l => l.SeasonId))
+            .DefaultIfEmpty(0)
+            .Max();
+        _seasonBatting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
+        _seasonPitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
 
         _battingLog = await Db.DerivedBattingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
         _pitchingLog = await Db.DerivedPitchingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
     }
