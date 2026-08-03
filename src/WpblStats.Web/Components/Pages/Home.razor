@@ -1,4 +1,5 @@
 @page "/"
+@using System.Globalization
 @using Microsoft.EntityFrameworkCore
 @using WpblStats.Core.Domain
 @using WpblStats.Data
@@ -7,6 +8,36 @@
 <PageTitle>WPBL games</PageTitle>
 
 <h1>WPBL games</h1>
+
+<h2>Standings</h2>
+
+<table class="standings">
+    <thead>
+        <tr>
+            <th>Team</th>
+            <th>W</th>
+            <th>L</th>
+            <th>PCT</th>
+            <th>GB</th>
+            <th>Diff</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in _standings)
+        {
+            <tr data-standings-team-id="@row.Team.ProviderId">
+                <td>@TeamLabel(row.Team)</td>
+                <td>@row.Wins</td>
+                <td>@row.Losses</td>
+                <td>@row.WinningPercentage.ToString("#.000", CultureInfo.InvariantCulture)</td>
+                <td>@(row.GamesBack == 0 ? "—" : row.GamesBack.ToString("0.0", CultureInfo.InvariantCulture))</td>
+                <td>@row.RunDifferential.ToString("+0;-0;0", CultureInfo.InvariantCulture)</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<h2>Schedule</h2>
 
 <table>
     <thead>
@@ -34,14 +65,20 @@
 
 @code {
     private IReadOnlyList<Game> _games = [];
+    private IReadOnlyList<StandingsRow> _standings = [];
 
-    protected override async Task OnInitializedAsync() =>
+    protected override async Task OnInitializedAsync()
+    {
         _games = await Db.Games.AsNoTracking()
             .Include(g => g.HomeTeam)
             .Include(g => g.AwayTeam)
             .OrderBy(g => g.ScheduledStart)
             .ThenBy(g => g.ProviderId)
             .ToListAsync();
+
+        var teams = await Db.Teams.AsNoTracking().ToListAsync();
+        _standings = Standings.Compute(teams, _games);
+    }
 
     // Team names can be blank upstream; fall back to the provider id rather than hiding the game.
     private static string TeamLabel(Team? team) =>
@@ -50,6 +87,5 @@
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status
     // (e.g. a postponement) must not render a phantom 0–0.
     private static bool HasScore(Game game) =>
-        game.Status.StartsWith("In Progress", StringComparison.Ordinal)
-        || game.Status.StartsWith("Final", StringComparison.Ordinal);
+        GameStatus.IsInProgress(game.Status) || GameStatus.IsFinal(game.Status);
 }

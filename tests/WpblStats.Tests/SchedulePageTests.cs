@@ -90,10 +90,6 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         Regex.Matches(html, "data-game-id=").Count;
 
     /// <summary>The single table row rendered for the given provider game id.</summary>
-    private static string GameRow(string html, string gameId)
-    {
-        var match = Regex.Match(html, $"""<tr[^>]*data-game-id="{gameId}".*?</tr>""", RegexOptions.Singleline);
-        Assert.True(match.Success, $"No game row found for {gameId}");
-        return match.Value;
-    }
+    private static string GameRow(string html, string gameId) =>
+        HtmlAssert.TableRow(html, "data-game-id", gameId);
 }

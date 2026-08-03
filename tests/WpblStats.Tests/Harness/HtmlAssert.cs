@@ -1,0 +1,22 @@
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace WpblStats.Tests.Harness;
+
+/// <summary>Assertions over server-rendered page markup.</summary>
+public static class HtmlAssert
+{
+    /// <summary>The single table row carrying the given data attribute value.</summary>
+    public static string TableRow(string html, string attribute, string value)
+    {
+        var match = Regex.Match(html, $"""<tr[^>]*{attribute}="{value}".*?</tr>""", RegexOptions.Singleline);
+        Assert.True(match.Success, $"No table row found with {attribute}=\"{value}\"");
+        return match.Value;
+    }
+
+    /// <summary>The decoded text of each cell in a table row, in document order.</summary>
+    public static IReadOnlyList<string> Cells(string row) =>
+        Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
+            .Select(m => WebUtility.HtmlDecode(m.Groups[1].Value).Trim())
+            .ToList();
+}
