@@ -49,7 +49,7 @@
                 <td><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></td>
                 <td>@row.Wins</td>
                 <td>@row.Losses</td>
-                <td>@row.WinningPercentage.ToString("#.000", CultureInfo.InvariantCulture)</td>
+                <td>@Display.Rate3(row.WinningPercentage)</td>
                 <td>@(row.GamesBack == 0 ? "—" : row.GamesBack.ToString("0.0", CultureInfo.InvariantCulture))</td>
                 <td>@row.RunDifferential.ToString("+0;-0;0", CultureInfo.InvariantCulture)</td>
             </tr>
@@ -119,41 +119,33 @@
             .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
 
         var leaders = new List<Leader>();
-        Add(leaders, "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting,
+        Add(leaders, "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!,
             l => l.BattingAverage, descending: true, l => Display.Rate3(l.BattingAverage));
-        Add(leaders, "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting,
+        Add(leaders, "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting, l => l.Player!,
             l => l.HomeRuns, descending: true, l => l.HomeRuns.ToString());
-        Add(leaders, "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting,
+        Add(leaders, "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting, l => l.Player!,
             l => l.RunsBattedIn, descending: true, l => l.RunsBattedIn.ToString());
-        Add(leaders, "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting,
+        Add(leaders, "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting, l => l.Player!,
             l => l.StolenBases, descending: true, l => l.StolenBases.ToString());
-        Add(leaders, "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching,
+        Add(leaders, "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching, l => l.Player!,
             l => l.EarnedRunAverage, descending: false, l => Display.Fixed2(l.EarnedRunAverage));
-        Add(leaders, "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching,
+        Add(leaders, "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching, l => l.Player!,
             l => l.Strikeouts, descending: true, l => l.Strikeouts.ToString());
         return leaders;
     }
 
     private static void Add<TLine>(
         List<Leader> leaders, string key, string label, string boardHref,
-        IEnumerable<TLine> lines, Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format)
+        IEnumerable<TLine> lines, Func<TLine, Player> player,
+        Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format)
     {
         var column = new LeaderboardColumn<TLine>(key, label, descending, value, format);
         var top = Leaderboards
-            .Sort(lines.Where(l => value(l) is not null), column, descending, PlayerName)
+            .Sort(lines.Where(l => value(l) is not null), column, descending, l => Display.PlayerLabel(player(l)))
             .FirstOrDefault();
         if (top is not null)
-            leaders.Add(new Leader(key, label, boardHref, PlayerOf(top), format(top)));
+            leaders.Add(new Leader(key, label, boardHref, player(top), format(top)));
     }
-
-    private static string PlayerName<TLine>(TLine line) => Display.PlayerLabel(PlayerOf(line));
-
-    private static Player PlayerOf<TLine>(TLine line) => line switch
-    {
-        SeasonBattingLine batting => batting.Player!,
-        SeasonPitchingLine pitching => pitching.Player!,
-        _ => throw new InvalidOperationException($"Unexpected leader line type {typeof(TLine)}"),
-    };
 
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status
     // (e.g. a postponement) must not render a phantom 0–0.

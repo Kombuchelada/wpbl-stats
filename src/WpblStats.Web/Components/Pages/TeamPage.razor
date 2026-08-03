@@ -105,7 +105,7 @@
         {
             <tr data-schedule-game-id="@game.ProviderId">
                 <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
-                <td>@OpponentLabel(game)</td>
+                <td>@Display.OpponentLabel(game, _team!.Id)</td>
                 <td>@ResultLabel(game)</td>
                 <td>@game.Status</td>
             </tr>
@@ -180,11 +180,6 @@
             _pitching.Strikeouts += line.Strikeouts;
         }
     }
-
-    private string OpponentLabel(Game game) =>
-        game.HomeTeamId == _team!.Id
-            ? $"vs {Display.TeamLabel(game.AwayTeam)}"
-            : $"at {Display.TeamLabel(game.HomeTeam)}";
 
     private string ResultLabel(Game game)
     {

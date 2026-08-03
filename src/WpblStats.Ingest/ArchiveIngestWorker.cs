@@ -92,7 +92,9 @@ public sealed class ArchiveIngestWorker(
         var payload = BoxscorePayload.Parse(await File.ReadAllTextAsync(file, cancellationToken));
 
         await using var scope = services.CreateAsyncScope();
-        await new BoxscoreIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
+        await new BoxscoreIngestor(
+                scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ILogger<BoxscoreIngestor>>())
             .IngestAsync(payload, cancellationToken);
 
         return $"game {payload.GameId}";

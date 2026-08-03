@@ -27,6 +27,12 @@ public static class Display
     public static string HalfInningLabel(InningHalf half, int inning) =>
         $"{(half == InningHalf.Top ? "Top" : "Bottom")} {Ordinal(inning)}";
 
+    /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
+    public static string OpponentLabel(Game game, int teamId) =>
+        teamId == game.HomeTeamId
+            ? $"vs {TeamLabel(game.AwayTeam)}"
+            : $"at {TeamLabel(game.HomeTeam)}";
+
     private static string Ordinal(int number) => number switch
     {
         _ when number % 100 is 11 or 12 or 13 => $"{number}th",

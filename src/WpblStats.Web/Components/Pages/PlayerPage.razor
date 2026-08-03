@@ -73,7 +73,7 @@
             {
                 <tr data-log-game-id="@line.Game!.ProviderId">
                     <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
-                    <td>@OpponentLabel(line.Game!, line.TeamId)</td>
+                    <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                     <td>@line.AtBats</td>
                     <td>@line.Runs</td>
                     <td>@line.Hits</td>
@@ -127,7 +127,7 @@
             {
                 <tr data-log-game-id="@line.Game!.ProviderId">
                     <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
-                    <td>@OpponentLabel(line.Game!, line.TeamId)</td>
+                    <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                     <td>@Innings.FromOuts(line.Outs)</td>
                     <td>@line.Hits</td>
                     <td>@line.Runs</td>
@@ -192,9 +192,4 @@
             yield return Display.TeamLabel(team);
     }
 
-    /// <summary>"vs X" when the player's team hosted, "at X" on the road.</summary>
-    private static string OpponentLabel(Game game, int playerTeamId) =>
-        playerTeamId == game.HomeTeamId
-            ? $"vs {Display.TeamLabel(game.AwayTeam)}"
-            : $"at {Display.TeamLabel(game.HomeTeam)}";
 }

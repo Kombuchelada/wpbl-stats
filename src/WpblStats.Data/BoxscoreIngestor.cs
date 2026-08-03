@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
@@ -12,7 +13,7 @@ namespace WpblStats.Data;
 /// never regresses it. The newest snapshot wins wholesale: lines it no longer contains are
 /// deleted, so post-hoc corrections replace stale rows instead of leaving them behind.
 /// </summary>
-public sealed class BoxscoreIngestor(WpblDbContext db)
+public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>? logger = null)
 {
     public async Task IngestAsync(BoxscorePayload payload, CancellationToken cancellationToken = default)
     {
@@ -77,6 +78,10 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
             var report = Reconciliation.Reconcile(payload);
             game.QuarantineReasons = report.Discrepancies.ToList();
             derived = report.IsClean ? report.Derived : null;
+            if (!report.IsClean)
+                logger?.LogError(
+                    "Game {GameId} QUARANTINED — derived totals disagree with the official boxscore: {Discrepancies}",
+                    game.ProviderId, string.Join("; ", report.Discrepancies));
         }
         else
         {

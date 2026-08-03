@@ -130,12 +130,21 @@ public sealed class SeoTests(PostgresFixture postgres)
         {
             if (tag.Groups[1].Value == "link" && tag.Value.Contains("rel=\"canonical\""))
                 continue;
-            var url = Regex.Match(tag.Value, "(?:src|href|data|srcset)=\"([^\"]+)\"");
+            var url = Regex.Match(tag.Value, "(?:src|href|data)=\"([^\"]+)\"");
             if (url.Success)
                 yield return url.Groups[1].Value;
+
+            // srcset holds comma-separated "url descriptor" candidates — every one fetches.
+            var srcset = Regex.Match(tag.Value, "srcset=\"([^\"]+)\"");
+            if (srcset.Success)
+                foreach (var candidate in srcset.Groups[1].Value.Split(','))
+                    yield return candidate.Trim().Split(' ')[0];
         }
 
         foreach (Match url in Regex.Matches(html, @"url\(\s*['""]?([^'"")\s]+)"))
             yield return url.Groups[1].Value;
+
+        foreach (Match import in Regex.Matches(html, @"@import\s+(?:url\()?\s*['""]?([^'"")\s;]+)"))
+            yield return import.Groups[1].Value;
     }
 }

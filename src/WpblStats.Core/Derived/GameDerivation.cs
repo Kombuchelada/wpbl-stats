@@ -41,7 +41,7 @@ public static class GameDerivation
         /// pitcher, not whoever is pitching when the run scores. Pinch-runners inherit
         /// their predecessor's entry.
         /// </summary>
-        private readonly Dictionary<string, string> _runRespPitcher = [];
+        private readonly Dictionary<string, string> _pitcherResponsibleFor = [];
 
         private BoxscorePlay _play = null!;
         private (int Inning, InningHalf Half)? _half;
@@ -201,7 +201,7 @@ public static class GameDerivation
             {
                 Pitcher().HomeRuns++;
                 // The batter's own run; charged to the pitcher who served it.
-                Run(_play.BatterName, _play.PitcherName, unearned: batterClause.Contains("unearned"), fromRunnerClause: false);
+                ScoreRun(_play.BatterName, _play.PitcherName, unearned: batterClause.Contains("unearned"), fromRunnerClause: false);
             }
             else
             {
@@ -232,14 +232,14 @@ public static class GameDerivation
                 if (Match(segment, ScoredPattern) is { } scored)
                 {
                     var name = scored.Groups["name"].Value;
-                    Run(name, ResponsiblePitcher(name), unearned: scored.Groups["rest"].Value.Contains("unearned"), fromRunnerClause: true);
+                    ScoreRun(name, ResponsiblePitcher(name), unearned: scored.Groups["rest"].Value.Contains("unearned"), fromRunnerClause: true);
                 }
                 else if (Match(segment, StolePattern) is { } stole)
                 {
                     var name = stole.Groups["name"].Value;
                     BattingFor(name).StolenBases++;
                     if (stole.Groups["base"].Value == "home")
-                        Run(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
+                        ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
                 }
                 else if (Match(segment, CaughtStealingPattern) is { } caught)
                 {
@@ -253,8 +253,8 @@ public static class GameDerivation
                 else if (Match(segment, PinchRanPattern) is { } pinchRan)
                 {
                     // The new runner inherits the original's pitcher responsibility.
-                    if (_runRespPitcher.TryGetValue(pinchRan.Groups["for"].Value, out var pitcher))
-                        _runRespPitcher[pinchRan.Groups["name"].Value] = pitcher;
+                    if (_pitcherResponsibleFor.TryGetValue(pinchRan.Groups["for"].Value, out var pitcher))
+                        _pitcherResponsibleFor[pinchRan.Groups["name"].Value] = pitcher;
                 }
                 else if (AdvancedPattern.IsMatch(segment)
                     || FailedPickoffPattern.IsMatch(segment)
@@ -272,7 +272,7 @@ public static class GameDerivation
             }
         }
 
-        private void Run(string scorer, string? responsiblePitcher, bool unearned, bool fromRunnerClause)
+        private void ScoreRun(string scorer, string? responsiblePitcher, bool unearned, bool fromRunnerClause)
         {
             BattingFor(scorer).Runs++;
             Team().Runs++;
@@ -292,9 +292,9 @@ public static class GameDerivation
         }
 
         private string? ResponsiblePitcher(string runner) =>
-            _runRespPitcher.GetValueOrDefault(runner);
+            _pitcherResponsibleFor.GetValueOrDefault(runner);
 
-        private void Reached(string runner) => _runRespPitcher[runner] = _play.PitcherName;
+        private void Reached(string runner) => _pitcherResponsibleFor[runner] = _play.PitcherName;
 
         private void Outs(int outs)
         {
