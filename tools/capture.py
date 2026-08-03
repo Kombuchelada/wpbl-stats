@@ -28,8 +28,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import fcntl
 import json
 import logging
+import os
 import signal
 import sys
 from datetime import datetime, timedelta, timezone
@@ -69,6 +71,37 @@ def parse_ts(value: str | None) -> datetime | None:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+@contextlib.contextmanager
+def single_instance(archive_dir: Path):
+    """Refuse to run twice against the same archive.
+
+    Two instances subscribe to the same channels and both write every frame, so
+    the archive silently gains duplicates — cheap to cause (a forgotten shell,
+    an overlapping systemd restart) and annoying to unpick afterwards, since
+    snapshot frames carry no sequence number to dedupe on.
+    """
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = archive_dir / ".capture.lock"
+    handle = lock_path.open("w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise SystemExit(
+            f"another capture is already running against {archive_dir} "
+            f"(lock: {lock_path}). Stop it first, or pass a different --archive-dir."
+        )
+    handle.write(f"{os.getpid()}\n")
+    handle.flush()
+    try:
+        yield
+    finally:
+        with contextlib.suppress(Exception):
+            fcntl.flock(handle, fcntl.LOCK_UN)
+            handle.close()
+            lock_path.unlink()
 
 
 def write_verbatim(path: Path, body: bytes) -> None:
@@ -325,10 +358,11 @@ def main() -> int:
         with contextlib.suppress(NotImplementedError):
             loop.add_signal_handler(sig, stop.set)
 
-    try:
-        loop.run_until_complete(supervise(args, stop))
-    finally:
-        loop.close()
+    with single_instance(args.archive_dir):
+        try:
+            loop.run_until_complete(supervise(args, stop))
+        finally:
+            loop.close()
     return 0
 
 
