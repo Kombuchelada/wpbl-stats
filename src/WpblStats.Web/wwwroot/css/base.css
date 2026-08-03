@@ -2,4 +2,10 @@
    Element-first — a class marks only deliberate deviation. See docs/agents/styling.md. */
 
 @layer base {
+    body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: var(--text-body);
+    }
 }

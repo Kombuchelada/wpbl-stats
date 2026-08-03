@@ -94,6 +94,132 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
             Assert.DoesNotContain("[data-", StripComments(sheet.Body), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task NoColourLiteral_AppearsOutsideTheTokenStylesheet()
+    {
+        // Hex, rgb()/hsl() functions, and CSS named colours. transparent and
+        // currentColor are keywords that defer to the cascade, not literals.
+        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+        {
+            if (IsTokenSheet(sheet)) continue;
+            var css = StripComments(sheet.Body);
+
+            Assert.DoesNotMatch(@"#[0-9a-fA-F]{3,8}\b", css);
+            Assert.DoesNotMatch(@"\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(", css);
+            foreach (var name in NamedColours)
+                Assert.False(Regex.IsMatch(css, $@"(?<![\w-]){name}(?![\w-])", RegexOptions.IgnoreCase),
+                    $"{sheet.Href}: named colour \"{name}\" outside tokens.css");
+        }
+    }
+
+    /// <summary>
+    /// The documented foreground/background role pairs, asserted at WCAG AA (4.5:1) in
+    /// both palettes. This is the styling check most likely to catch a real defect —
+    /// dark-mode contrast is precisely what eyes miss.
+    /// </summary>
+    private static readonly (string Foreground, string Background)[] ContrastPairs =
+    [
+        ("--text", "--bg"),
+        ("--text-muted", "--bg"),
+        ("--link", "--bg"),
+        ("--accent", "--bg"),
+        ("--text", "--surface"),
+        ("--text", "--surface-alt"),
+        ("--text-muted", "--surface-alt"),
+        ("--danger-text", "--danger-bg"),
+    ];
+
+    [Fact]
+    public async Task DocumentedTokenPairs_ClearWcagAA_InBothPalettes()
+    {
+        var tokens = (await HandAuthoredStylesheetsAsync()).Single(IsTokenSheet);
+        var css = StripComments(tokens.Body);
+
+        var darkBlockStart = css.IndexOf("@media (prefers-color-scheme: dark)", StringComparison.Ordinal);
+        Assert.True(darkBlockStart >= 0, "tokens.css declares no dark palette");
+        var darkBlock = css[darkBlockStart..SkipBlock(css, css.IndexOf('{', darkBlockStart))];
+
+        var light = ParseCustomProperties(css.Remove(darkBlockStart, darkBlock.Length));
+        var dark = ParseCustomProperties(darkBlock);
+
+        foreach (var (palette, overrides) in new[] { ("light", new Dictionary<string, string>()), ("dark", dark) })
+            foreach (var (fg, bg) in ContrastPairs)
+            {
+                var contrast = Contrast(Resolve(fg, overrides, light), Resolve(bg, overrides, light));
+                Assert.True(contrast >= 4.5,
+                    $"{fg} on {bg} is {contrast:F2}:1 in the {palette} palette — below WCAG AA (4.5:1)");
+            }
+    }
+
+    private static bool IsTokenSheet(SiteHarness.Stylesheet sheet) =>
+        sheet.Href.Contains("tokens");
+
+    private static Dictionary<string, string> ParseCustomProperties(string css) =>
+        Regex.Matches(css, @"(--[\w-]+)\s*:\s*([^;]+);")
+            .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.Trim());
+
+    /// <summary>Resolves a token to a hex value, following var() chains, overrides first.</summary>
+    private static string Resolve(string token, IReadOnlyDictionary<string, string> overrides, IReadOnlyDictionary<string, string> baseline)
+    {
+        var value = token;
+        for (var hops = 0; hops < 10; hops++)
+        {
+            var var = Regex.Match(value, @"^(?:var\()?(--[\w-]+)\)?$");
+            if (!var.Success) return value;
+            var name = var.Groups[1].Value;
+            value = overrides.TryGetValue(name, out var overridden) ? overridden
+                : baseline.TryGetValue(name, out var inherited) ? inherited
+                : throw new InvalidOperationException($"Token {name} is not defined");
+        }
+        throw new InvalidOperationException($"var() chain from {token} did not terminate");
+    }
+
+    private static double Contrast(string hexA, string hexB)
+    {
+        var (a, b) = (Luminance(hexA), Luminance(hexB));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    private static double Luminance(string hex)
+    {
+        Assert.Matches("^#[0-9a-fA-F]{6}$", hex);
+        double Channel(int offset)
+        {
+            var c = Convert.ToInt32(hex.Substring(offset, 2), 16) / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(1) + 0.7152 * Channel(3) + 0.0722 * Channel(5);
+    }
+
+    /// <summary>The CSS named colours (Color Module Level 4), plus the system colour keywords most likely to sneak in.</summary>
+    private static readonly string[] NamedColours =
+    [
+        "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
+        "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse",
+        "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue",
+        "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki",
+        "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon",
+        "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise",
+        "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick",
+        "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod",
+        "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo",
+        "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue",
+        "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey",
+        "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray",
+        "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen",
+        "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple",
+        "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise",
+        "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite",
+        "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid",
+        "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip",
+        "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple", "red",
+        "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell",
+        "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow",
+        "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet",
+        "wheat", "white", "whitesmoke", "yellow", "yellowgreen",
+        "canvas", "canvastext", "linktext", "visitedtext", "activetext", "buttonface", "buttontext",
+    ];
+
     /// <summary>
     /// The hand-authored stylesheets, discovered from the home page. The generated CSS
     /// isolation bundle is exempt: docs/agents/styling.md carves out the one surviving
