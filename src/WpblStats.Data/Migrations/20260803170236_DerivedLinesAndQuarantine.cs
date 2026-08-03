@@ -12,11 +12,14 @@ namespace WpblStats.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Explicit default so the column can be added to a database that already
+            // holds games (the scaffolded AddColumn had none and failed on live data).
             migrationBuilder.AddColumn<List<string>>(
                 name: "QuarantineReasons",
                 table: "Games",
                 type: "text[]",
-                nullable: false);
+                nullable: false,
+                defaultValueSql: "'{}'");
 
             migrationBuilder.CreateTable(
                 name: "DerivedBattingLines",
