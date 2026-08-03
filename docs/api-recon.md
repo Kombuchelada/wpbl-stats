@@ -189,6 +189,10 @@ turns up a new one, record it here — code comments cite these items by name.
    shell, **not** a 404 — so an empty boxscore does not mean "not yet started."
 3. **Blank records.** `gnja1cz7onrn3lmt` has empty `home_team_name` and `away_team_name`
    and collides on start time with a real game. Don't assume team fields are populated.
+   From 2026-08-03T16:35Z the same entry also arrives with empty `home_team_id` and
+   `away_team_id` (everything else intact, still `Not Started`). An id-less entry can't
+   key a team upsert, so `GamesIndexPayload.Parse` skips it; a previously ingested
+   version of the game keeps its last state.
 4. **`/v1/teams` standings are dead.** `wins`, `losses`, `ties` are all `0` and `record`,
    `streak`, `conference_record`, `color`, `division` are empty strings — even after a
    completed game. Live records appear in `boxscore.teams[].record` instead. Derive

@@ -23,8 +23,14 @@ public sealed class GamesIndexPayload
         if (wire.Games is null)
             throw new FormatException("Games index payload has no 'games' array.");
 
-        return new GamesIndexPayload { Games = wire.Games.Select(ToGame).ToList() };
+        return new GamesIndexPayload { Games = wire.Games.Where(HasTeamIds).Select(ToGame).ToList() };
     }
+
+    // The blank-record ghost (docs/api-recon.md caveat 3) can arrive with no team ids
+    // at all. An id-less entry can't key a team upsert, so skip it rather than halt
+    // the snapshot; a previously ingested version of the game keeps its last state.
+    private static bool HasTeamIds(WireGame wire) =>
+        !string.IsNullOrEmpty(wire.HomeTeamId) && !string.IsNullOrEmpty(wire.AwayTeamId);
 
     private static GamesIndexGame ToGame(WireGame wire)
     {
