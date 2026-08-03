@@ -1,0 +1,25 @@
+@* Collapsed by default so the tables stay the page's focus; <details> keeps it
+   JS-free for server-rendered pages. *@
+<details data-stat-legend>
+    <summary>Stat legend</summary>
+    <dl>
+        @foreach (var key in Keys)
+        {
+            <dt>@key</dt>
+            <dd>@StatGlossary.Define(key)</dd>
+        }
+        @if (ShowLeagueLead)
+        {
+            <dt><strong>Bold</strong></dt>
+            <dd>League leader (rate stats among qualified players)</dd>
+        }
+    </dl>
+</details>
+
+@code {
+    /// <summary>Abbreviations to define, in the order the page's tables use them.</summary>
+    [Parameter] public required IReadOnlyList<string> Keys { get; set; }
+
+    /// <summary>Whether this page bolds league-leading values.</summary>
+    [Parameter] public bool ShowLeagueLead { get; set; }
+}

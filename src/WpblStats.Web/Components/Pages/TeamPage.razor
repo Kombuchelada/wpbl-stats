@@ -71,6 +71,8 @@
     </tbody>
 </table>
 
+<StatLegend Keys="LegendKeys" />
+
 <h2>Roster</h2>
 
 <table data-team-roster>
@@ -115,6 +117,12 @@
 
 @code {
     [Parameter] public required string TeamId { get; set; }
+
+    private static readonly IReadOnlyList<string> LegendKeys =
+    [
+        "PA", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB",
+        "AVG", "OBP", "SLG", "OPS", "IP", "ER", "ERA", "WHIP",
+    ];
 
     private Team? _team;
     private IReadOnlyList<Player> _roster = [];

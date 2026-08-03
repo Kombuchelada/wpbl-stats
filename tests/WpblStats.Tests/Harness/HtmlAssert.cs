@@ -30,6 +30,12 @@ public static class HtmlAssert
         return match.Value;
     }
 
+    /// <summary>The raw inner markup of each cell in a table row, in document order.</summary>
+    public static IReadOnlyList<string> RawCells(string row) =>
+        Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
+            .Select(m => m.Groups[1].Value.Trim())
+            .ToList();
+
     /// <summary>The decoded text of each cell in a table row, in document order. Markup inside a cell (e.g. a link) is stripped to its text.</summary>
     public static IReadOnlyList<string> Cells(string row) =>
         Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)

@@ -39,23 +39,23 @@
         </thead>
         <tbody>
             <tr>
-                <td>@batting.Games</td>
-                <td>@batting.PlateAppearances</td>
-                <td>@batting.AtBats</td>
-                <td>@batting.Runs</td>
-                <td>@batting.Hits</td>
-                <td>@batting.Doubles</td>
-                <td>@batting.Triples</td>
-                <td>@batting.HomeRuns</td>
-                <td>@batting.RunsBattedIn</td>
-                <td>@batting.Walks</td>
-                <td>@batting.Strikeouts</td>
-                <td>@batting.StolenBases</td>
-                <td>@batting.CaughtStealing</td>
-                <td>@Display.Rate3(batting.BattingAverage)</td>
-                <td>@Display.Rate3(batting.OnBasePercentage)</td>
-                <td>@Display.Rate3(batting.Slugging)</td>
-                <td>@Display.Rate3(batting.Ops)</td>
+                <td>@Bat(l => l.Games)</td>
+                <td>@Bat(l => l.PlateAppearances)</td>
+                <td>@Bat(l => l.AtBats)</td>
+                <td>@Bat(l => l.Runs)</td>
+                <td>@Bat(l => l.Hits)</td>
+                <td>@Bat(l => l.Doubles)</td>
+                <td>@Bat(l => l.Triples)</td>
+                <td>@Bat(l => l.HomeRuns)</td>
+                <td>@Bat(l => l.RunsBattedIn)</td>
+                <td>@Bat(l => l.Walks)</td>
+                <td>@Bat(l => l.Strikeouts)</td>
+                <td>@Bat(l => l.StolenBases)</td>
+                <td>@Bat(l => l.CaughtStealing)</td>
+                <td>@BatRate(l => l.BattingAverage)</td>
+                <td>@BatRate(l => l.OnBasePercentage)</td>
+                <td>@BatRate(l => l.Slugging)</td>
+                <td>@BatRate(l => l.Ops)</td>
             </tr>
         </tbody>
     </table>
@@ -102,15 +102,15 @@
         </thead>
         <tbody>
             <tr>
-                <td>@pitching.Games</td>
-                <td>@pitching.InningsPitched</td>
-                <td>@pitching.Hits</td>
-                <td>@pitching.Runs</td>
-                <td>@pitching.EarnedRuns</td>
-                <td>@pitching.Walks</td>
-                <td>@pitching.Strikeouts</td>
-                <td>@Display.Fixed2(pitching.EarnedRunAverage)</td>
-                <td>@Display.Fixed2(pitching.Whip)</td>
+                <td>@Pit(l => l.Games)</td>
+                <td>@PitInnings()</td>
+                <td>@Pit(l => l.Hits)</td>
+                <td>@Pit(l => l.Runs)</td>
+                <td>@Pit(l => l.EarnedRuns)</td>
+                <td>@Pit(l => l.Walks)</td>
+                <td>@Pit(l => l.Strikeouts)</td>
+                <td>@PitRateLow(l => l.EarnedRunAverage)</td>
+                <td>@PitRateLow(l => l.Whip)</td>
             </tr>
         </tbody>
     </table>
@@ -140,12 +140,24 @@
     </table>
 }
 
+@if (_seasonBatting is not null || _seasonPitching is not null)
+{
+    <StatLegend Keys="LegendKeys" ShowLeagueLead="true" />
+}
+
 @code {
     [Parameter] public required string PlayerId { get; set; }
+
+    private static readonly IReadOnlyList<string> LegendKeys =
+    [
+        "G", "PA", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB", "CS",
+        "AVG", "OBP", "SLG", "OPS", "IP", "ER", "ERA", "WHIP",
+    ];
 
     private Player? _player;
     private SeasonBattingLine? _seasonBatting;
     private SeasonPitchingLine? _seasonPitching;
+    private LeagueLeads? _leads;
     private IReadOnlyList<DerivedBattingLine> _battingLog = [];
     private IReadOnlyList<DerivedPitchingLine> _pitchingLog = [];
 
@@ -176,6 +188,7 @@
             .Max();
         _seasonBatting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _seasonPitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
+        _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId);
 
         _battingLog = await Db.DerivedBattingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
@@ -190,6 +203,21 @@
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
     }
+
+    private MarkupString Bat(Func<SeasonBattingLine, int> stat) =>
+        Display.StatCell(stat(_seasonBatting!).ToString(), _leads!.LeadsBatting(_seasonBatting!, stat));
+
+    private MarkupString BatRate(Func<SeasonBattingLine, double?> stat) =>
+        Display.StatCell(Display.Rate3(stat(_seasonBatting!)), _leads!.LeadsQualifiedBatting(_seasonBatting!, stat));
+
+    private MarkupString Pit(Func<SeasonPitchingLine, int> stat) =>
+        Display.StatCell(stat(_seasonPitching!).ToString(), _leads!.LeadsPitching(_seasonPitching!, stat));
+
+    private MarkupString PitInnings() =>
+        Display.StatCell(_seasonPitching!.InningsPitched, _leads!.LeadsPitching(_seasonPitching!, l => l.Outs));
+
+    private MarkupString PitRateLow(Func<SeasonPitchingLine, double?> stat) =>
+        Display.StatCell(Display.Fixed2(stat(_seasonPitching!)), _leads!.LeadsQualifiedPitchingLow(_seasonPitching!, stat));
 
     private IEnumerable<string> BioParts()
     {

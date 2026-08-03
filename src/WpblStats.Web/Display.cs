@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using Microsoft.AspNetCore.Components;
 using WpblStats.Core.Domain;
 
 namespace WpblStats.Web;
@@ -32,6 +34,12 @@ public static class Display
         teamId == game.HomeTeamId
             ? $"vs {TeamLabel(game.AwayTeam)}"
             : $"at {TeamLabel(game.HomeTeam)}";
+
+    /// <summary>A stat-table cell; bold marks a league lead, Baseball-Reference style.</summary>
+    public static MarkupString StatCell(string text, bool isLeagueLead) =>
+        new(isLeagueLead
+            ? $"<strong data-league-lead title=\"League leader\">{WebUtility.HtmlEncode(text)}</strong>"
+            : WebUtility.HtmlEncode(text));
 
     private static string Ordinal(int number) => number switch
     {

@@ -120,6 +120,11 @@ else
         </table>
     }
 
+    @if (_battingLines.Count > 0 || _pitchingLines.Count > 0)
+    {
+        <StatLegend Keys="LegendKeys" />
+    }
+
     @if (_plays.Count > 0)
     {
         <section class="play-by-play">
@@ -154,6 +159,9 @@ else
 
 @code {
     [Parameter] public required string GameId { get; set; }
+
+    private static readonly IReadOnlyList<string> LegendKeys =
+        ["AB", "R", "H", "E", "RBI", "BB", "SO", "IP", "ER"];
 
     private Game? _game;
     private Linescore? _awayLinescore;
