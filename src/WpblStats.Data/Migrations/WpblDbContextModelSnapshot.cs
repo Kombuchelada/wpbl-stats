@@ -297,6 +297,29 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("Games");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.IngestedSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("IngestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Path")
+                        .IsUnique();
+
+                    b.ToTable("IngestedSnapshots");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.Linescore", b =>
                 {
                     b.Property<int>("Id")
