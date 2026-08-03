@@ -1,0 +1,26 @@
+@* Canonical URL and OpenGraph tags — every reference page emits these so URLs are
+   final from first crawl. *@
+@inject NavigationManager Navigation
+
+<HeadContent>
+    <link rel="canonical" href="@Canonical" />
+    <meta name="description" content="@Description" />
+    <meta property="og:title" content="@Title" />
+    <meta property="og:description" content="@Description" />
+    <meta property="og:url" content="@Canonical" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="WPBL Stats (unofficial)" />
+</HeadContent>
+
+@code {
+    [Parameter, EditorRequired] public required string Title { get; set; }
+
+    [Parameter, EditorRequired] public required string Description { get; set; }
+
+    /// <summary>
+    /// Canonical path (with query for parameterized views); defaults to the current URL.
+    /// </summary>
+    [Parameter] public string? Path { get; set; }
+
+    private string Canonical => new Uri(new Uri(Navigation.BaseUri), Path ?? Navigation.Uri).ToString();
+}

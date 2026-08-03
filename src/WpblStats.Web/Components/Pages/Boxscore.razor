@@ -11,6 +11,9 @@
 }
 
 <PageTitle>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</PageTitle>
+<PageMetadata Title="@($"{Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)} — box score")"
+              Description="@($"Box score, linescore, and play-by-play for {Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)}, {Display.StartLabel(_game.ScheduledStart)}.")"
+              Path="@($"/games/{GameId}")" />
 
 <h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
 

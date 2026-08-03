@@ -11,6 +11,9 @@
 }
 
 <PageTitle>@Display.PlayerLabel(_player) — WPBL stats</PageTitle>
+<PageMetadata Title="@($"{Display.PlayerLabel(_player)} — WPBL stats")"
+              Description="@($"{Display.PlayerLabel(_player)}'s WPBL season stats and game-by-game log.")"
+              Path="@($"/players/{PlayerId}")" />
 
 <h1>@Display.PlayerLabel(_player)</h1>
 

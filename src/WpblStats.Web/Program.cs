@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Data;
 using WpblStats.Web.Components;
@@ -41,6 +42,25 @@ app.UseOutputCache();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>();
+
+// Every player, team, box score, and leaderboard URL — the SEO asset. Absolute URLs
+// use the request host, so the sitemap is correct wherever the site is served from.
+app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, CancellationToken cancellationToken) =>
+{
+    var baseUri = $"{http.Request.Scheme}://{http.Request.Host}";
+    var paths = new List<string> { "/", "/leaders/batting", "/leaders/pitching" };
+    paths.AddRange(await db.Teams.AsNoTracking()
+        .Select(t => "/teams/" + t.ProviderId).ToListAsync(cancellationToken));
+    paths.AddRange(await db.Players.AsNoTracking()
+        .Select(p => "/players/" + p.ProviderId).ToListAsync(cancellationToken));
+    paths.AddRange(await db.Games.AsNoTracking()
+        .Select(g => "/games/" + g.ProviderId).ToListAsync(cancellationToken));
+
+    XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    var urlset = new XElement(ns + "urlset",
+        paths.Select(path => new XElement(ns + "url", new XElement(ns + "loc", baseUri + path))));
+    return Results.Content($"""<?xml version="1.0" encoding="UTF-8"?>{"\n"}{urlset}""", "application/xml");
+});
 
 app.Run();
 

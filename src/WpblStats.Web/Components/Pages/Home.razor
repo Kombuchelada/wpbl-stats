@@ -6,8 +6,28 @@
 @inject WpblDbContext Db
 
 <PageTitle>WPBL games</PageTitle>
+<PageMetadata Title="WPBL standings, scores, and stats"
+              Description="Unofficial reference for the Women's Pro Baseball League: standings, box scores, leaderboards, and complete player stats."
+              Path="/" />
 
 <h1>WPBL games</h1>
+
+@if (_leaders.Count > 0)
+{
+    <section data-leaders-strip>
+        <h2>League leaders</h2>
+        <ul>
+            @foreach (var leader in _leaders)
+            {
+                <li data-leader="@leader.Key">
+                    <a href="@leader.BoardHref">@leader.Label</a>
+                    <a href="/players/@leader.Player.ProviderId">@Display.PlayerLabel(leader.Player)</a>
+                    <span>@leader.Value</span>
+                </li>
+            }
+        </ul>
+    </section>
+}
 
 <h2>Standings</h2>
 
@@ -66,6 +86,9 @@
 @code {
     private IReadOnlyList<Game> _games = [];
     private IReadOnlyList<StandingsRow> _standings = [];
+    private IReadOnlyList<Leader> _leaders = [];
+
+    private sealed record Leader(string Key, string Label, string BoardHref, Player Player, string Value);
 
     protected override async Task OnInitializedAsync()
     {
@@ -78,7 +101,59 @@
 
         var teams = await Db.Teams.AsNoTracking().ToListAsync();
         _standings = Standings.Compute(teams, _games);
+        _leaders = await ComputeLeadersAsync();
     }
+
+    /// <summary>
+    /// One leader per headline stat: rate stats over qualified players only, counting
+    /// stats over everyone; ties break alphabetically like the leaderboards.
+    /// </summary>
+    private async Task<IReadOnlyList<Leader>> ComputeLeadersAsync()
+    {
+        var teamGames = await TeamGames.CountAsync(Db);
+        var batting = await Db.SeasonBattingLines.AsNoTracking().Include(l => l.Player).ToListAsync();
+        var pitching = await Db.SeasonPitchingLines.AsNoTracking().Include(l => l.Player).ToListAsync();
+        var qualifiedBatting = batting
+            .Where(l => Qualification.BatterQualifies(l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)));
+        var qualifiedPitching = pitching
+            .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
+
+        var leaders = new List<Leader>();
+        Add(leaders, "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting,
+            l => l.BattingAverage, descending: true, l => Display.Rate3(l.BattingAverage));
+        Add(leaders, "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting,
+            l => l.HomeRuns, descending: true, l => l.HomeRuns.ToString());
+        Add(leaders, "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting,
+            l => l.RunsBattedIn, descending: true, l => l.RunsBattedIn.ToString());
+        Add(leaders, "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting,
+            l => l.StolenBases, descending: true, l => l.StolenBases.ToString());
+        Add(leaders, "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching,
+            l => l.EarnedRunAverage, descending: false, l => Display.Fixed2(l.EarnedRunAverage));
+        Add(leaders, "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching,
+            l => l.Strikeouts, descending: true, l => l.Strikeouts.ToString());
+        return leaders;
+    }
+
+    private static void Add<TLine>(
+        List<Leader> leaders, string key, string label, string boardHref,
+        IEnumerable<TLine> lines, Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format)
+    {
+        var column = new LeaderboardColumn<TLine>(key, label, descending, value, format);
+        var top = Leaderboards
+            .Sort(lines.Where(l => value(l) is not null), column, descending, PlayerName)
+            .FirstOrDefault();
+        if (top is not null)
+            leaders.Add(new Leader(key, label, boardHref, PlayerOf(top), format(top)));
+    }
+
+    private static string PlayerName<TLine>(TLine line) => Display.PlayerLabel(PlayerOf(line));
+
+    private static Player PlayerOf<TLine>(TLine line) => line switch
+    {
+        SeasonBattingLine batting => batting.Player!,
+        SeasonPitchingLine pitching => pitching.Player!,
+        _ => throw new InvalidOperationException($"Unexpected leader line type {typeof(TLine)}"),
+    };
 
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status
     // (e.g. a postponement) must not render a phantom 0–0.
