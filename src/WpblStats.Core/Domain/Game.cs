@@ -33,4 +33,13 @@ public class Game
 
     public int HomeScore { get; set; }
     public int AwayScore { get; set; }
+
+    /// <summary>
+    /// The reconciliation discrepancies of the newest final boxscore, when there are
+    /// any. A non-empty list quarantines the game: its derived lines are dropped and it
+    /// is excluded from every aggregate until a corrected snapshot reconciles.
+    /// </summary>
+    public List<string> QuarantineReasons { get; set; } = [];
+
+    public bool IsQuarantined => QuarantineReasons.Count > 0;
 }

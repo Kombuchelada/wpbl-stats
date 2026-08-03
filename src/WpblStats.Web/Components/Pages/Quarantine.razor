@@ -1,0 +1,56 @@
+@page "/quarantine"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+
+<PageTitle>Quarantined games</PageTitle>
+
+<h1>Quarantined games</h1>
+
+<p>
+    A game is quarantined when its play-by-play-derived totals disagree with the official
+    boxscore. Quarantined games are excluded from season aggregates and leaderboards
+    until a corrected snapshot reconciles.
+</p>
+
+@if (_games.Count == 0)
+{
+    <p data-quarantine-empty>No quarantined games — every final game reconciles.</p>
+}
+else
+{
+    @foreach (var game in _games)
+    {
+        <section data-quarantined-game-id="@game.ProviderId">
+            <h2>
+                <a href="/games/@game.ProviderId">
+                    @Display.TeamLabel(game.AwayTeam) at @Display.TeamLabel(game.HomeTeam),
+                    @Display.StartLabel(game.ScheduledStart)
+                </a>
+            </h2>
+            <ul>
+                @foreach (var reason in game.QuarantineReasons)
+                {
+                    <li>@reason</li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private IReadOnlyList<Game> _games = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The season is ~32 games; filter in memory rather than teaching the provider
+        // to translate a list-count predicate.
+        var games = await Db.Games.AsNoTracking()
+            .Include(g => g.HomeTeam)
+            .Include(g => g.AwayTeam)
+            .OrderBy(g => g.ScheduledStart)
+            .ToListAsync();
+        _games = games.Where(g => g.IsQuarantined).ToList();
+    }
+}

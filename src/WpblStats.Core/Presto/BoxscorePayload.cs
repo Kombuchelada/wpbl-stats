@@ -143,6 +143,15 @@ public sealed class BoxscorePayload
                 RunsBattedIn = Int(wire.Hitting, "rbi"),
                 Walks = Int(wire.Hitting, "bb"),
                 Strikeouts = Int(wire.Hitting, "so"),
+                Doubles = Int(wire.Hitting, "double"),
+                Triples = Int(wire.Hitting, "triple"),
+                HomeRuns = Int(wire.Hitting, "hr"),
+                HitByPitch = Int(wire.Hitting, "hbp"),
+                StolenBases = Int(wire.Hitting, "sb"),
+                CaughtStealing = Int(wire.Hitting, "cs"),
+                SacrificeFlies = Int(wire.Hitting, "sf"),
+                SacrificeHits = Int(wire.Hitting, "sh"),
+                HitIntoDoublePlays = Int(wire.Hitting, "hitdp"),
             },
             Pitching = wire.Pitching is null ? null : new BoxscorePitchingLine
             {
@@ -153,6 +162,9 @@ public sealed class BoxscorePayload
                 EarnedRuns = Int(wire.Pitching, "er"),
                 Walks = Int(wire.Pitching, "bb"),
                 Strikeouts = Int(wire.Pitching, "so"),
+                BattersFaced = Int(wire.Pitching, "bf"),
+                HitByPitch = Int(wire.Pitching, "hbp"),
+                HomeRuns = Int(wire.Pitching, "hr"),
             },
         };
     }
@@ -320,6 +332,15 @@ public sealed class BoxscoreBattingLine
     public required int RunsBattedIn { get; init; }
     public required int Walks { get; init; }
     public required int Strikeouts { get; init; }
+    public required int Doubles { get; init; }
+    public required int Triples { get; init; }
+    public required int HomeRuns { get; init; }
+    public required int HitByPitch { get; init; }
+    public required int StolenBases { get; init; }
+    public required int CaughtStealing { get; init; }
+    public required int SacrificeFlies { get; init; }
+    public required int SacrificeHits { get; init; }
+    public required int HitIntoDoublePlays { get; init; }
 }
 
 public sealed class BoxscorePitchingLine
@@ -335,4 +356,7 @@ public sealed class BoxscorePitchingLine
     public required int EarnedRuns { get; init; }
     public required int Walks { get; init; }
     public required int Strikeouts { get; init; }
+    public required int BattersFaced { get; init; }
+    public required int HitByPitch { get; init; }
+    public required int HomeRuns { get; init; }
 }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
 
@@ -45,6 +46,7 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
         UpsertTeam(game, ResolveTeam(game, payload.AwayTeam.TeamId, "Boxscore team"), payload.AwayTeam, players, linescores, battingLines, pitchingLines);
         UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
         await UpsertPlaysAsync(game, payload, cancellationToken);
+        await DeriveAndReconcileAsync(game, payload, players, cancellationToken);
 
         // Lines the newest snapshot no longer contains are stale corrections.
         db.BattingLines.RemoveRange(battingLines.Values);
@@ -52,6 +54,86 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
 
         game.BoxscoreUpdatedAt = payload.SourceUpdatedAt ?? game.BoxscoreUpdatedAt;
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Derives the complete stat lines from play-by-play once a game is final, and
+    /// stores them only when they reconcile against the official boxscore totals.
+    /// A mismatch quarantines the game instead: derived lines are dropped, the
+    /// discrepancies are recorded on the game, and aggregates exclude it until a
+    /// corrected snapshot reconciles.
+    /// </summary>
+    private async Task DeriveAndReconcileAsync(
+        Game game, BoxscorePayload payload, Dictionary<string, Player> players, CancellationToken cancellationToken)
+    {
+        DerivedGame? derived = null;
+        if (GameStatus.IsFinal(payload.GameStatus))
+        {
+            var report = Reconciliation.Reconcile(payload);
+            game.QuarantineReasons = report.Discrepancies.ToList();
+            derived = report.IsClean ? report.Derived : null;
+        }
+        else
+        {
+            game.QuarantineReasons = [];
+        }
+
+        var battingLines = await db.DerivedBattingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
+            .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
+        var pitchingLines = await db.DerivedPitchingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
+            .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
+
+        foreach (var stats in derived?.Batting ?? [])
+        {
+            if (!battingLines.Remove(stats.PlayerProviderId, out var line))
+            {
+                line = new DerivedBattingLine { Game = game, Player = players[stats.PlayerProviderId] };
+                db.DerivedBattingLines.Add(line);
+            }
+
+            line.Team = ResolveTeam(game, stats.TeamProviderId, "Derived batting team");
+            line.PlateAppearances = stats.PlateAppearances;
+            line.AtBats = stats.AtBats;
+            line.Runs = stats.Runs;
+            line.Hits = stats.Hits;
+            line.Doubles = stats.Doubles;
+            line.Triples = stats.Triples;
+            line.HomeRuns = stats.HomeRuns;
+            line.RunsBattedIn = stats.RunsBattedIn;
+            line.Walks = stats.Walks;
+            line.HitByPitch = stats.HitByPitch;
+            line.Strikeouts = stats.Strikeouts;
+            line.StolenBases = stats.StolenBases;
+            line.CaughtStealing = stats.CaughtStealing;
+            line.SacrificeFlies = stats.SacrificeFlies;
+            line.SacrificeHits = stats.SacrificeHits;
+            line.HitIntoDoublePlays = stats.HitIntoDoublePlays;
+        }
+
+        foreach (var stats in derived?.Pitching ?? [])
+        {
+            if (!pitchingLines.Remove(stats.PlayerProviderId, out var line))
+            {
+                line = new DerivedPitchingLine { Game = game, Player = players[stats.PlayerProviderId] };
+                db.DerivedPitchingLines.Add(line);
+            }
+
+            line.Team = ResolveTeam(game, stats.TeamProviderId, "Derived pitching team");
+            line.Outs = stats.Outs;
+            line.BattersFaced = stats.BattersFaced;
+            line.Hits = stats.Hits;
+            line.Runs = stats.Runs;
+            line.EarnedRuns = stats.EarnedRuns;
+            line.Walks = stats.Walks;
+            line.HitByPitch = stats.HitByPitch;
+            line.Strikeouts = stats.Strikeouts;
+            line.HomeRuns = stats.HomeRuns;
+        }
+
+        // Leftovers are stale: the game regressed to non-final, got quarantined, or a
+        // correction removed a player's line.
+        db.DerivedBattingLines.RemoveRange(battingLines.Values);
+        db.DerivedPitchingLines.RemoveRange(pitchingLines.Values);
     }
 
     /// <summary>

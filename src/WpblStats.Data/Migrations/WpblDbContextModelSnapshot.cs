@@ -80,6 +80,139 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("BattingLines");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.DerivedBattingLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AtBats")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CaughtStealing")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Doubles")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitByPitch")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitIntoDoublePlays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Hits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HomeRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlateAppearances")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RunsBattedIn")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SacrificeFlies")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SacrificeHits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StolenBases")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Strikeouts")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Triples")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Walks")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("GameId", "PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("DerivedBattingLines");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.DerivedPitchingLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BattersFaced")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EarnedRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitByPitch")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Hits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HomeRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Outs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Strikeouts")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Walks")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("GameId", "PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("DerivedPitchingLines");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.Game", b =>
                 {
                     b.Property<int>("Id")
@@ -116,6 +249,10 @@ namespace WpblStats.Data.Migrations
                     b.Property<string>("ProviderId")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<string>>("QuarantineReasons")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<DateTimeOffset?>("ScheduledStart")
                         .HasColumnType("timestamp with time zone");
@@ -421,6 +558,60 @@ namespace WpblStats.Data.Migrations
                 });
 
             modelBuilder.Entity("WpblStats.Core.Domain.BattingLine", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.DerivedBattingLine", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.DerivedPitchingLine", b =>
                 {
                     b.HasOne("WpblStats.Core.Domain.Game", "Game")
                         .WithMany()

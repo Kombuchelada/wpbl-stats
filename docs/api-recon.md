@@ -242,6 +242,20 @@ turns up a new one, record it here — code comments cite these items by name.
     the 192 `hit_by_pitch` events exactly). Trust the code characters (`PitchCodes` owns
     the mapping); discard the proxy's labels.
 
+14. **`runs_scored` excludes a home-run batter's own run.** A solo homer play carries
+    `runs_scored: 0` (verified: `Denae Benites homered to center field, RBI` in
+    `8alsgvzc90ypwphl`); the field counts *runner* scores, i.e. narrative `X scored`
+    clauses, only. Derive runs from the narrative plus the batter's trip on a homer;
+    the derivation validates `runs_scored` against derived runner scores per play.
+15. **Play narratives follow a strict clause grammar.** Clauses are joined with `"; "`;
+    the first clause is the batter (or lone runner) clause, ending with a
+    `(balls-strikes CODES)` pitch annotation on pitch plays; RBI arrive as `, RBI` or
+    `, N RBI` in the batter clause; runs as `X scored[, unearned]`; earned/unearned is
+    explicit in the narrative and matches official per-pitcher `er` when runs are
+    charged to the pitcher who let the runner reach (verified across every archived
+    final game). The derivation parser (`GameDerivation`) treats any unrecognized
+    clause as a quarantining problem — extend its grammar deliberately, never loosely.
+
 ## Implications for ingestion
 
 - Archive at the **proxy** layer, and store `presto_data` intact — it is the raw upstream
