@@ -96,6 +96,24 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task EveryMediaQuery_IsMinWidthInEm_AtADocumentedBreakpoint()
+    {
+        // The two documented breakpoints (docs/agents/styling.md) — a closed set.
+        // Preference queries are the styling system's own mechanism for themes and
+        // reduced motion; only viewport queries are constrained to the breakpoints.
+        string[] allowedPreferences = ["(prefers-color-scheme: dark)", "(prefers-reduced-motion: reduce)"];
+
+        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+            foreach (Match query in Regex.Matches(StripComments(sheet.Body), @"@media\s*([^{]+)"))
+            {
+                var condition = query.Groups[1].Value.Trim();
+                if (allowedPreferences.Contains(condition)) continue;
+                Assert.True(Regex.IsMatch(condition, @"^\(min-width:\s*(?:40|64)em\)$"),
+                    $"{sheet.Href}: @media condition \"{condition}\" is not min-width in em at 40em/64em");
+            }
+    }
+
+    [Fact]
     public async Task NoColourLiteral_AppearsOutsideTheTokenStylesheet()
     {
         // Hex, rgb()/hsl() functions, and CSS named colours. transparent and
