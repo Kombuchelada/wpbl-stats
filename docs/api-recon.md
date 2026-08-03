@@ -218,7 +218,12 @@ turns up a new one, record it here — code comments cite these items by name.
     2026-08-02 SF@BOS play-by-play: away narratives show 4 strikeouts (3 looking,
     1 swinging) against totals `so: 4, kl: 3`; home shows 6 (4 looking) against
     `so: 6, kl: 4`. Render `so` as the box score SO column; don't add them.
-11. **Team naming is inconsistent across records, and boxscores are the best source.**
+11. **Every unplayed game serves an empty-shell boxscore.** Not just ghosts (item 2):
+    the boxscore endpoint returns a ~786-byte shell for any `Not Started` game — teams
+    carry empty `id`/`code`/`record` and null `line`/`players`/`starters`, and the
+    capture worker archives these on every poll. A shell is not an error and carries
+    nothing to ingest; skip it without marking the game as having a box score.
+12. **Team naming is inconsistent across records, and boxscores are the best source.**
     The games index mixes real franchise names ("New York Heights"), Presto's internal
     `<City> WPBL` form (also used by `presto_data.rpi.teamName`), and outright blanks —
     sometimes for the same team id across entries. Boxscore `teams[].name` carried the

@@ -151,6 +151,20 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task EmptyShellBoxscore_IngestsAsNothing()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+
+        // The provider serves 786-byte empty shells for unplayed games: Not Started,
+        // blank team ids, null line/players. Ingesting one must succeed and change nothing.
+        await site.IngestBoxscoreAsync("boxscore-zt2mnfuxzjr3dbaw-20260803T005315Z.json");
+
+        var html = await site.GetPageAsync("/games/zt2mnfuxzjr3dbaw");
+        Assert.Contains("No box score", html);
+    }
+
+    [Fact]
     public async Task BoxscorePage_ForGameWithoutBoxscoreData_ShowsTheScheduledGame()
     {
         await using var site = await SiteHarness.StartAsync(postgres);

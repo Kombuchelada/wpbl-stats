@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -14,8 +15,19 @@ public sealed class BoxscorePayload
     public required string GameId { get; init; }
     public required string GameStatus { get; init; }
     public required DateTimeOffset? SourceUpdatedAt { get; init; }
-    public required BoxscoreTeam AwayTeam { get; init; }
-    public required BoxscoreTeam HomeTeam { get; init; }
+
+    /// <summary>Null iff <see cref="IsEmptyShell"/> — the shell carries no team data worth keeping.</summary>
+    public required BoxscoreTeam? AwayTeam { get; init; }
+    public required BoxscoreTeam? HomeTeam { get; init; }
+
+    /// <summary>
+    /// The provider serves pre-game "empty shell" boxscores for unplayed (and ghost)
+    /// games: blank team ids and codes, null line/players/starters. A shell carries
+    /// nothing to ingest — it is not an error, and not proof the game hasn't started
+    /// (see docs/api-recon.md, "Ghost schedule entries").
+    /// </summary>
+    [MemberNotNullWhen(false, nameof(AwayTeam), nameof(HomeTeam))]
+    public bool IsEmptyShell => AwayTeam is null;
 
     public static BoxscorePayload Parse(string json)
     {
@@ -26,13 +38,16 @@ public sealed class BoxscorePayload
         if (string.IsNullOrEmpty(wire.GameId))
             throw new FormatException("Boxscore payload is missing 'game_id'.");
 
+        var isShell = wire.Teams is null || wire.Teams.All(t =>
+            string.IsNullOrEmpty(t.Id) && t.Players is null or [] && t.Line is null or []);
+
         return new BoxscorePayload
         {
             GameId = wire.GameId,
             GameStatus = wire.GameStatus ?? "",
             SourceUpdatedAt = wire.SourceUpdatedAt,
-            AwayTeam = ToTeam(wire, "away"),
-            HomeTeam = ToTeam(wire, "home"),
+            AwayTeam = isShell ? null : ToTeam(wire, "away"),
+            HomeTeam = isShell ? null : ToTeam(wire, "home"),
         };
     }
 

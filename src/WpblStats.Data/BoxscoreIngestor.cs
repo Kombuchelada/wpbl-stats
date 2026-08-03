@@ -15,6 +15,9 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
 {
     public async Task IngestAsync(BoxscorePayload payload, CancellationToken cancellationToken = default)
     {
+        if (payload.IsEmptyShell)
+            return; // Pre-game shell: nothing to ingest, and nothing worth stamping.
+
         // The games index is ingested first (the archive worker scans it first); a boxscore
         // for an unknown game means that hasn't happened yet, so fail loudly and let the
         // caller retry after the index lands.
