@@ -1,0 +1,197 @@
+@page "/teams/{TeamId}"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+@inject NavigationManager Navigation
+
+@if (_team is null)
+{
+    return;
+}
+
+<PageTitle>@Display.TeamLabel(_team) — WPBL stats</PageTitle>
+
+<h1>@Display.TeamLabel(_team)</h1>
+
+<h2>Team stats</h2>
+
+<table data-team-batting>
+    <thead>
+        <tr>
+            <th>Batting</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
+            <th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
+            <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Total</td>
+            <td>@_batting.PlateAppearances</td>
+            <td>@_batting.AtBats</td>
+            <td>@_batting.Runs</td>
+            <td>@_batting.Hits</td>
+            <td>@_batting.Doubles</td>
+            <td>@_batting.Triples</td>
+            <td>@_batting.HomeRuns</td>
+            <td>@_batting.RunsBattedIn</td>
+            <td>@_batting.Walks</td>
+            <td>@_batting.Strikeouts</td>
+            <td>@_batting.StolenBases</td>
+            <td>@Display.Rate3(_batting.BattingAverage)</td>
+            <td>@Display.Rate3(_batting.OnBasePercentage)</td>
+            <td>@Display.Rate3(_batting.Slugging)</td>
+            <td>@Display.Rate3(_batting.Ops)</td>
+        </tr>
+    </tbody>
+</table>
+
+<table data-team-pitching>
+    <thead>
+        <tr>
+            <th>Pitching</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
+            <th>ERA</th><th>WHIP</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Total</td>
+            <td>@_pitching.InningsPitched</td>
+            <td>@_pitching.Hits</td>
+            <td>@_pitching.Runs</td>
+            <td>@_pitching.EarnedRuns</td>
+            <td>@_pitching.Walks</td>
+            <td>@_pitching.Strikeouts</td>
+            <td>@Display.Fixed2(_pitching.EarnedRunAverage)</td>
+            <td>@Display.Fixed2(_pitching.Whip)</td>
+        </tr>
+    </tbody>
+</table>
+
+<h2>Roster</h2>
+
+<table data-team-roster>
+    <thead>
+        <tr>
+            <th>#</th><th>Player</th><th>Bats</th><th>Throws</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var player in _roster)
+        {
+            <tr data-roster-player-id="@player.ProviderId">
+                <td>@player.Uniform</td>
+                <td><a href="/players/@player.ProviderId">@Display.PlayerLabel(player)</a></td>
+                <td>@player.Bats</td>
+                <td>@player.Throws</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<h2>Schedule</h2>
+
+<table data-team-schedule>
+    <thead>
+        <tr>
+            <th>Date</th><th>Opponent</th><th>Result</th><th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var game in _games)
+        {
+            <tr data-schedule-game-id="@game.ProviderId">
+                <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
+                <td>@OpponentLabel(game)</td>
+                <td>@ResultLabel(game)</td>
+                <td>@game.Status</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [Parameter] public required string TeamId { get; set; }
+
+    private Team? _team;
+    private IReadOnlyList<Player> _roster = [];
+    private IReadOnlyList<Game> _games = [];
+    private SeasonBattingLine _batting = new();
+    private SeasonPitchingLine _pitching = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _team = await Db.Teams.AsNoTracking().SingleOrDefaultAsync(t => t.ProviderId == TeamId);
+        if (_team is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        // The provider has no roster endpoint; the roster is the accumulated set of
+        // players who have appeared in a boxscore for this team.
+        var batters = Db.BattingLines.AsNoTracking()
+            .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
+        var pitchers = Db.PitchingLines.AsNoTracking()
+            .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
+        _roster = (await batters.Union(pitchers).ToListAsync())
+            .OrderBy(p => Display.PlayerLabel(p), StringComparer.Ordinal)
+            .ToList();
+
+        _games = await Db.Games.AsNoTracking()
+            .Include(g => g.HomeTeam)
+            .Include(g => g.AwayTeam)
+            .Where(g => g.HomeTeamId == _team.Id || g.AwayTeamId == _team.Id)
+            .OrderBy(g => g.ScheduledStart).ThenBy(g => g.ProviderId)
+            .ToListAsync();
+
+        // Team stats are the sums of the players' derived lines (quarantined games
+        // contribute none), reusing the season-line entities for their rate math.
+        foreach (var line in await Db.DerivedBattingLines.AsNoTracking()
+            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+        {
+            _batting.PlateAppearances += line.PlateAppearances;
+            _batting.AtBats += line.AtBats;
+            _batting.Runs += line.Runs;
+            _batting.Hits += line.Hits;
+            _batting.Doubles += line.Doubles;
+            _batting.Triples += line.Triples;
+            _batting.HomeRuns += line.HomeRuns;
+            _batting.RunsBattedIn += line.RunsBattedIn;
+            _batting.Walks += line.Walks;
+            _batting.HitByPitch += line.HitByPitch;
+            _batting.Strikeouts += line.Strikeouts;
+            _batting.StolenBases += line.StolenBases;
+            _batting.SacrificeFlies += line.SacrificeFlies;
+            _batting.SacrificeHits += line.SacrificeHits;
+        }
+
+        foreach (var line in await Db.DerivedPitchingLines.AsNoTracking()
+            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+        {
+            _pitching.Outs += line.Outs;
+            _pitching.Hits += line.Hits;
+            _pitching.Runs += line.Runs;
+            _pitching.EarnedRuns += line.EarnedRuns;
+            _pitching.Walks += line.Walks;
+            _pitching.Strikeouts += line.Strikeouts;
+        }
+    }
+
+    private string OpponentLabel(Game game) =>
+        game.HomeTeamId == _team!.Id
+            ? $"vs {Display.TeamLabel(game.AwayTeam)}"
+            : $"at {Display.TeamLabel(game.HomeTeam)}";
+
+    private string ResultLabel(Game game)
+    {
+        if (!GameStatus.IsFinal(game.Status))
+            return "";
+
+        var (own, theirs) = game.HomeTeamId == _team!.Id
+            ? (game.HomeScore, game.AwayScore)
+            : (game.AwayScore, game.HomeScore);
+        var outcome = own > theirs ? "W" : own < theirs ? "L" : "T";
+        return $"{outcome} {own}–{theirs}";
+    }
+}

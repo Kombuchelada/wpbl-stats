@@ -1,0 +1,14 @@
+@* A team name linking to its page — plain text when the team is missing, which real
+   schedule entries can be (docs/api-recon.md caveat 3). *@
+@if (Team is null)
+{
+    @Display.TeamLabel(Team)
+}
+else
+{
+    <a href="/teams/@Team.ProviderId">@Display.TeamLabel(Team)</a>
+}
+
+@code {
+    [Parameter] public WpblStats.Core.Domain.Team? Team { get; set; }
+}
