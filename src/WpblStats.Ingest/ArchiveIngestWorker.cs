@@ -92,8 +92,11 @@ public sealed class ArchiveIngestWorker(
                 var summary = await ingestFile(file, cancellationToken);
                 // The ledger write shares the guard: if it fails, the file simply isn't
                 // marked and next poll re-ingests it (idempotent) rather than the
-                // exception killing the worker loop.
-                await MarkIngestedAsync(LedgerPath(file), cancellationToken);
+                // exception killing the worker loop. It must not observe the stopping
+                // token, though — a shutdown arriving between the ingest commit and the
+                // mark would otherwise split them, and the restarted worker would replay
+                // a file it already ingested.
+                await MarkIngestedAsync(LedgerPath(file), CancellationToken.None);
                 logger.LogInformation("Ingested {File} ({Summary})", Path.GetRelativePath(directory, file), summary);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
