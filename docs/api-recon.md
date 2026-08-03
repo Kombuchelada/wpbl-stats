@@ -121,10 +121,15 @@ distance, distance_unit, strike_zone_decision, batter_name, pitcher_name,
 occurred_at, kind, event_type
 ```
 
-So the schema exists and the `tracking_activity_updated` websocket channel exists — the
-feed simply isn't being populated yet, at least not for these games. Worth re-checking
-periodically. If it ever switches on, pitch-level tracking data for the inaugural season
-becomes available to whoever is listening at that moment, and to nobody afterward.
+**Confirmed off at the source**: visiting Presto directly in a browser also shows tracking
+as not on, so this is not a proxy gap — the league is not currently publishing TrackMan
+data at all.
+
+So the schema and the `tracking_activity_updated` channel both exist, unpopulated. No
+action needed: `tools/capture.py` already subscribes to the boxscore channel that would
+carry it, so if tracking is ever switched on mid-season we capture it from the first
+frame. That code path is written but unexercised — worth eyeballing the first frames if
+it ever does light up, rather than assuming.
 
 ## Data quality caveats
 
@@ -180,10 +185,6 @@ evidence of a bad source.
 
 ## Open questions
 
-- Does `tracking_activity` ever populate? Nothing in two observed games, but the schema
-  and websocket channel are both in place.
-- What does a `boxscore_updated` delta actually look like on the wire? Needs a client
-  connected during play.
 - Can the Presto origin be reached directly, behind the proxy?
 - Do `game_type` values other than `regular` appear (postseason, exhibition)?
 - **Team naming is inconsistent across records** — the schedule carries both
