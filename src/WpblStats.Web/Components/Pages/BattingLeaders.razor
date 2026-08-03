@@ -35,7 +35,8 @@
         @foreach (var row in _rows)
         {
             <tr data-leaderboard-player-id="@row.Player!.ProviderId">
-                @foreach (var column in Columns)
+                <td><a href="/players/@row.Player!.ProviderId">@Display.PlayerLabel(row.Player!)</a></td>
+                @foreach (var column in Columns.Skip(1))
                 {
                     <td>@column.Cell(row)</td>
                 }

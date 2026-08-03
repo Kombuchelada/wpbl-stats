@@ -135,6 +135,9 @@ public sealed class BoxscorePayload
             Position = wire.Position ?? "",
             LineupSpot = Int(wire.Spot),
             EntryOrder = entryOrder,
+            Uniform = wire.Uniform ?? "",
+            Bats = wire.Bats ?? "",
+            Throws = wire.Throws ?? "",
             Batting = wire.Hitting is null ? null : new BoxscoreBattingLine
             {
                 AtBats = Int(wire.Hitting, "ab"),
@@ -245,6 +248,9 @@ public sealed class BoxscorePayload
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("position")] public string? Position { get; set; }
         [JsonPropertyName("spot")] public string? Spot { get; set; }
+        [JsonPropertyName("uniform")] public string? Uniform { get; set; }
+        [JsonPropertyName("bats")] public string? Bats { get; set; }
+        [JsonPropertyName("throws")] public string? Throws { get; set; }
         [JsonPropertyName("hitting")] public Dictionary<string, string?>? Hitting { get; set; }
         [JsonPropertyName("pitching")] public Dictionary<string, string?>? Pitching { get; set; }
     }
@@ -275,6 +281,11 @@ public sealed class BoxscorePlayer
 
     /// <summary>Index within the team's player list — orders substitutes after starters at the same spot.</summary>
     public required int EntryOrder { get; init; }
+
+    /// <summary>Bio fields as provided; empty when the provider omits them.</summary>
+    public required string Uniform { get; init; }
+    public required string Bats { get; init; }
+    public required string Throws { get; init; }
 
     public required BoxscoreBattingLine? Batting { get; init; }
     public required BoxscorePitchingLine? Pitching { get; init; }

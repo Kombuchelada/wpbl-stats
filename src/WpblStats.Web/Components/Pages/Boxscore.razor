@@ -75,7 +75,7 @@ else
                 @foreach (var line in _battingLines.Where(l => l.TeamId == team.Id))
                 {
                     <tr data-batting-player-id="@line.Player!.ProviderId">
-                        <td>@Display.PlayerLabel(line.Player!)</td>
+                        <td><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></td>
                         <td>@line.Position</td>
                         <td>@line.AtBats</td>
                         <td>@line.Runs</td>
@@ -104,7 +104,7 @@ else
                 @foreach (var line in _pitchingLines.Where(l => l.TeamId == team.Id))
                 {
                     <tr data-pitching-player-id="@line.Player!.ProviderId">
-                        <td>@Display.PlayerLabel(line.Player!)</td>
+                        <td><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></td>
                         <td>@line.InningsPitched</td>
                         <td>@line.Hits</td>
                         <td>@line.Runs</td>

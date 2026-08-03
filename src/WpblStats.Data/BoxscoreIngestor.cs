@@ -202,6 +202,12 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
 
         if (entry.Name.Length > 0)
             player.Name = entry.Name;
+        if (entry.Uniform.Length > 0)
+            player.Uniform = entry.Uniform;
+        if (entry.Bats.Length > 0)
+            player.Bats = entry.Bats;
+        if (entry.Throws.Length > 0)
+            player.Throws = entry.Throws;
         return player;
     }
 

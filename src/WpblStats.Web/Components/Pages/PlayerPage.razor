@@ -1,0 +1,197 @@
+@page "/players/{PlayerId}"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+@inject NavigationManager Navigation
+
+@if (_player is null)
+{
+    return;
+}
+
+<PageTitle>@Display.PlayerLabel(_player) — WPBL stats</PageTitle>
+
+<h1>@Display.PlayerLabel(_player)</h1>
+
+<p data-player-bio>
+    @string.Join(" · ", BioParts())
+</p>
+
+@if (_seasonBatting is null && _seasonPitching is null)
+{
+    <p>No stats yet — she has appeared only in the field, or her games await reconciliation.</p>
+}
+
+@if (_seasonBatting is { } batting)
+{
+    <h2>Season batting</h2>
+    <table data-season-batting>
+        <thead>
+            <tr>
+                <th>G</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
+                <th>RBI</th><th>BB</th><th>SO</th><th>SB</th><th>CS</th>
+                <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>@batting.Games</td>
+                <td>@batting.PlateAppearances</td>
+                <td>@batting.AtBats</td>
+                <td>@batting.Runs</td>
+                <td>@batting.Hits</td>
+                <td>@batting.Doubles</td>
+                <td>@batting.Triples</td>
+                <td>@batting.HomeRuns</td>
+                <td>@batting.RunsBattedIn</td>
+                <td>@batting.Walks</td>
+                <td>@batting.Strikeouts</td>
+                <td>@batting.StolenBases</td>
+                <td>@batting.CaughtStealing</td>
+                <td>@Display.Rate3(batting.BattingAverage)</td>
+                <td>@Display.Rate3(batting.OnBasePercentage)</td>
+                <td>@Display.Rate3(batting.Slugging)</td>
+                <td>@Display.Rate3(batting.Ops)</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>Batting game log</h2>
+    <table data-batting-log>
+        <thead>
+            <tr>
+                <th>Date</th><th>Opponent</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th>
+                <th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in _battingLog)
+            {
+                <tr data-log-game-id="@line.Game!.ProviderId">
+                    <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
+                    <td>@OpponentLabel(line.Game!, line.TeamId)</td>
+                    <td>@line.AtBats</td>
+                    <td>@line.Runs</td>
+                    <td>@line.Hits</td>
+                    <td>@line.Doubles</td>
+                    <td>@line.Triples</td>
+                    <td>@line.HomeRuns</td>
+                    <td>@line.RunsBattedIn</td>
+                    <td>@line.Walks</td>
+                    <td>@line.Strikeouts</td>
+                    <td>@line.StolenBases</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (_seasonPitching is { } pitching)
+{
+    <h2>Season pitching</h2>
+    <table data-season-pitching>
+        <thead>
+            <tr>
+                <th>G</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
+                <th>ERA</th><th>WHIP</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>@pitching.Games</td>
+                <td>@pitching.InningsPitched</td>
+                <td>@pitching.Hits</td>
+                <td>@pitching.Runs</td>
+                <td>@pitching.EarnedRuns</td>
+                <td>@pitching.Walks</td>
+                <td>@pitching.Strikeouts</td>
+                <td>@Display.Fixed2(pitching.EarnedRunAverage)</td>
+                <td>@Display.Fixed2(pitching.Whip)</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>Pitching game log</h2>
+    <table data-pitching-log>
+        <thead>
+            <tr>
+                <th>Date</th><th>Opponent</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in _pitchingLog)
+            {
+                <tr data-log-game-id="@line.Game!.ProviderId">
+                    <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
+                    <td>@OpponentLabel(line.Game!, line.TeamId)</td>
+                    <td>@Innings.FromOuts(line.Outs)</td>
+                    <td>@line.Hits</td>
+                    <td>@line.Runs</td>
+                    <td>@line.EarnedRuns</td>
+                    <td>@line.Walks</td>
+                    <td>@line.Strikeouts</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter] public required string PlayerId { get; set; }
+
+    private Player? _player;
+    private SeasonBattingLine? _seasonBatting;
+    private SeasonPitchingLine? _seasonPitching;
+    private IReadOnlyList<DerivedBattingLine> _battingLog = [];
+    private IReadOnlyList<DerivedPitchingLine> _pitchingLog = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _player = await Db.Players.AsNoTracking().SingleOrDefaultAsync(p => p.ProviderId == PlayerId);
+        if (_player is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _seasonBatting = await Db.SeasonBattingLines.AsNoTracking()
+            .Include(l => l.Team)
+            .SingleOrDefaultAsync(l => l.PlayerId == _player.Id);
+        _seasonPitching = await Db.SeasonPitchingLines.AsNoTracking()
+            .Include(l => l.Team)
+            .SingleOrDefaultAsync(l => l.PlayerId == _player.Id);
+
+        _battingLog = await Db.DerivedBattingLines.AsNoTracking()
+            .Include(l => l.Game!.HomeTeam)
+            .Include(l => l.Game!.AwayTeam)
+            .Where(l => l.PlayerId == _player.Id)
+            .OrderBy(l => l.Game!.ScheduledStart)
+            .ToListAsync();
+        _pitchingLog = await Db.DerivedPitchingLines.AsNoTracking()
+            .Include(l => l.Game!.HomeTeam)
+            .Include(l => l.Game!.AwayTeam)
+            .Where(l => l.PlayerId == _player.Id)
+            .OrderBy(l => l.Game!.ScheduledStart)
+            .ToListAsync();
+    }
+
+    private IEnumerable<string> BioParts()
+    {
+        if (_player!.Uniform.Length > 0)
+            yield return $"#{_player.Uniform}";
+        if (_player.Bats.Length > 0)
+            yield return $"Bats {_player.Bats}";
+        if (_player.Throws.Length > 0)
+            yield return $"Throws {_player.Throws}";
+        var team = _seasonBatting?.Team ?? _seasonPitching?.Team;
+        if (team is not null)
+            yield return Display.TeamLabel(team);
+    }
+
+    /// <summary>"vs X" when the player's team hosted, "at X" on the road.</summary>
+    private static string OpponentLabel(Game game, int playerTeamId) =>
+        playerTeamId == game.HomeTeamId
+            ? $"vs {Display.TeamLabel(game.AwayTeam)}"
+            : $"at {Display.TeamLabel(game.HomeTeam)}";
+}

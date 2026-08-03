@@ -490,11 +490,23 @@ namespace WpblStats.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Bats")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Throws")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Uniform")
                         .IsRequired()
                         .HasColumnType("text");
 

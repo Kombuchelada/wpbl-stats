@@ -22,6 +22,14 @@ public static class HtmlAssert
         return match.Value;
     }
 
+    /// <summary>The single table carrying the given valueless data attribute.</summary>
+    public static string Table(string html, string attribute)
+    {
+        var match = Regex.Match(html, $"""<table[^>]*{attribute}[\s>].*?</table>""", RegexOptions.Singleline);
+        Assert.True(match.Success, $"No table found with {attribute}");
+        return match.Value;
+    }
+
     /// <summary>The decoded text of each cell in a table row, in document order. Markup inside a cell (e.g. a link) is stripped to its text.</summary>
     public static IReadOnlyList<string> Cells(string row) =>
         Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
