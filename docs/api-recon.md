@@ -72,12 +72,39 @@ Same host, no auth, channels comma-joined and URL-encoded. Observed envelope typ
 | `subscribed` | subscription ack |
 | `game_snapshot` | full game-state push on connect |
 | `boxscore_snapshot` | full boxscore push on connect |
-| `boxscore_updated` | incremental boxscore change |
+| `boxscore_updated` | boxscore change (see below — not a patch) |
 | `tracking_activity_updated` | TrackMan item, in `data.new_value` |
 
-The client reconnects with backoff on close. **This is the capture-first target** — the
-snapshot-plus-delta stream is the highest-fidelity view of a game as it happens, and it
-is the one thing that cannot be backfilled after the fact.
+Every envelope carries:
+
+```
+type, channel, game_id, global_sequence, game_sequence, timestamp, data
+```
+
+and `data` carries:
+
+```
+change_type, entity_type, entity_id, path, old_value, new_value,
+correlation_id, metadata
+```
+
+Two things matter here.
+
+**`global_sequence` and `game_sequence` are monotonic counters.** Three consecutive
+captured frames ran 433/434/435 and 137/138/139 with no gaps. That gives us real gap
+detection — if a reconnect skips sequences, we know exactly what we missed and can
+backfill from REST rather than guessing.
+
+**Deltas are not patches.** `boxscore_updated` ships the *entire* boxscore in both
+`old_value` and `new_value` — roughly 77 KB per update, several updates per minute during
+play. Diffing is left to the consumer. Budget disk accordingly: a full game at this rate
+is on the order of tens of MB of websocket traffic, mostly redundant. Capture it anyway;
+compression handles the redundancy and the sequence numbers are only meaningful if the
+stream is complete.
+
+**This is the capture-first target** — the snapshot-plus-delta stream is the highest-fidelity
+view of a game as it happens, and the one thing that cannot be backfilled.
+`tools/capture.py` implements it.
 
 ## TrackMan
 
@@ -130,6 +157,13 @@ evidence of a bad source.
 5. **`venue` is empty** on game metadata, despite the whole inaugural season being played
    at Robin Roberts Stadium.
 6. **Everything numeric is a string.** Parse defensively.
+7. **Names with diacritics are corrupted upstream.** The Boston pitcher renders as
+   `Ma��ka Dumais` — two U+FFFD replacement characters where one accented
+   character belongs, the signature of a UTF-8 sequence decoded as single bytes. Almost
+   certainly "Maïka Dumais". This appears **identically in the REST boxscore and the
+   websocket frames**, so it is baked in upstream of the proxy, not a transport artifact.
+   Capturing more carefully cannot fix it — a reference site needs a curated
+   name-correction table, and player identity should key on `players[].id`, never on name.
 
 ## Implications for ingestion
 
