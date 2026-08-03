@@ -37,6 +37,10 @@
         /* --- Primitives: error surface (Blazor error boundary) --- */
         --red-700: #b32121;
 
+        /* --- Primitives: shadow, for the scroll-edge affordance --- */
+        --shadow-25: rgb(0 0 0 / 0.25);
+        --shadow-60: rgb(0 0 0 / 0.6);
+
         /* --- Primitives: type --- */
         /* The system stack lives behind this token so a self-hosted face can be
            swapped in later without touching a single rule. */
@@ -72,6 +76,7 @@
         --accent: var(--blue-600);    /* focus rings, league-leader emphasis */
         --danger-bg: var(--red-700);
         --danger-text: var(--white);
+        --scroll-shadow: var(--shadow-25);
     }
 
     @media (prefers-color-scheme: dark) {
@@ -86,6 +91,7 @@
             --border-strong: var(--gray-600);
             --link: var(--blue-400);
             --accent: var(--blue-400);
+            --scroll-shadow: var(--shadow-60);
         }
     }
 }

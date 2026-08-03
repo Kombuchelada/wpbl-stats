@@ -63,7 +63,10 @@
        borders, padding, and a header background so a genuinely non-tabular table
        can opt out cheaply. */
     table {
-        border-collapse: collapse;
+        /* separate, not collapse: collapsed borders detach from position:sticky
+           cells, so the sticky identity column would leave its seam behind. */
+        border-collapse: separate;
+        border-spacing: 0;
         font-size: var(--text-stat);
         font-variant-numeric: tabular-nums;
         line-height: 1.25;

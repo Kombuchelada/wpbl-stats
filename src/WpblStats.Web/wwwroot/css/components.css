@@ -2,10 +2,38 @@
    See docs/agents/styling.md. */
 
 @layer components {
-    /* The StatTable scroll region: the table moves, the page never does. */
+    /* The StatTable scroll region: the table moves, the page never does. The
+       edge affordance is the background-attachment trick: the local layer rides
+       the content and covers the fixed shadow when there is nothing further to
+       scroll to, so a fading right edge means more columns exist. */
     .table-scroll {
+        background:
+            linear-gradient(to left, var(--bg), transparent var(--space-xl)) 100% 0 / var(--space-xl) 100% no-repeat local,
+            radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent) 100% 0 / var(--space-sm) 100% no-repeat scroll;
+        margin-block: var(--space-sm);
         max-inline-size: 100%;
         overflow-x: auto;
+    }
+
+    .table-scroll table {
+        margin-block: 0;
+    }
+
+    /* The sticky identity column: whose number you are looking at stays on
+       screen. The background must be opaque — from a token, never transparent —
+       or rows scroll visibly beneath it; the seam border says "this column is
+       pinned" rather than reading as a rendering artefact. */
+    .table-scroll th:first-child,
+    .table-scroll td:first-child {
+        background: var(--surface);
+        border-inline-end: 1px solid var(--border-strong);
+        inset-inline-start: 0;
+        position: sticky;
+        z-index: 1;
+    }
+
+    .table-scroll thead th:first-child {
+        background: var(--surface-alt);
     }
 
     /* The home page's league-leaders strip: one tile per headline stat. */
