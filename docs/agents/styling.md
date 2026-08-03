@@ -167,7 +167,9 @@ They check that:
 - no selector references a `data-*` attribute
 - no rule uses `!important`
 - every `@media` condition uses `min-width`, `em` units, and one of the two documented
-  breakpoint values
+  breakpoint values — preference queries (`prefers-color-scheme: dark`,
+  `prefers-reduced-motion: reduce`) are the two allowed exceptions, since they are the
+  system's own theming and motion mechanisms
 - only declared layer names appear in `@layer` blocks
 - documented foreground/background token pairs clear WCAG AA (4.5:1) — **in both palettes**
 

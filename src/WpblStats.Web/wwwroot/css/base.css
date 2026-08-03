@@ -57,6 +57,12 @@
         outline-offset: 2px;
     }
 
+    /* FocusOnNavigate moves focus to the h1 for assistive tech on every
+       navigation; a focus ring on a non-interactive heading is noise. */
+    h1:focus {
+        outline: none;
+    }
+
     /* --- Stat tables --- */
     /* Fixed type size and tabular digits: density is the design, and equal-width
        digits align down a column so magnitudes read at a glance. Restrained to
