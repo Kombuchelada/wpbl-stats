@@ -27,97 +27,103 @@
 }
 else
 {
-    <table class="linescore">
-        <thead>
-            <tr>
-                <th></th>
-                @for (var inning = 1; inning <= InningCount; inning++)
-                {
-                    <th>@inning</th>
-                }
-                <th>R</th>
-                <th>H</th>
-                <th>E</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var (linescore, team) in new[] { (_awayLinescore, _game.AwayTeam), (_homeLinescore, _game.HomeTeam) })
-            {
-                <tr data-linescore-team-id="@team?.ProviderId">
-                    <td>@Display.TeamLabel(team)</td>
-                    @for (var inning = 0; inning < InningCount; inning++)
+    <StatTable Label="Linescore">
+        <table class="linescore">
+            <thead>
+                <tr>
+                    <th></th>
+                    @for (var inning = 1; inning <= InningCount; inning++)
                     {
-                        <td>@(inning < linescore.InningRuns.Count ? linescore.InningRuns[inning].ToString() : "")</td>
+                        <th>@inning</th>
                     }
-                    <td>@linescore.Runs</td>
-                    <td>@linescore.Hits</td>
-                    <td>@linescore.Errors</td>
+                    <th>R</th>
+                    <th>H</th>
+                    <th>E</th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var (linescore, team) in new[] { (_awayLinescore, _game.AwayTeam), (_homeLinescore, _game.HomeTeam) })
+                {
+                    <tr data-linescore-team-id="@team?.ProviderId">
+                        <td>@Display.TeamLabel(team)</td>
+                        @for (var inning = 0; inning < InningCount; inning++)
+                        {
+                            <td>@(inning < linescore.InningRuns.Count ? linescore.InningRuns[inning].ToString() : "")</td>
+                        }
+                        <td>@linescore.Runs</td>
+                        <td>@linescore.Hits</td>
+                        <td>@linescore.Errors</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
 
     @foreach (var team in new[] { _game.AwayTeam!, _game.HomeTeam! })
     {
         <h2>@Display.TeamLabel(team)</h2>
 
-        <table class="batting" data-batting-team-id="@team.ProviderId">
-            <thead>
-                <tr>
-                    <th>Batting</th>
-                    <th></th>
-                    <th>AB</th>
-                    <th>R</th>
-                    <th>H</th>
-                    <th>RBI</th>
-                    <th>BB</th>
-                    <th>SO</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var line in _battingLines.Where(l => l.TeamId == team.Id))
-                {
-                    <tr data-batting-player-id="@line.Player!.ProviderId">
-                        <td><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></td>
-                        <td>@line.Position</td>
-                        <td>@line.AtBats</td>
-                        <td>@line.Runs</td>
-                        <td>@line.Hits</td>
-                        <td>@line.RunsBattedIn</td>
-                        <td>@line.Walks</td>
-                        <td>@line.Strikeouts</td>
+        <StatTable Label=@($"{Display.TeamLabel(team)} batting")>
+            <table class="batting" data-batting-team-id="@team.ProviderId">
+                <thead>
+                    <tr>
+                        <th>Batting</th>
+                        <th></th>
+                        <th>AB</th>
+                        <th>R</th>
+                        <th>H</th>
+                        <th>RBI</th>
+                        <th>BB</th>
+                        <th>SO</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var line in _battingLines.Where(l => l.TeamId == team.Id))
+                    {
+                        <tr data-batting-player-id="@line.Player!.ProviderId">
+                            <td><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></td>
+                            <td>@line.Position</td>
+                            <td>@line.AtBats</td>
+                            <td>@line.Runs</td>
+                            <td>@line.Hits</td>
+                            <td>@line.RunsBattedIn</td>
+                            <td>@line.Walks</td>
+                            <td>@line.Strikeouts</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </StatTable>
 
-        <table class="pitching" data-pitching-team-id="@team.ProviderId">
-            <thead>
-                <tr>
-                    <th>Pitching</th>
-                    <th>IP</th>
-                    <th>H</th>
-                    <th>R</th>
-                    <th>ER</th>
-                    <th>BB</th>
-                    <th>SO</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var line in _pitchingLines.Where(l => l.TeamId == team.Id))
-                {
-                    <tr data-pitching-player-id="@line.Player!.ProviderId">
-                        <td><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></td>
-                        <td>@line.InningsPitched</td>
-                        <td>@line.Hits</td>
-                        <td>@line.Runs</td>
-                        <td>@line.EarnedRuns</td>
-                        <td>@line.Walks</td>
-                        <td>@line.Strikeouts</td>
+        <StatTable Label=@($"{Display.TeamLabel(team)} pitching")>
+            <table class="pitching" data-pitching-team-id="@team.ProviderId">
+                <thead>
+                    <tr>
+                        <th>Pitching</th>
+                        <th>IP</th>
+                        <th>H</th>
+                        <th>R</th>
+                        <th>ER</th>
+                        <th>BB</th>
+                        <th>SO</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var line in _pitchingLines.Where(l => l.TeamId == team.Id))
+                    {
+                        <tr data-pitching-player-id="@line.Player!.ProviderId">
+                            <td><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></td>
+                            <td>@line.InningsPitched</td>
+                            <td>@line.Hits</td>
+                            <td>@line.Runs</td>
+                            <td>@line.EarnedRuns</td>
+                            <td>@line.Walks</td>
+                            <td>@line.Strikeouts</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </StatTable>
     }
 
     @if (_battingLines.Count > 0 || _pitchingLines.Count > 0)

@@ -1,0 +1,15 @@
+@* Stat tables scroll horizontally inside this labelled region instead of overflowing
+   the page. The wrapper is structural, not cosmetic: overflow-x on a <table> requires
+   display:block, which detaches the table layout algorithm and de-aligns the columns.
+   role="region" + a label + tabindex="0" make the scrolled-off columns reachable by
+   keyboard; without them they cannot be reached at all. *@
+<div class="table-scroll" role="region" aria-label="@Label" tabindex="0">
+    @ChildContent
+</div>
+
+@code {
+    /// <summary>Accessible name announced for the scroll region.</summary>
+    [Parameter, EditorRequired] public required string Label { get; set; }
+
+    [Parameter] public required RenderFragment ChildContent { get; set; }
+}

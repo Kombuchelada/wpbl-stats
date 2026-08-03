@@ -29,115 +29,123 @@
 @if (_seasonBatting is { } batting)
 {
     <h2>Season batting</h2>
-    <table data-season-batting>
-        <thead>
-            <tr>
-                <th>G</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
-                <th>RBI</th><th>BB</th><th>SO</th><th>SB</th><th>CS</th>
-                <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td>@BattingCell(l => l.Games)</td>
-                <td>@BattingCell(l => l.PlateAppearances)</td>
-                <td>@BattingCell(l => l.AtBats)</td>
-                <td>@BattingCell(l => l.Runs)</td>
-                <td>@BattingCell(l => l.Hits)</td>
-                <td>@BattingCell(l => l.Doubles)</td>
-                <td>@BattingCell(l => l.Triples)</td>
-                <td>@BattingCell(l => l.HomeRuns)</td>
-                <td>@BattingCell(l => l.RunsBattedIn)</td>
-                <td>@BattingCell(l => l.Walks)</td>
-                <td>@BattingCell(l => l.Strikeouts)</td>
-                <td>@BattingCell(l => l.StolenBases)</td>
-                <td>@BattingCell(l => l.CaughtStealing)</td>
-                <td>@BattingRateCell(l => l.BattingAverage)</td>
-                <td>@BattingRateCell(l => l.OnBasePercentage)</td>
-                <td>@BattingRateCell(l => l.Slugging)</td>
-                <td>@BattingRateCell(l => l.Ops)</td>
-            </tr>
-        </tbody>
-    </table>
+    <StatTable Label="Season batting">
+        <table data-season-batting>
+            <thead>
+                <tr>
+                    <th>G</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
+                    <th>RBI</th><th>BB</th><th>SO</th><th>SB</th><th>CS</th>
+                    <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>@BattingCell(l => l.Games)</td>
+                    <td>@BattingCell(l => l.PlateAppearances)</td>
+                    <td>@BattingCell(l => l.AtBats)</td>
+                    <td>@BattingCell(l => l.Runs)</td>
+                    <td>@BattingCell(l => l.Hits)</td>
+                    <td>@BattingCell(l => l.Doubles)</td>
+                    <td>@BattingCell(l => l.Triples)</td>
+                    <td>@BattingCell(l => l.HomeRuns)</td>
+                    <td>@BattingCell(l => l.RunsBattedIn)</td>
+                    <td>@BattingCell(l => l.Walks)</td>
+                    <td>@BattingCell(l => l.Strikeouts)</td>
+                    <td>@BattingCell(l => l.StolenBases)</td>
+                    <td>@BattingCell(l => l.CaughtStealing)</td>
+                    <td>@BattingRateCell(l => l.BattingAverage)</td>
+                    <td>@BattingRateCell(l => l.OnBasePercentage)</td>
+                    <td>@BattingRateCell(l => l.Slugging)</td>
+                    <td>@BattingRateCell(l => l.Ops)</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
 
     <h2>Batting game log</h2>
-    <table data-batting-log>
-        <thead>
-            <tr>
-                <th>Date</th><th>Opponent</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th>
-                <th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var line in _battingLog)
-            {
-                <tr data-log-game-id="@line.Game!.ProviderId">
-                    <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
-                    <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
-                    <td>@line.AtBats</td>
-                    <td>@line.Runs</td>
-                    <td>@line.Hits</td>
-                    <td>@line.Doubles</td>
-                    <td>@line.Triples</td>
-                    <td>@line.HomeRuns</td>
-                    <td>@line.RunsBattedIn</td>
-                    <td>@line.Walks</td>
-                    <td>@line.Strikeouts</td>
-                    <td>@line.StolenBases</td>
+    <StatTable Label="Batting game log">
+        <table data-batting-log>
+            <thead>
+                <tr>
+                    <th>Date</th><th>Opponent</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th>
+                    <th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var line in _battingLog)
+                {
+                    <tr data-log-game-id="@line.Game!.ProviderId">
+                        <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
+                        <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td>@line.AtBats</td>
+                        <td>@line.Runs</td>
+                        <td>@line.Hits</td>
+                        <td>@line.Doubles</td>
+                        <td>@line.Triples</td>
+                        <td>@line.HomeRuns</td>
+                        <td>@line.RunsBattedIn</td>
+                        <td>@line.Walks</td>
+                        <td>@line.Strikeouts</td>
+                        <td>@line.StolenBases</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
 }
 
 @if (_seasonPitching is { } pitching)
 {
     <h2>Season pitching</h2>
-    <table data-season-pitching>
-        <thead>
-            <tr>
-                <th>G</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
-                <th>ERA</th><th>WHIP</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td>@PitchingCell(l => l.Games)</td>
-                <td>@InningsPitchedCell()</td>
-                <td>@PitchingCell(l => l.Hits)</td>
-                <td>@PitchingCell(l => l.Runs)</td>
-                <td>@PitchingCell(l => l.EarnedRuns)</td>
-                <td>@PitchingCell(l => l.Walks)</td>
-                <td>@PitchingCell(l => l.Strikeouts)</td>
-                <td>@PitchingRateCell(l => l.EarnedRunAverage)</td>
-                <td>@PitchingRateCell(l => l.Whip)</td>
-            </tr>
-        </tbody>
-    </table>
+    <StatTable Label="Season pitching">
+        <table data-season-pitching>
+            <thead>
+                <tr>
+                    <th>G</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
+                    <th>ERA</th><th>WHIP</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>@PitchingCell(l => l.Games)</td>
+                    <td>@InningsPitchedCell()</td>
+                    <td>@PitchingCell(l => l.Hits)</td>
+                    <td>@PitchingCell(l => l.Runs)</td>
+                    <td>@PitchingCell(l => l.EarnedRuns)</td>
+                    <td>@PitchingCell(l => l.Walks)</td>
+                    <td>@PitchingCell(l => l.Strikeouts)</td>
+                    <td>@PitchingRateCell(l => l.EarnedRunAverage)</td>
+                    <td>@PitchingRateCell(l => l.Whip)</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
 
     <h2>Pitching game log</h2>
-    <table data-pitching-log>
-        <thead>
-            <tr>
-                <th>Date</th><th>Opponent</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var line in _pitchingLog)
-            {
-                <tr data-log-game-id="@line.Game!.ProviderId">
-                    <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
-                    <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
-                    <td>@Innings.FromOuts(line.Outs)</td>
-                    <td>@line.Hits</td>
-                    <td>@line.Runs</td>
-                    <td>@line.EarnedRuns</td>
-                    <td>@line.Walks</td>
-                    <td>@line.Strikeouts</td>
+    <StatTable Label="Pitching game log">
+        <table data-pitching-log>
+            <thead>
+                <tr>
+                    <th>Date</th><th>Opponent</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var line in _pitchingLog)
+                {
+                    <tr data-log-game-id="@line.Game!.ProviderId">
+                        <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
+                        <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td>@Innings.FromOuts(line.Outs)</td>
+                        <td>@line.Hits</td>
+                        <td>@line.Runs</td>
+                        <td>@line.EarnedRuns</td>
+                        <td>@line.Walks</td>
+                        <td>@line.Strikeouts</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
 }
 
 @if (_seasonBatting is not null || _seasonPitching is not null)

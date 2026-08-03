@@ -19,101 +19,109 @@
 
 <h2>Team stats</h2>
 
-<table data-team-batting>
-    <thead>
-        <tr>
-            <th>Batting</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
-            <th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
-            <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td>Total</td>
-            <td>@_batting.PlateAppearances</td>
-            <td>@_batting.AtBats</td>
-            <td>@_batting.Runs</td>
-            <td>@_batting.Hits</td>
-            <td>@_batting.Doubles</td>
-            <td>@_batting.Triples</td>
-            <td>@_batting.HomeRuns</td>
-            <td>@_batting.RunsBattedIn</td>
-            <td>@_batting.Walks</td>
-            <td>@_batting.Strikeouts</td>
-            <td>@_batting.StolenBases</td>
-            <td>@Display.Rate3(_batting.BattingAverage)</td>
-            <td>@Display.Rate3(_batting.OnBasePercentage)</td>
-            <td>@Display.Rate3(_batting.Slugging)</td>
-            <td>@Display.Rate3(_batting.Ops)</td>
-        </tr>
-    </tbody>
-</table>
+<StatTable Label="Team batting">
+    <table data-team-batting>
+        <thead>
+            <tr>
+                <th>Batting</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
+                <th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
+                <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Total</td>
+                <td>@_batting.PlateAppearances</td>
+                <td>@_batting.AtBats</td>
+                <td>@_batting.Runs</td>
+                <td>@_batting.Hits</td>
+                <td>@_batting.Doubles</td>
+                <td>@_batting.Triples</td>
+                <td>@_batting.HomeRuns</td>
+                <td>@_batting.RunsBattedIn</td>
+                <td>@_batting.Walks</td>
+                <td>@_batting.Strikeouts</td>
+                <td>@_batting.StolenBases</td>
+                <td>@Display.Rate3(_batting.BattingAverage)</td>
+                <td>@Display.Rate3(_batting.OnBasePercentage)</td>
+                <td>@Display.Rate3(_batting.Slugging)</td>
+                <td>@Display.Rate3(_batting.Ops)</td>
+            </tr>
+        </tbody>
+    </table>
+</StatTable>
 
-<table data-team-pitching>
-    <thead>
-        <tr>
-            <th>Pitching</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
-            <th>ERA</th><th>WHIP</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td>Total</td>
-            <td>@_pitching.InningsPitched</td>
-            <td>@_pitching.Hits</td>
-            <td>@_pitching.Runs</td>
-            <td>@_pitching.EarnedRuns</td>
-            <td>@_pitching.Walks</td>
-            <td>@_pitching.Strikeouts</td>
-            <td>@Display.Fixed2(_pitching.EarnedRunAverage)</td>
-            <td>@Display.Fixed2(_pitching.Whip)</td>
-        </tr>
-    </tbody>
-</table>
+<StatTable Label="Team pitching">
+    <table data-team-pitching>
+        <thead>
+            <tr>
+                <th>Pitching</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
+                <th>ERA</th><th>WHIP</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Total</td>
+                <td>@_pitching.InningsPitched</td>
+                <td>@_pitching.Hits</td>
+                <td>@_pitching.Runs</td>
+                <td>@_pitching.EarnedRuns</td>
+                <td>@_pitching.Walks</td>
+                <td>@_pitching.Strikeouts</td>
+                <td>@Display.Fixed2(_pitching.EarnedRunAverage)</td>
+                <td>@Display.Fixed2(_pitching.Whip)</td>
+            </tr>
+        </tbody>
+    </table>
+</StatTable>
 
 <StatLegend Keys="LegendKeys" />
 
 <h2>Roster</h2>
 
-<table data-team-roster>
-    <thead>
-        <tr>
-            <th>#</th><th>Player</th><th>Bats</th><th>Throws</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var player in _roster)
-        {
-            <tr data-roster-player-id="@player.ProviderId">
-                <td>@player.Uniform</td>
-                <td><a href="/players/@player.ProviderId">@Display.PlayerLabel(player)</a></td>
-                <td>@player.Bats</td>
-                <td>@player.Throws</td>
+<StatTable Label="Roster">
+    <table data-team-roster>
+        <thead>
+            <tr>
+                <th>#</th><th>Player</th><th>Bats</th><th>Throws</th>
             </tr>
-        }
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            @foreach (var player in _roster)
+            {
+                <tr data-roster-player-id="@player.ProviderId">
+                    <td>@player.Uniform</td>
+                    <td><a href="/players/@player.ProviderId">@Display.PlayerLabel(player)</a></td>
+                    <td>@player.Bats</td>
+                    <td>@player.Throws</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</StatTable>
 
 <h2>Schedule</h2>
 
-<table data-team-schedule>
-    <thead>
-        <tr>
-            <th>Date</th><th>Opponent</th><th>Result</th><th>Status</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var game in _games)
-        {
-            <tr data-schedule-game-id="@game.ProviderId">
-                <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
-                <td>@Display.OpponentLabel(game, _team!.Id)</td>
-                <td>@ResultLabel(game)</td>
-                <td>@game.Status</td>
+<StatTable Label="Schedule">
+    <table data-team-schedule>
+        <thead>
+            <tr>
+                <th>Date</th><th>Opponent</th><th>Result</th><th>Status</th>
             </tr>
-        }
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            @foreach (var game in _games)
+            {
+                <tr data-schedule-game-id="@game.ProviderId">
+                    <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
+                    <td>@Display.OpponentLabel(game, _team!.Id)</td>
+                    <td>@ResultLabel(game)</td>
+                    <td>@game.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</StatTable>
 
 @code {
     [Parameter] public required string TeamId { get; set; }

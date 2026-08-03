@@ -31,57 +31,61 @@
 
 <h2>Standings</h2>
 
-<table class="standings">
-    <thead>
-        <tr>
-            <th>Team</th>
-            <th>W</th>
-            <th>L</th>
-            <th>PCT</th>
-            <th>GB</th>
-            <th>Diff</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var row in _standings)
-        {
-            <tr data-standings-team-id="@row.Team.ProviderId">
-                <td><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></td>
-                <td>@row.Wins</td>
-                <td>@row.Losses</td>
-                <td>@Display.Rate3(row.WinningPercentage)</td>
-                <td>@(row.GamesBack == 0 ? "—" : row.GamesBack.ToString("0.0", CultureInfo.InvariantCulture))</td>
-                <td>@row.RunDifferential.ToString("+0;-0;0", CultureInfo.InvariantCulture)</td>
+<StatTable Label="Standings">
+    <table class="standings">
+        <thead>
+            <tr>
+                <th>Team</th>
+                <th>W</th>
+                <th>L</th>
+                <th>PCT</th>
+                <th>GB</th>
+                <th>Diff</th>
             </tr>
-        }
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            @foreach (var row in _standings)
+            {
+                <tr data-standings-team-id="@row.Team.ProviderId">
+                    <td><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></td>
+                    <td>@row.Wins</td>
+                    <td>@row.Losses</td>
+                    <td>@Display.Rate3(row.WinningPercentage)</td>
+                    <td>@(row.GamesBack == 0 ? "—" : row.GamesBack.ToString("0.0", CultureInfo.InvariantCulture))</td>
+                    <td>@row.RunDifferential.ToString("+0;-0;0", CultureInfo.InvariantCulture)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</StatTable>
 
 <h2>Schedule</h2>
 
-<table>
-    <thead>
-        <tr>
-            <th>Date</th>
-            <th>Away</th>
-            <th>Score</th>
-            <th>Home</th>
-            <th>Status</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var game in _games)
-        {
-            <tr class="game-row" data-game-id="@game.ProviderId">
-                <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
-                <td><TeamLink Team="game.AwayTeam" /></td>
-                <td>@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
-                <td><TeamLink Team="game.HomeTeam" /></td>
-                <td>@game.Status</td>
+<StatTable Label="Schedule">
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Away</th>
+                <th>Score</th>
+                <th>Home</th>
+                <th>Status</th>
             </tr>
-        }
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            @foreach (var game in _games)
+            {
+                <tr class="game-row" data-game-id="@game.ProviderId">
+                    <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
+                    <td><TeamLink Team="game.AwayTeam" /></td>
+                    <td>@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
+                    <td><TeamLink Team="game.HomeTeam" /></td>
+                    <td>@game.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</StatTable>
 
 @code {
     private IReadOnlyList<Game> _games = [];
