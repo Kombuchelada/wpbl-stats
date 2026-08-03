@@ -80,6 +80,22 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("BattingLines");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.DataVersion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("Value")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataVersions");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.DerivedBattingLine", b =>
                 {
                     b.Property<int>("Id")

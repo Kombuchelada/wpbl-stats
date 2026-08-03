@@ -53,6 +53,7 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
         db.PitchingLines.RemoveRange(pitchingLines.Values);
 
         game.BoxscoreUpdatedAt = payload.SourceUpdatedAt ?? game.BoxscoreUpdatedAt;
+        await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         // Aggregates always reflect the stored derived lines — including a quarantine

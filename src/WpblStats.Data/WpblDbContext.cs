@@ -18,6 +18,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<DerivedPitchingLine> DerivedPitchingLines => Set<DerivedPitchingLine>();
     public DbSet<SeasonBattingLine> SeasonBattingLines => Set<SeasonBattingLine>();
     public DbSet<SeasonPitchingLine> SeasonPitchingLines => Set<SeasonPitchingLine>();
+    public DbSet<DataVersion> DataVersions => Set<DataVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -29,6 +29,7 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
             UpsertGame(games, season, homeTeam, awayTeam, entry);
         }
 
+        await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
     }
 
