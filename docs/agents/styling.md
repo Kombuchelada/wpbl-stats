@@ -28,7 +28,7 @@ src/WpblStats.Web/wwwroot/css/
 ├── reset.css        — the vendored reset
 ├── base.css         — bare element styles: headings, links, table, dl, details
 ├── layout.css       — page frame: header, nav, main, footer, container widths
-├── components.css   — named patterns: stat table, leaders strip, stat legend
+├── components.css   — named patterns: stat table scroll region, leaders strip
 └── utilities.css    — the closed utility set
 ```
 
@@ -171,7 +171,11 @@ They check that:
   `prefers-reduced-motion: reduce`) are the two allowed exceptions, since they are the
   system's own theming and motion mechanisms
 - only declared layer names appear in `@layer` blocks
-- documented foreground/background token pairs clear WCAG AA (4.5:1) — **in both palettes**
+- documented foreground/background token pairs clear WCAG AA (4.5:1) — **in both
+  palettes**. The documented pairs (mirrored in `CssPolicyTests.ContrastPairs`; extend
+  both together): `--text`/`--bg`, `--text-muted`/`--bg`, `--link`/`--bg`,
+  `--accent`/`--bg`, `--text`/`--surface`, `--text`/`--surface-alt`,
+  `--text-muted`/`--surface-alt`, `--danger-text`/`--danger-bg`
 
 There is no visual regression testing. The substitute is `/styleguide`, a page rendering
 every pattern at once — tables, sticky column, legend, nav, footer, the full type scale.

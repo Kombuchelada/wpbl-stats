@@ -176,7 +176,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     }
 
     private static bool IsTokenSheet(SiteHarness.Stylesheet sheet) =>
-        sheet.Href.Contains("tokens");
+        Regex.IsMatch(sheet.Href, @"css/tokens(\.[a-z0-9]+)?\.css$");
 
     private static Dictionary<string, string> ParseCustomProperties(string css) =>
         Regex.Matches(css, @"(--[\w-]+)\s*:\s*([^;]+);")
@@ -188,9 +188,9 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
         var value = token;
         for (var hops = 0; hops < 10; hops++)
         {
-            var var = Regex.Match(value, @"^(?:var\()?(--[\w-]+)\)?$");
-            if (!var.Success) return value;
-            var name = var.Groups[1].Value;
+            var reference = Regex.Match(value, @"^(?:var\()?(--[\w-]+)\)?$");
+            if (!reference.Success) return value;
+            var name = reference.Groups[1].Value;
             value = overrides.TryGetValue(name, out var overridden) ? overridden
                 : baseline.TryGetValue(name, out var inherited) ? inherited
                 : throw new InvalidOperationException($"Token {name} is not defined");
@@ -253,7 +253,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         var stylesheets = (await site.GetStylesheetsAsync("/"))
-            .Where(s => !s.Href.Contains("styles.css"))
+            .Where(s => !Regex.IsMatch(s.Href, @"WpblStats\.Web(\.[a-z0-9]+)?\.styles\.css$"))
             .ToList();
         Assert.NotEmpty(stylesheets);
         return stylesheets;

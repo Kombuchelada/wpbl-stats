@@ -23,6 +23,7 @@ public sealed class StatTableTests(PostgresFixture postgres)
         ("/games/qk2oug9ikob2a1hl", 5),      // linescore + batting/pitching per team
         ("/players/v3d0akr1chosb9hc", 2),    // season batting + game log
         ("/teams/vhubhz8li07tmgq8", 4),      // batting, pitching, roster, schedule
+        ("/styleguide", 1),                  // the sample stat table
     ];
 
     [Fact]

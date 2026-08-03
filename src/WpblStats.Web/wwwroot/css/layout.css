@@ -13,6 +13,12 @@
         padding-inline: var(--space-md);
     }
 
+    /* Short pages (quarantine when empty) shouldn't leave the footer mid-screen. */
+    main {
+        min-block-size: 60vh;
+        padding-block-end: var(--space-lg);
+    }
+
     .site-header {
         border-block-end: 1px solid var(--border);
     }

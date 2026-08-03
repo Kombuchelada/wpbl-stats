@@ -1,4 +1,5 @@
-/* Named patterns: stat table, leaders strip, stat legend.
+/* Named patterns: stat table scroll region, leaders strip, style guide
+   scaffolding. (The stat legend is bare dl/details, styled in base.css.)
    See docs/agents/styling.md. */
 
 @layer components {
