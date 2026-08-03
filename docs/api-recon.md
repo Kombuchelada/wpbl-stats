@@ -57,13 +57,47 @@ is Presto's, `fetched_at` is the proxy's. Both matter for reconciliation.
 Note `plays[]` carries `batter_name` / `pitcher_name` as strings, not ids — joining plays
 to `players[].id` requires name matching, which will break on duplicate or changed names.
 
+## Live websocket
+
+The game center opens a websocket once a game is active:
+
+```
+wss://stats.womensprobaseballleague.com/v1/ws?channels=game:<id>,boxscore:<id>
+```
+
+Same host, no auth, channels comma-joined and URL-encoded. Observed envelope types:
+
+| `envelope.type` | Meaning |
+| --- | --- |
+| `subscribed` | subscription ack |
+| `game_snapshot` | full game-state push on connect |
+| `boxscore_snapshot` | full boxscore push on connect |
+| `boxscore_updated` | incremental boxscore change |
+| `tracking_activity_updated` | TrackMan item, in `data.new_value` |
+
+The client reconnects with backoff on close. **This is the capture-first target** — the
+snapshot-plus-delta stream is the highest-fidelity view of a game as it happens, and it
+is the one thing that cannot be backfilled after the fact.
+
 ## TrackMan
 
-The game center renders a TrackMan panel, but it is **not in the boxscore payload**.
-The bundle's placeholder reads *"TrackMan measurements will appear here when live
-tracking is connected."* Whether it ever populates — and whether it carries velocity,
-spin, and location or only event markers — is unresolved. It needs observing during a
-live game, and the bundle's `event_type`/`kind` handling suggests a separate feed.
+The panel reads `boxscore.tracking_activity`. That field is **absent from every payload
+observed so far** — both a completed game and a game live in the top of the 3rd. No
+`trackman`, `velocity`, `spin`, `launch`, or `release` string appears anywhere in either
+response.
+
+But the renderer's expected fields are unambiguous, and they are Statcast-grade:
+
+```
+release_speed, speed_unit, spin_rate_rpm, exit_speed, launch_angle_deg,
+distance, distance_unit, strike_zone_decision, batter_name, pitcher_name,
+occurred_at, kind, event_type
+```
+
+So the schema exists and the `tracking_activity_updated` websocket channel exists — the
+feed simply isn't being populated yet, at least not for these games. Worth re-checking
+periodically. If it ever switches on, pitch-level tracking data for the inaugural season
+becomes available to whoever is listening at that moment, and to nobody afterward.
 
 ## Data quality caveats
 
@@ -112,8 +146,13 @@ evidence of a bad source.
 
 ## Open questions
 
-- Does TrackMan populate during a live game, and with what fields?
-- Is there a websocket or SSE feed for live updates, or is the game center polling?
-  (The bundle uses `fetch` with `cache: "no-store"` — polling is the likely answer.)
+- Does `tracking_activity` ever populate? Nothing in two observed games, but the schema
+  and websocket channel are both in place.
+- What does a `boxscore_updated` delta actually look like on the wire? Needs a client
+  connected during play.
 - Can the Presto origin be reached directly, behind the proxy?
 - Do `game_type` values other than `regular` appear (postseason, exhibition)?
+- **Team naming is inconsistent across records** — the schedule carries both
+  "New York Heights" / "San Francisco Firebells" and "New York WPBL" / "San Francisco WPBL"
+  for the same franchises, and `presto_data.rpi.teamName` uses the `<City> WPBL` form.
+  Canonicalize on `team_id`, never on name.
