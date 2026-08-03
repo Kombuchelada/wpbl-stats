@@ -41,20 +41,37 @@ public sealed class SiteHarness : IAsyncDisposable
     /// <summary>Ingests an archived games-index payload from Fixtures/ via the real ingestor.</summary>
     public async Task IngestGamesIndexAsync(string fixtureFileName)
     {
-        var json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
-        var payload = GamesIndexPayload.Parse(json);
+        var payload = GamesIndexPayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        var options = new DbContextOptionsBuilder<WpblDbContext>().UseNpgsql(_connectionString).Options;
-        await using var db = new WpblDbContext(options);
+        await using var db = CreateDbContext();
         await new GamesIndexIngestor(db).IngestAsync(payload);
     }
 
-    public async Task<string> GetHomePageAsync()
+    /// <summary>Ingests an archived boxscore payload from Fixtures/ via the real ingestor.</summary>
+    public async Task IngestBoxscoreAsync(string fixtureFileName)
     {
-        var response = await _client.GetAsync("/");
+        var payload = BoxscorePayload.Parse(await ReadFixtureAsync(fixtureFileName));
+
+        await using var db = CreateDbContext();
+        await new BoxscoreIngestor(db).IngestAsync(payload);
+    }
+
+    private static Task<string> ReadFixtureAsync(string fixtureFileName) =>
+        File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
+
+    private WpblDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<WpblDbContext>().UseNpgsql(_connectionString).Options);
+
+    public Task<string> GetHomePageAsync() => GetPageAsync("/");
+
+    public async Task<string> GetPageAsync(string path)
+    {
+        var response = await _client.GetAsync(path);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync();
     }
+
+    public Task<HttpResponseMessage> GetAsync(string path) => _client.GetAsync(path);
 
     public async ValueTask DisposeAsync()
     {

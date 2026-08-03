@@ -28,6 +28,9 @@ public class Game
     /// <summary>The provider's <c>updated_at</c> — games get corrected post-hoc, so track their clock.</summary>
     public DateTimeOffset? SourceUpdatedAt { get; set; }
 
+    /// <summary>The <c>source_updated_at</c> of the newest boxscore snapshot ingested for this game.</summary>
+    public DateTimeOffset? BoxscoreUpdatedAt { get; set; }
+
     public int HomeScore { get; set; }
     public int AwayScore { get; set; }
 }

@@ -5,10 +5,11 @@ using WpblStats.Data;
 namespace WpblStats.Ingest;
 
 /// <summary>
-/// Ingests archived games-index snapshots into Postgres. Scans the archive's
-/// <c>rest/games/</c> directory in filename (= capture timestamp) order so newer
-/// snapshots win, and keeps polling for files the capture worker adds while running.
-/// Upserts are idempotent, so re-ingesting after a restart is harmless.
+/// Ingests archived REST snapshots into Postgres. Each poll scans the archive's
+/// <c>rest/games/</c> directory, then <c>rest/boxscore/</c> (boxscores need the game row
+/// the games index creates), in filename (= capture timestamp) order so newer snapshots
+/// win, and keeps polling for files the capture worker adds while running. Upserts are
+/// idempotent, so re-ingesting after a restart is harmless.
 /// </summary>
 public sealed class ArchiveIngestWorker(
     IServiceProvider services,
@@ -21,26 +22,35 @@ public sealed class ArchiveIngestWorker(
     {
         await WpblDatabase.MigrateAsync(services, stoppingToken);
 
-        var gamesDirectory = Path.Combine(
-            configuration["Archive:Root"] ?? "archive", "rest", "games");
+        var restDirectory = Path.Combine(configuration["Archive:Root"] ?? "archive", "rest");
         var pollInterval = TimeSpan.FromSeconds(configuration.GetValue("Archive:PollSeconds", 60));
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            await IngestNewSnapshotsAsync(gamesDirectory, stoppingToken);
+            await IngestNewSnapshotsAsync(
+                Path.Combine(restDirectory, "games"), SearchOption.TopDirectoryOnly,
+                IngestGamesIndexSnapshotAsync, stoppingToken);
+            // Boxscore snapshots sit one level deeper, in a directory per game.
+            await IngestNewSnapshotsAsync(
+                Path.Combine(restDirectory, "boxscore"), SearchOption.AllDirectories,
+                IngestBoxscoreSnapshotAsync, stoppingToken);
             await Task.Delay(pollInterval, stoppingToken);
         }
     }
 
-    private async Task IngestNewSnapshotsAsync(string gamesDirectory, CancellationToken cancellationToken)
+    private async Task IngestNewSnapshotsAsync(
+        string directory,
+        SearchOption searchOption,
+        Func<string, CancellationToken, Task<string>> ingestFile,
+        CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(gamesDirectory))
+        if (!Directory.Exists(directory))
         {
-            logger.LogWarning("Archive games directory {Directory} does not exist yet", gamesDirectory);
+            logger.LogWarning("Archive directory {Directory} does not exist yet", directory);
             return;
         }
 
-        var pending = Directory.EnumerateFiles(gamesDirectory, "*.json")
+        var pending = Directory.EnumerateFiles(directory, "*.json", searchOption)
             .Where(f => !_processed.Contains(f))
             .Order()
             .ToList();
@@ -49,24 +59,42 @@ public sealed class ArchiveIngestWorker(
         {
             try
             {
-                var payload = GamesIndexPayload.Parse(await File.ReadAllTextAsync(file, cancellationToken));
-
-                await using var scope = services.CreateAsyncScope();
-                var ingestor = new GamesIndexIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>());
-                await ingestor.IngestAsync(payload, cancellationToken);
-
-                logger.LogInformation("Ingested {File} ({Count} games)", Path.GetFileName(file), payload.Games.Count);
+                var summary = await ingestFile(file, cancellationToken);
+                logger.LogInformation("Ingested {File} ({Summary})", Path.GetRelativePath(directory, file), summary);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Loud but non-fatal: a bad snapshot must not block newer ones. Not marking
-                // it processed means it retries every poll — transient failures self-heal,
-                // and a genuinely malformed file keeps failing loudly instead of aging out.
+                // it processed means it retries every poll — transient failures self-heal
+                // (including a boxscore arriving before its games index), and a genuinely
+                // malformed file keeps failing loudly instead of aging out.
                 logger.LogError(ex, "Failed to ingest {File}; will retry next poll", file);
                 continue;
             }
 
             _processed.Add(file);
         }
+    }
+
+    private async Task<string> IngestGamesIndexSnapshotAsync(string file, CancellationToken cancellationToken)
+    {
+        var payload = GamesIndexPayload.Parse(await File.ReadAllTextAsync(file, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        await new GamesIndexIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
+            .IngestAsync(payload, cancellationToken);
+
+        return $"{payload.Games.Count} games";
+    }
+
+    private async Task<string> IngestBoxscoreSnapshotAsync(string file, CancellationToken cancellationToken)
+    {
+        var payload = BoxscorePayload.Parse(await File.ReadAllTextAsync(file, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        await new BoxscoreIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
+            .IngestAsync(payload, cancellationToken);
+
+        return $"game {payload.GameId}";
     }
 }

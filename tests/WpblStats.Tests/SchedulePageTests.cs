@@ -36,6 +36,22 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task HomePage_LinksEveryGameToItsBoxscore()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EarlySnapshot);
+
+        var html = await site.GetHomePageAsync();
+
+        // Every schedule row carries a stable link to its box score page.
+        var gameIds = Regex.Matches(html, "data-game-id=\"([^\"]+)\"")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(32, gameIds.Count);
+        foreach (var gameId in gameIds)
+            Assert.Contains($"href=\"/games/{gameId}\"", GameRow(html, gameId));
+    }
+
+    [Fact]
     public async Task IngestingSamePayloadTwice_YieldsIdenticalPage()
     {
         await using var site = await SiteHarness.StartAsync(postgres);

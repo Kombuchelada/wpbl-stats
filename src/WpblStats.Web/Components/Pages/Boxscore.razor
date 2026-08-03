@@ -1,0 +1,163 @@
+@page "/games/{GameId}"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+@inject NavigationManager Navigation
+
+@if (_game is null)
+{
+    return;
+}
+
+<PageTitle>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</PageTitle>
+
+<h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
+
+<p class="game-status">
+    @Display.StartLabel(_game.ScheduledStart) — @_game.Status
+</p>
+
+@if (_awayLinescore is null || _homeLinescore is null)
+{
+    <p>No box score is available for this game yet.</p>
+}
+else
+{
+    <table class="linescore">
+        <thead>
+            <tr>
+                <th></th>
+                @for (var inning = 1; inning <= InningCount; inning++)
+                {
+                    <th>@inning</th>
+                }
+                <th>R</th>
+                <th>H</th>
+                <th>E</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var (linescore, team) in new[] { (_awayLinescore, _game.AwayTeam), (_homeLinescore, _game.HomeTeam) })
+            {
+                <tr data-linescore-team-id="@team?.ProviderId">
+                    <td>@Display.TeamLabel(team)</td>
+                    @for (var inning = 0; inning < InningCount; inning++)
+                    {
+                        <td>@(inning < linescore.InningRuns.Count ? linescore.InningRuns[inning].ToString() : "")</td>
+                    }
+                    <td>@linescore.Runs</td>
+                    <td>@linescore.Hits</td>
+                    <td>@linescore.Errors</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @foreach (var team in new[] { _game.AwayTeam!, _game.HomeTeam! })
+    {
+        <h2>@Display.TeamLabel(team)</h2>
+
+        <table class="batting" data-batting-team-id="@team.ProviderId">
+            <thead>
+                <tr>
+                    <th>Batting</th>
+                    <th></th>
+                    <th>AB</th>
+                    <th>R</th>
+                    <th>H</th>
+                    <th>RBI</th>
+                    <th>BB</th>
+                    <th>SO</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in _battingLines.Where(l => l.TeamId == team.Id))
+                {
+                    <tr data-batting-player-id="@line.Player!.ProviderId">
+                        <td>@Display.PlayerLabel(line.Player!)</td>
+                        <td>@line.Position</td>
+                        <td>@line.AtBats</td>
+                        <td>@line.Runs</td>
+                        <td>@line.Hits</td>
+                        <td>@line.RunsBattedIn</td>
+                        <td>@line.Walks</td>
+                        <td>@line.Strikeouts</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <table class="pitching" data-pitching-team-id="@team.ProviderId">
+            <thead>
+                <tr>
+                    <th>Pitching</th>
+                    <th>IP</th>
+                    <th>H</th>
+                    <th>R</th>
+                    <th>ER</th>
+                    <th>BB</th>
+                    <th>SO</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in _pitchingLines.Where(l => l.TeamId == team.Id))
+                {
+                    <tr data-pitching-player-id="@line.Player!.ProviderId">
+                        <td>@Display.PlayerLabel(line.Player!)</td>
+                        <td>@line.InningsPitched</td>
+                        <td>@line.Hits</td>
+                        <td>@line.Runs</td>
+                        <td>@line.EarnedRuns</td>
+                        <td>@line.Walks</td>
+                        <td>@line.Strikeouts</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [Parameter] public required string GameId { get; set; }
+
+    private Game? _game;
+    private Linescore? _awayLinescore;
+    private Linescore? _homeLinescore;
+    private IReadOnlyList<BattingLine> _battingLines = [];
+    private IReadOnlyList<PitchingLine> _pitchingLines = [];
+
+    private int InningCount => Math.Max(
+        _awayLinescore?.InningRuns.Count ?? 0, _homeLinescore?.InningRuns.Count ?? 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _game = await Db.Games.AsNoTracking()
+            .Include(g => g.HomeTeam)
+            .Include(g => g.AwayTeam)
+            .SingleOrDefaultAsync(g => g.ProviderId == GameId);
+
+        if (_game is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        var linescores = await Db.Linescores.AsNoTracking()
+            .Where(l => l.GameId == _game.Id)
+            .ToListAsync();
+        _awayLinescore = linescores.SingleOrDefault(l => l.TeamId == _game.AwayTeamId);
+        _homeLinescore = linescores.SingleOrDefault(l => l.TeamId == _game.HomeTeamId);
+
+        _battingLines = await Db.BattingLines.AsNoTracking()
+            .Include(l => l.Player)
+            .Where(l => l.GameId == _game.Id)
+            .OrderBy(l => l.LineupSpot).ThenBy(l => l.EntryOrder)
+            .ToListAsync();
+        _pitchingLines = await Db.PitchingLines.AsNoTracking()
+            .Include(l => l.Player)
+            .Where(l => l.GameId == _game.Id)
+            .OrderBy(l => l.AppearanceOrder)
+            .ToListAsync();
+    }
+}

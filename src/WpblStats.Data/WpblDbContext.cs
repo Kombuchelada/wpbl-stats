@@ -8,6 +8,10 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<Season> Seasons => Set<Season>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<Game> Games => Set<Game>();
+    public DbSet<Player> Players => Set<Player>();
+    public DbSet<Linescore> Linescores => Set<Linescore>();
+    public DbSet<BattingLine> BattingLines => Set<BattingLine>();
+    public DbSet<PitchingLine> PitchingLines => Set<PitchingLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,6 +35,37 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
                 .OnDelete(DeleteBehavior.Restrict);
             game.HasOne(g => g.AwayTeam).WithMany().HasForeignKey(g => g.AwayTeamId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Player>(player =>
+        {
+            player.HasIndex(p => p.ProviderId).IsUnique();
+        });
+
+        modelBuilder.Entity<Linescore>(linescore =>
+        {
+            linescore.HasIndex(l => new { l.GameId, l.TeamId }).IsUnique();
+            linescore.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            linescore.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BattingLine>(line =>
+        {
+            line.HasIndex(l => new { l.GameId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<PitchingLine>(line =>
+        {
+            line.HasIndex(l => new { l.GameId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
         });
     }
 }

@@ -26,7 +26,7 @@
         @foreach (var row in _standings)
         {
             <tr data-standings-team-id="@row.Team.ProviderId">
-                <td>@TeamLabel(row.Team)</td>
+                <td>@Display.TeamLabel(row.Team)</td>
                 <td>@row.Wins</td>
                 <td>@row.Losses</td>
                 <td>@row.WinningPercentage.ToString("#.000", CultureInfo.InvariantCulture)</td>
@@ -53,10 +53,10 @@
         @foreach (var game in _games)
         {
             <tr class="game-row" data-game-id="@game.ProviderId">
-                <td>@(game.ScheduledStart?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "TBD")</td>
-                <td>@TeamLabel(game.AwayTeam)</td>
+                <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
+                <td>@Display.TeamLabel(game.AwayTeam)</td>
                 <td>@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
-                <td>@TeamLabel(game.HomeTeam)</td>
+                <td>@Display.TeamLabel(game.HomeTeam)</td>
                 <td>@game.Status</td>
             </tr>
         }
@@ -79,10 +79,6 @@
         var teams = await Db.Teams.AsNoTracking().ToListAsync();
         _standings = Standings.Compute(teams, _games);
     }
-
-    // Team names can be blank upstream; fall back to the provider id rather than hiding the game.
-    private static string TeamLabel(Team? team) =>
-        team is null || team.Name.Length == 0 ? team?.ProviderId ?? "(unknown)" : team.Name;
 
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status
     // (e.g. a postponement) must not render a phantom 0–0.

@@ -14,6 +14,14 @@ public static class HtmlAssert
         return match.Value;
     }
 
+    /// <summary>The single table carrying the given data attribute value.</summary>
+    public static string Table(string html, string attribute, string value)
+    {
+        var match = Regex.Match(html, $"""<table[^>]*{attribute}="{value}".*?</table>""", RegexOptions.Singleline);
+        Assert.True(match.Success, $"No table found with {attribute}=\"{value}\"");
+        return match.Value;
+    }
+
     /// <summary>The decoded text of each cell in a table row, in document order.</summary>
     public static IReadOnlyList<string> Cells(string row) =>
         Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
