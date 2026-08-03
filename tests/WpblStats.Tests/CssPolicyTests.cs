@@ -25,6 +25,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
         "/players/v3d0akr1chosb9hc",
         "/teams/vhubhz8li07tmgq8",
         "/quarantine",
+        "/styleguide",
     ];
 
     /// <summary>The cascade order declared in tokens.css — the closed set of layer names.</summary>

@@ -1,0 +1,81 @@
+@page "/styleguide"
+
+@* Operator page, like /quarantine: every styled pattern rendered at once, in
+   whichever palette the system prefers. There is no visual regression testing —
+   this page is the deliberate manual substitute, so every later pattern registers
+   itself here. noindex, and absent from the sitemap's explicit URL list. *@
+
+<PageTitle>Style guide</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex" />
+</HeadContent>
+
+<h1>Style guide</h1>
+
+<p>
+    Operator page: the whole design system on one screen, for review after a deploy.
+    Switch your system colour scheme to inspect the other palette — the page follows it.
+</p>
+
+<section data-styleguide-tokens>
+    <h2>Colour tokens</h2>
+
+    <h3>Primitives</h3>
+    <ul class="swatch-grid">
+        @foreach (var token in Primitives)
+        {
+            <li><span class="swatch" style="--swatch: var(@token)"></span><code>@token</code></li>
+        }
+    </ul>
+
+    <h3>Semantic roles</h3>
+    <ul class="swatch-grid">
+        @foreach (var token in Roles)
+        {
+            <li><span class="swatch" style="--swatch: var(@token)"></span><code>@token</code></li>
+        }
+    </ul>
+</section>
+
+<section data-styleguide-type>
+    <h2>Type scale</h2>
+    <p>Headings are fluid — resize the window and they follow. Stat text is fixed: density is the design.</p>
+    <p style="font-size: var(--text-h1)"><code>--text-h1</code> — Batting leaders</p>
+    <p style="font-size: var(--text-h2)"><code>--text-h2</code> — San Francisco at Boston</p>
+    <p style="font-size: var(--text-h3)"><code>--text-h3</code> — Season batting</p>
+    <p style="font-size: var(--text-body)"><code>--text-body</code> — Body text at the reading size.</p>
+    <p style="font-size: var(--text-sm)"><code>--text-sm</code> — Secondary text, captions, the disclaimer.</p>
+    <p style="font-size: var(--text-stat); font-variant-numeric: tabular-nums">
+        <code>--text-stat</code> — 0.317&nbsp;&nbsp;1.000&nbsp;&nbsp;38&nbsp;&nbsp;0.98 (fixed, tabular digits)
+    </p>
+</section>
+
+<section data-styleguide-spacing>
+    <h2>Spacing scale</h2>
+    <ul class="space-list">
+        @foreach (var token in Spaces)
+        {
+            <li><code>@token</code><span class="space-bar" style="--bar-size: var(@token)"></span></li>
+        }
+    </ul>
+</section>
+
+@code {
+    private static readonly string[] Primitives =
+    [
+        "--white", "--gray-50", "--gray-100", "--gray-200", "--gray-300", "--gray-400",
+        "--gray-500", "--gray-600", "--gray-700", "--gray-800", "--gray-900", "--gray-950",
+        "--blue-400", "--blue-600", "--blue-700", "--red-700",
+    ];
+
+    private static readonly string[] Roles =
+    [
+        "--bg", "--surface", "--surface-alt", "--text", "--text-muted",
+        "--border", "--border-strong", "--link", "--accent", "--danger-bg", "--danger-text",
+    ];
+
+    private static readonly string[] Spaces =
+    [
+        "--space-3xs", "--space-2xs", "--space-xs", "--space-sm", "--space-md", "--space-lg", "--space-xl",
+    ];
+}

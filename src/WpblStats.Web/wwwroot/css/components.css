@@ -2,6 +2,50 @@
    See docs/agents/styling.md. */
 
 @layer components {
+    /* Style guide scaffolding. Swatch and bar values arrive as custom properties
+       set inline per item, so colours stay tokens. */
+    .swatch-grid,
+    .space-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .swatch-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+    }
+
+    .swatch-grid li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+    }
+
+    .swatch {
+        display: inline-block;
+        inline-size: var(--space-lg);
+        block-size: var(--space-lg);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--space-3xs);
+        background: var(--swatch);
+    }
+
+    .space-list li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        margin-block: var(--space-2xs);
+    }
+
+    .space-bar {
+        display: inline-block;
+        inline-size: var(--bar-size);
+        block-size: var(--space-xs);
+        background: var(--accent);
+    }
+
     /* Blazor's error boundary — the one live rule inherited from the template
        stylesheet. The background image stays an inline data: URI so no external
        request is introduced. */
