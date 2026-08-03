@@ -6,7 +6,23 @@ Think Baseball-Reference / FanGraphs, for the WPBL. Single-game box scores exist
 
 ## Status
 
-Pre-development. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
+Walking skeleton. The raw-capture worker (`tools/capture.py`) archives the league feed continuously; the .NET stack ingests archived games-index snapshots and serves a schedule page. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
+
+## Running it
+
+```sh
+docker compose up --build
+```
+
+brings up Postgres, the ingest worker (which ingests every archived games-index snapshot under `archive/`), and the site at <http://localhost:8090>.
+
+`archive/` is not in git (it's the capture worker's output, backed up to DO Spaces) — on a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
+
+Tests spin up real Postgres via Testcontainers and ingest real archived payloads, so they need Docker running:
+
+```sh
+dotnet test
+```
 
 ## Stack
 

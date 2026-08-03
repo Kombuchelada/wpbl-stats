@@ -1,0 +1,6 @@
+.git/
+archive/
+**/bin/
+**/obj/
+docker-compose.yml
+Dockerfile

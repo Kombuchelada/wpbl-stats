@@ -1,0 +1,90 @@
+using Microsoft.EntityFrameworkCore;
+using WpblStats.Core.Domain;
+using WpblStats.Core.Presto;
+
+namespace WpblStats.Data;
+
+/// <summary>
+/// Upserts a games-index snapshot into the season-scoped schema, keyed on provider ids.
+/// Idempotent: re-ingesting the same payload changes nothing, and a snapshot older than
+/// what a game already carries (per the provider's <c>updated_at</c>) never regresses it.
+/// </summary>
+public sealed class GamesIndexIngestor(WpblDbContext db)
+{
+    public async Task IngestAsync(GamesIndexPayload payload, CancellationToken cancellationToken = default)
+    {
+        // The whole league fits in memory (32 games/season), so load everything and
+        // upsert through the change tracker in one SaveChanges. Everything keys on
+        // provider ids so unsaved rows (no database id yet) work like saved ones.
+        var seasons = await db.Seasons.ToDictionaryAsync(s => s.ProviderId, cancellationToken);
+        var teams = await db.Teams.Include(t => t.Season)
+            .ToDictionaryAsync(t => (t.Season!.ProviderId, t.ProviderId), cancellationToken);
+        var games = await db.Games.ToDictionaryAsync(g => g.ProviderId, cancellationToken);
+
+        foreach (var entry in payload.Games)
+        {
+            var season = UpsertSeason(seasons, entry);
+            var homeTeam = UpsertTeam(teams, season, entry.HomeTeamId, entry.HomeTeamName);
+            var awayTeam = UpsertTeam(teams, season, entry.AwayTeamId, entry.AwayTeamName);
+            UpsertGame(games, season, homeTeam, awayTeam, entry);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private Season UpsertSeason(Dictionary<string, Season> seasons, GamesIndexGame entry)
+    {
+        if (!seasons.TryGetValue(entry.SeasonId, out var season))
+        {
+            season = new Season { ProviderId = entry.SeasonId };
+            db.Seasons.Add(season);
+            seasons.Add(entry.SeasonId, season);
+        }
+
+        if (entry.SeasonName.Length > 0)
+            season.Name = entry.SeasonName;
+        return season;
+    }
+
+    private Team UpsertTeam(Dictionary<(string, string), Team> teams, Season season, string providerId, string name)
+    {
+        if (!teams.TryGetValue((season.ProviderId, providerId), out var team))
+        {
+            team = new Team { ProviderId = providerId, Season = season };
+            db.Teams.Add(team);
+            teams.Add((season.ProviderId, providerId), team);
+        }
+
+        if (TeamNames.ShouldReplace(team.Name, name))
+            team.Name = name;
+        return team;
+    }
+
+    private void UpsertGame(Dictionary<string, Game> games, Season season, Team homeTeam, Team awayTeam, GamesIndexGame entry)
+    {
+        if (!games.TryGetValue(entry.GameId, out var game))
+        {
+            game = new Game { ProviderId = entry.GameId };
+            db.Games.Add(game);
+            games.Add(entry.GameId, game);
+        }
+        else if (entry.UpdatedAt < game.SourceUpdatedAt)
+        {
+            // Snapshots can be ingested out of capture order (late-arriving files,
+            // restarts); the provider's per-game clock decides which state is newest.
+            return;
+        }
+
+        game.Season = season;
+        game.HomeTeam = homeTeam;
+        game.AwayTeam = awayTeam;
+        game.Status = entry.Status;
+        game.GameType = entry.GameType;
+        game.CountsInStandings = entry.CountsInStandings;
+        game.ScheduledStart = entry.ScheduledStart;
+        game.CompletedAt = entry.CompletedAt;
+        game.SourceUpdatedAt = entry.UpdatedAt ?? game.SourceUpdatedAt;
+        game.HomeScore = entry.HomeScore;
+        game.AwayScore = entry.AwayScore;
+    }
+}

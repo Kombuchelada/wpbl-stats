@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WpblStats.Core/WpblStats.Core.csproj" />
+    <Project Path="src/WpblStats.Data/WpblStats.Data.csproj" />
+    <Project Path="src/WpblStats.Ingest/WpblStats.Ingest.csproj" />
+    <Project Path="src/WpblStats.Web/WpblStats.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WpblStats.Tests/WpblStats.Tests.csproj" />
+  </Folder>
+</Solution>

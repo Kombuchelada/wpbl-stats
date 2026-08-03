@@ -1,0 +1,44 @@
+# Local/dev credentials only — the compose network is not exposed beyond this host.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: wpbl
+      POSTGRES_USER: wpbl
+      POSTGRES_PASSWORD: wpbl
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wpbl -d wpbl"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ingest:
+    build:
+      context: .
+      target: ingest
+    environment:
+      ConnectionStrings__wpbl: Host=postgres;Database=wpbl;Username=wpbl;Password=wpbl
+      Archive__Root: /archive
+    volumes:
+      - ./archive:/archive:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      ConnectionStrings__wpbl: Host=postgres;Database=wpbl;Username=wpbl;Password=wpbl
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+    ports:
+      - "8090:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:

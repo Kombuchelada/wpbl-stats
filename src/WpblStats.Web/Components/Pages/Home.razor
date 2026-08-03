@@ -1,0 +1,55 @@
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+
+<PageTitle>WPBL games</PageTitle>
+
+<h1>WPBL games</h1>
+
+<table>
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Away</th>
+            <th>Score</th>
+            <th>Home</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var game in _games)
+        {
+            <tr class="game-row" data-game-id="@game.ProviderId">
+                <td>@(game.ScheduledStart?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "TBD")</td>
+                <td>@TeamLabel(game.AwayTeam)</td>
+                <td>@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
+                <td>@TeamLabel(game.HomeTeam)</td>
+                <td>@game.Status</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private IReadOnlyList<Game> _games = [];
+
+    protected override async Task OnInitializedAsync() =>
+        _games = await Db.Games.AsNoTracking()
+            .Include(g => g.HomeTeam)
+            .Include(g => g.AwayTeam)
+            .OrderBy(g => g.ScheduledStart)
+            .ThenBy(g => g.ProviderId)
+            .ToListAsync();
+
+    // Team names can be blank upstream; fall back to the provider id rather than hiding the game.
+    private static string TeamLabel(Team? team) =>
+        team is null || team.Name.Length == 0 ? team?.ProviderId ?? "(unknown)" : team.Name;
+
+    // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status
+    // (e.g. a postponement) must not render a phantom 0–0.
+    private static bool HasScore(Game game) =>
+        game.Status.StartsWith("In Progress", StringComparison.Ordinal)
+        || game.Status.StartsWith("Final", StringComparison.Ordinal);
+}
