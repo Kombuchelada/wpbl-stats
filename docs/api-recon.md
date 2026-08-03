@@ -131,6 +131,25 @@ carry it, so if tracking is ever switched on mid-season we capture it from the f
 frame. That code path is written but unexercised — worth eyeballing the first frames if
 it ever does light up, rather than assuming.
 
+## The Presto origin is not directly reachable
+
+Every `prestosports.com` host tested — apex, `www`, `api`, `data`, and `static` — returns
+HTTP 403 with `cf-mitigated: challenge`, `server: cloudflare`, and a "Just a moment…"
+Turnstile interstitial. This includes the logo asset URL that the league's own site
+embeds, so it is not a wrong-path problem: Presto sits behind Cloudflare bot protection
+that challenges anything without a real browser session.
+
+**Treat that as a closed door.** Working around a bot challenge to automate access is
+circumventing an access control, and it would put the project on the wrong side of a
+relationship we may later want (the league is two days old; asking for a data
+partnership is a live option in a way that evading their CDN is not).
+
+The practical consequence: **`stats.womensprobaseballleague.com` is our single source,
+and it has no equivalent protection** — the capture worker connects and streams without
+friction. That is a real concentration risk. If the proxy changes shape, adds auth, or
+disappears, there is no second path, and the mitigation is the one already in place:
+archive aggressively now, so a future outage costs us new data rather than all data.
+
 ## Data quality caveats
 
 The feed is in good shape overall — the game payload is comprehensive and every
@@ -185,7 +204,6 @@ evidence of a bad source.
 
 ## Open questions
 
-- Can the Presto origin be reached directly, behind the proxy?
 - Do `game_type` values other than `regular` appear (postseason, exhibition)?
 - **Team naming is inconsistent across records** — the schedule carries both
   "New York Heights" / "San Francisco Firebells" and "New York WPBL" / "San Francisco WPBL"
