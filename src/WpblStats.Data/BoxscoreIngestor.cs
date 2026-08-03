@@ -54,6 +54,10 @@ public sealed class BoxscoreIngestor(WpblDbContext db)
 
         game.BoxscoreUpdatedAt = payload.SourceUpdatedAt ?? game.BoxscoreUpdatedAt;
         await db.SaveChangesAsync(cancellationToken);
+
+        // Aggregates always reflect the stored derived lines — including a quarantine
+        // or a regression that just removed some.
+        await new SeasonAggregator(db).RecomputeAsync(cancellationToken);
     }
 
     /// <summary>

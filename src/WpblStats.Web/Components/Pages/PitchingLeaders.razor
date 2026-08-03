@@ -1,0 +1,107 @@
+@page "/leaders/pitching"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+
+<PageTitle>WPBL pitching leaders</PageTitle>
+
+<h1>Pitching leaders</h1>
+
+<p data-players-toggle>
+    @if (ShowAll)
+    {
+        <span>All players.</span> <a href="@Href(_sort.Key, _descending, all: false)">Show qualified only</a>
+    }
+    else
+    {
+        <span>Qualified players (≥@Qualification.InningsPerTeamGame IP per team game).</span>
+        <a href="@Href(_sort.Key, _descending, all: true)">Show all players</a>
+    }
+</p>
+
+<table data-leaderboard="pitching">
+    <thead>
+        <tr>
+            @foreach (var column in Columns)
+            {
+                <th aria-sort="@(column == _sort ? (_descending ? "descending" : "ascending") : null)">
+                    <a href="@Href(column.Key, column == _sort ? !_descending : column.DescendingByDefault, ShowAll)">@column.Header</a>
+                </th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in _rows)
+        {
+            <tr data-leaderboard-player-id="@row.Player!.ProviderId">
+                @foreach (var column in Columns)
+                {
+                    <td>@column.Cell(row)</td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [SupplyParameterFromQuery(Name = "sort")]
+    public string? SortKey { get; set; }
+
+    [SupplyParameterFromQuery(Name = "dir")]
+    public string? Direction { get; set; }
+
+    [SupplyParameterFromQuery(Name = "players")]
+    public string? Players { get; set; }
+
+    private bool ShowAll => Players == "all";
+
+    private static readonly IReadOnlyList<LeaderboardColumn<SeasonPitchingLine>> Columns =
+    [
+        new("player", "Player", false, r => Display.PlayerLabel(r.Player!), r => Display.PlayerLabel(r.Player!)),
+        new("team", "Team", false, r => Display.TeamLabel(r.Team), r => Display.TeamLabel(r.Team)),
+        new("g", "G", true, r => r.Games, r => r.Games.ToString()),
+        new("ip", "IP", true, r => r.Outs, r => r.InningsPitched),
+        new("h", "H", true, r => r.Hits, r => r.Hits.ToString()),
+        new("r", "R", true, r => r.Runs, r => r.Runs.ToString()),
+        new("er", "ER", true, r => r.EarnedRuns, r => r.EarnedRuns.ToString()),
+        new("bb", "BB", true, r => r.Walks, r => r.Walks.ToString()),
+        new("so", "SO", true, r => r.Strikeouts, r => r.Strikeouts.ToString()),
+        new("era", "ERA", false, r => r.EarnedRunAverage, r => Display.Fixed2(r.EarnedRunAverage)),
+        new("whip", "WHIP", false, r => r.Whip, r => Display.Fixed2(r.Whip)),
+        new("kbb", "K/BB", true, r => r.StrikeoutsPerWalk, r => Display.Fixed2(r.StrikeoutsPerWalk)),
+    ];
+
+    private LeaderboardColumn<SeasonPitchingLine> _sort = Columns.First(c => c.Key == "era");
+    private bool _descending;
+    private IReadOnlyList<SeasonPitchingLine> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sort = Columns.FirstOrDefault(c => c.Key == SortKey) ?? Columns.First(c => c.Key == "era");
+        _descending = Direction switch
+        {
+            "asc" => false,
+            "desc" => true,
+            _ => _sort.DescendingByDefault,
+        };
+
+        var lines = await Db.SeasonPitchingLines.AsNoTracking()
+            .Include(l => l.Player)
+            .Include(l => l.Team)
+            .ToListAsync();
+
+        if (!ShowAll)
+        {
+            var teamGames = await TeamGames.CountAsync(Db);
+            lines = lines
+                .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)))
+                .ToList();
+        }
+
+        _rows = Leaderboards.Sort(lines, _sort, _descending, r => Display.PlayerLabel(r.Player!));
+    }
+
+    private string Href(string sortKey, bool descending, bool all) =>
+        $"/leaders/pitching?sort={sortKey}&dir={(descending ? "desc" : "asc")}{(all ? "&players=all" : "")}";
+}

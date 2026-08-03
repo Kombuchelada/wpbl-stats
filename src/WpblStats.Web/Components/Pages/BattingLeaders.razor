@@ -1,0 +1,114 @@
+@page "/leaders/batting"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+
+<PageTitle>WPBL batting leaders</PageTitle>
+
+<h1>Batting leaders</h1>
+
+<p data-players-toggle>
+    @if (ShowAll)
+    {
+        <span>All players.</span> <a href="@Href(_sort.Key, _descending, all: false)">Show qualified only</a>
+    }
+    else
+    {
+        <span>Qualified players (≥@Qualification.PlateAppearancesPerTeamGame PA per team game).</span>
+        <a href="@Href(_sort.Key, _descending, all: true)">Show all players</a>
+    }
+</p>
+
+<table data-leaderboard="batting">
+    <thead>
+        <tr>
+            @foreach (var column in Columns)
+            {
+                <th aria-sort="@(column == _sort ? (_descending ? "descending" : "ascending") : null)">
+                    <a href="@Href(column.Key, column == _sort ? !_descending : column.DescendingByDefault, ShowAll)">@column.Header</a>
+                </th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in _rows)
+        {
+            <tr data-leaderboard-player-id="@row.Player!.ProviderId">
+                @foreach (var column in Columns)
+                {
+                    <td>@column.Cell(row)</td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [SupplyParameterFromQuery(Name = "sort")]
+    public string? SortKey { get; set; }
+
+    [SupplyParameterFromQuery(Name = "dir")]
+    public string? Direction { get; set; }
+
+    [SupplyParameterFromQuery(Name = "players")]
+    public string? Players { get; set; }
+
+    private bool ShowAll => Players == "all";
+
+    private static readonly IReadOnlyList<LeaderboardColumn<SeasonBattingLine>> Columns =
+    [
+        new("player", "Player", false, r => Display.PlayerLabel(r.Player!), r => Display.PlayerLabel(r.Player!)),
+        new("team", "Team", false, r => Display.TeamLabel(r.Team), r => Display.TeamLabel(r.Team)),
+        new("g", "G", true, r => r.Games, r => r.Games.ToString()),
+        new("pa", "PA", true, r => r.PlateAppearances, r => r.PlateAppearances.ToString()),
+        new("ab", "AB", true, r => r.AtBats, r => r.AtBats.ToString()),
+        new("r", "R", true, r => r.Runs, r => r.Runs.ToString()),
+        new("h", "H", true, r => r.Hits, r => r.Hits.ToString()),
+        new("2b", "2B", true, r => r.Doubles, r => r.Doubles.ToString()),
+        new("3b", "3B", true, r => r.Triples, r => r.Triples.ToString()),
+        new("hr", "HR", true, r => r.HomeRuns, r => r.HomeRuns.ToString()),
+        new("rbi", "RBI", true, r => r.RunsBattedIn, r => r.RunsBattedIn.ToString()),
+        new("bb", "BB", true, r => r.Walks, r => r.Walks.ToString()),
+        new("so", "SO", true, r => r.Strikeouts, r => r.Strikeouts.ToString()),
+        new("sb", "SB", true, r => r.StolenBases, r => r.StolenBases.ToString()),
+        new("cs", "CS", true, r => r.CaughtStealing, r => r.CaughtStealing.ToString()),
+        new("avg", "AVG", true, r => r.BattingAverage, r => Display.Rate3(r.BattingAverage)),
+        new("obp", "OBP", true, r => r.OnBasePercentage, r => Display.Rate3(r.OnBasePercentage)),
+        new("slg", "SLG", true, r => r.Slugging, r => Display.Rate3(r.Slugging)),
+        new("ops", "OPS", true, r => r.Ops, r => Display.Rate3(r.Ops)),
+    ];
+
+    private LeaderboardColumn<SeasonBattingLine> _sort = Columns[^4]; // AVG
+    private bool _descending = true;
+    private IReadOnlyList<SeasonBattingLine> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sort = Columns.FirstOrDefault(c => c.Key == SortKey) ?? Columns.First(c => c.Key == "avg");
+        _descending = Direction switch
+        {
+            "asc" => false,
+            "desc" => true,
+            _ => _sort.DescendingByDefault,
+        };
+
+        var lines = await Db.SeasonBattingLines.AsNoTracking()
+            .Include(l => l.Player)
+            .Include(l => l.Team)
+            .ToListAsync();
+
+        if (!ShowAll)
+        {
+            var teamGames = await TeamGames.CountAsync(Db);
+            lines = lines
+                .Where(l => Qualification.BatterQualifies(l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)))
+                .ToList();
+        }
+
+        _rows = Leaderboards.Sort(lines, _sort, _descending, r => Display.PlayerLabel(r.Player!));
+    }
+
+    private string Href(string sortKey, bool descending, bool all) =>
+        $"/leaders/batting?sort={sortKey}&dir={(descending ? "desc" : "asc")}{(all ? "&players=all" : "")}";
+}

@@ -16,6 +16,8 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<Pitch> Pitches => Set<Pitch>();
     public DbSet<DerivedBattingLine> DerivedBattingLines => Set<DerivedBattingLine>();
     public DbSet<DerivedPitchingLine> DerivedPitchingLines => Set<DerivedPitchingLine>();
+    public DbSet<SeasonBattingLine> SeasonBattingLines => Set<SeasonBattingLine>();
+    public DbSet<SeasonPitchingLine> SeasonPitchingLines => Set<SeasonPitchingLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,6 +96,24 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
         {
             line.HasIndex(l => new { l.GameId, l.PlayerId }).IsUnique();
             line.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<SeasonBattingLine>(line =>
+        {
+            line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<SeasonPitchingLine>(line =>
+        {
+            line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);
             line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);

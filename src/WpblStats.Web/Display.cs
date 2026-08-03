@@ -1,3 +1,4 @@
+using System.Globalization;
 using WpblStats.Core.Domain;
 
 namespace WpblStats.Web;
@@ -5,6 +6,14 @@ namespace WpblStats.Web;
 /// <summary>Display-text fallbacks shared by the reference pages.</summary>
 public static class Display
 {
+    /// <summary>Conventional three-decimal rate stat: .300, 1.000; "—" when undefined.</summary>
+    public static string Rate3(double? value) =>
+        value?.ToString("#.000", CultureInfo.InvariantCulture) ?? "—";
+
+    /// <summary>Conventional two-decimal rate stat: 2.45, 0.00; "—" when undefined.</summary>
+    public static string Fixed2(double? value) =>
+        value?.ToString("0.00", CultureInfo.InvariantCulture) ?? "—";
+
     // Names can be blank upstream; fall back to the provider id rather than hiding the row.
     public static string TeamLabel(Team? team) =>
         team is null || team.Name.Length == 0 ? team?.ProviderId ?? "(unknown)" : team.Name;

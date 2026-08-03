@@ -22,9 +22,9 @@ public static class HtmlAssert
         return match.Value;
     }
 
-    /// <summary>The decoded text of each cell in a table row, in document order.</summary>
+    /// <summary>The decoded text of each cell in a table row, in document order. Markup inside a cell (e.g. a link) is stripped to its text.</summary>
     public static IReadOnlyList<string> Cells(string row) =>
         Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
-            .Select(m => WebUtility.HtmlDecode(m.Groups[1].Value).Trim())
+            .Select(m => WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value, "<[^>]+>", "")).Trim())
             .ToList();
 }

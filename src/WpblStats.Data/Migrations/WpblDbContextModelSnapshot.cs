@@ -530,6 +530,145 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("Seasons");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.SeasonBattingLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AtBats")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CaughtStealing")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Doubles")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Games")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitByPitch")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitIntoDoublePlays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Hits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HomeRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlateAppearances")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RunsBattedIn")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SacrificeFlies")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SacrificeHits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StolenBases")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Strikeouts")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Triples")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Walks")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("SeasonId", "PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("SeasonBattingLines");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.SeasonPitchingLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BattersFaced")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EarnedRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Games")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitByPitch")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Hits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HomeRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Outs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Strikeouts")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Walks")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("SeasonId", "PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("SeasonPitchingLines");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.Team", b =>
                 {
                     b.Property<int>("Id")
@@ -737,6 +876,60 @@ namespace WpblStats.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Game");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.SeasonBattingLine", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Season", "Season")
+                        .WithMany()
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Season");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.SeasonPitchingLine", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Season", "Season")
+                        .WithMany()
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WpblStats.Core.Domain.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Season");
 
                     b.Navigation("Team");
                 });

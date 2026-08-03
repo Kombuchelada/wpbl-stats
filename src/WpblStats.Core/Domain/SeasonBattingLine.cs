@@ -1,0 +1,58 @@
+namespace WpblStats.Core.Domain;
+
+/// <summary>
+/// One player's season batting aggregate, recomputed in full from derived per-game
+/// lines after each ingest (the dataset is tiny; recomputation beats incremental
+/// bookkeeping). Quarantined games contribute nothing: they have no derived lines.
+/// Rate stats are computed, not stored.
+/// </summary>
+public class SeasonBattingLine
+{
+    public int Id { get; set; }
+
+    public int SeasonId { get; set; }
+    public Season? Season { get; set; }
+
+    /// <summary>The team of the player's most recent game.</summary>
+    public int TeamId { get; set; }
+    public Team? Team { get; set; }
+
+    public int PlayerId { get; set; }
+    public Player? Player { get; set; }
+
+    public int Games { get; set; }
+    public int PlateAppearances { get; set; }
+    public int AtBats { get; set; }
+    public int Runs { get; set; }
+    public int Hits { get; set; }
+    public int Doubles { get; set; }
+    public int Triples { get; set; }
+    public int HomeRuns { get; set; }
+    public int RunsBattedIn { get; set; }
+    public int Walks { get; set; }
+    public int HitByPitch { get; set; }
+    public int Strikeouts { get; set; }
+    public int StolenBases { get; set; }
+    public int CaughtStealing { get; set; }
+    public int SacrificeFlies { get; set; }
+    public int SacrificeHits { get; set; }
+    public int HitIntoDoublePlays { get; set; }
+
+    public int TotalBases => Hits + Doubles + 2 * Triples + 3 * HomeRuns;
+
+    /// <summary>Null when the denominator is empty — rendered as "—", sorted last.</summary>
+    public double? BattingAverage => AtBats == 0 ? null : (double)Hits / AtBats;
+
+    public double? OnBasePercentage
+    {
+        get
+        {
+            var denominator = AtBats + Walks + HitByPitch + SacrificeFlies;
+            return denominator == 0 ? null : (double)(Hits + Walks + HitByPitch) / denominator;
+        }
+    }
+
+    public double? Slugging => AtBats == 0 ? null : (double)TotalBases / AtBats;
+
+    public double? Ops => OnBasePercentage + Slugging;
+}
