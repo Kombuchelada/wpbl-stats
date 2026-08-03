@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -72,6 +73,35 @@ public sealed class SiteHarness : IAsyncDisposable
     }
 
     public Task<HttpResponseMessage> GetAsync(string path) => _client.GetAsync(path);
+
+    /// <summary>A stylesheet as served: the href the page linked and the resolved CSS text.</summary>
+    public sealed record Stylesheet(string Href, string Body);
+
+    /// <summary>
+    /// Fetches a page, discovers its stylesheet links from the rendered markup, and
+    /// returns the resolved bodies. Discovering the list from the page rather than
+    /// hardcoding it means a stylesheet added later cannot escape the policy tests.
+    /// </summary>
+    public async Task<IReadOnlyList<Stylesheet>> GetStylesheetsAsync(string path)
+    {
+        var html = await GetPageAsync(path);
+        var hrefs = Regex.Matches(html, """<link[^>]*rel="stylesheet"[^>]*>""")
+            .Select(link => Regex.Match(link.Value, "href=\"([^\"]+)\"").Groups[1].Value)
+            .ToList();
+
+        var stylesheets = new List<Stylesheet>();
+        foreach (var href in hrefs)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, href);
+            // MapStaticAssets negotiates precompressed responses; ask for identity so
+            // assertions run over CSS text rather than brotli bytes.
+            request.Headers.AcceptEncoding.ParseAdd("identity");
+            var response = await _client.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            stylesheets.Add(new Stylesheet(href, await response.Content.ReadAsStringAsync()));
+        }
+        return stylesheets;
+    }
 
     public async ValueTask DisposeAsync()
     {

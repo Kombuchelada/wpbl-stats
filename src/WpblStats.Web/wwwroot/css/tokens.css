@@ -1,0 +1,8 @@
+/* Design tokens — custom properties only. Nothing else. Ever.
+   See docs/agents/styling.md. This file opens with the single @layer declaration
+   that establishes cascade order for every stylesheet on the site. */
+
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer tokens {
+}

@@ -1,0 +1,5 @@
+/* Bare element styles: headings, links, table, dl, details.
+   Element-first — a class marks only deliberate deviation. See docs/agents/styling.md. */
+
+@layer base {
+}
