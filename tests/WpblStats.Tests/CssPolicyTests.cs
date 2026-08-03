@@ -107,9 +107,14 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
 
             Assert.DoesNotMatch(@"#[0-9a-fA-F]{3,8}\b", css);
             Assert.DoesNotMatch(@"\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(", css);
-            foreach (var name in NamedColours)
-                Assert.False(Regex.IsMatch(css, $@"(?<![\w-]){name}(?![\w-])", RegexOptions.IgnoreCase),
-                    $"{sheet.Href}: named colour \"{name}\" outside tokens.css");
+
+            // Named colours are scanned in declaration values only — an element
+            // selector like `canvas` is not a colour.
+            foreach (Match declaration in Regex.Matches(css, @":\s*([^;{}]+)"))
+                foreach (var name in NamedColours)
+                    Assert.False(
+                        Regex.IsMatch(declaration.Groups[1].Value, $@"(?<![\w-]){name}(?![\w-])", RegexOptions.IgnoreCase),
+                        $"{sheet.Href}: named colour \"{name}\" outside tokens.css in \"{declaration.Value.Trim()}\"");
         }
     }
 

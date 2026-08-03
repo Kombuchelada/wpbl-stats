@@ -60,7 +60,47 @@
     </ul>
 </section>
 
+<section data-styleguide-table>
+    <h2>Stat table</h2>
+    <p>
+        A bare <code>&lt;table&gt;</code> inherits all of this: fixed stat type, tabular
+        digits, row borders, header background, and the scroll region. League-leading
+        values read as bold accent.
+    </p>
+    <StatTable Label="Sample stat table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Player</th><th>Team</th><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><a href="/styleguide">Example Leader</a></td><td>SF</td><td>21</td><td>88</td>
+                    <td><strong title="League leader">.412</strong></td><td>.489</td><td>.633</td>
+                    <td><strong title="League leader">1.122</strong></td>
+                </tr>
+                <tr>
+                    <td><a href="/styleguide">Example Player</a></td><td>BOS</td><td>19</td><td>73</td>
+                    <td>.317</td><td>.401</td><td>.522</td><td>.923</td>
+                </tr>
+                <tr>
+                    <td><a href="/styleguide">Example Bench</a></td><td>NY</td><td>8</td><td>12</td>
+                    <td>.083</td><td>.154</td><td>.083</td><td>.237</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+</section>
+
+<section data-styleguide-legend>
+    <h2>Stat legend</h2>
+    <StatLegend Keys="LegendKeys" ShowLeagueLead="true" />
+</section>
+
 @code {
+    private static readonly string[] LegendKeys = ["G", "PA", "AVG", "OBP", "SLG", "OPS"];
+
     private static readonly string[] Primitives =
     [
         "--white", "--gray-50", "--gray-100", "--gray-200", "--gray-300", "--gray-400",
