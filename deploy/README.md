@@ -70,6 +70,28 @@ terraform -chdir=terraform output -raw origin_private_key  # → /etc/wpbl/tls/o
 chmod 0600 /etc/wpbl/tls/origin.key
 ```
 
+**Before cutover there is no such certificate to install.** Cloudflare will not issue one
+for a zone it has never activated, so `origin_certificate` does not exist as an output
+until the nameservers move (#46) — see the README. Caddy will not start without a
+certificate at all, so until then the box runs a self-signed stand-in, generated on the
+droplet and labelled as one:
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -keyout /etc/wpbl/tls/origin.key -out /etc/wpbl/tls/origin.crt \
+  -days 90 -subj "/CN=wpblstats.com" \
+  -addext "subjectAltName=DNS:wpblstats.com,DNS:*.wpblstats.com"
+chmod 0600 /etc/wpbl/tls/origin.key
+```
+
+The zone is already set to Full (strict), which will reject that stand-in — deliberately.
+It means the window between the nameservers moving and the real certificate landing is a
+window where the site is down rather than one where it is quietly served over
+unverified TLS, and there is no traffic yet for that window to cost anything. Issuing
+the certificate is the first thing that happens after activation, not an afterthought;
+#46 sequences it. `/etc/wpbl/tls/STANDIN.README` on the box says the same thing to
+whoever finds it there.
+
 ## Every deploy
 
 ```sh

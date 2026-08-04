@@ -36,6 +36,21 @@ resource "tls_cert_request" "origin" {
   dns_names = local.origin_hostnames
 }
 
+# This resource cannot apply until the nameservers move (#46). Cloudflare will not issue
+# an origin certificate for a zone it has never activated, and the zone stays `pending`
+# until it is authoritative for the domain -- so this is the one piece of the stack that
+# is genuinely impossible to build ahead of cutover, rather than merely awkward.
+#
+# It fails as `1010: Failed to validate requested hostname ...: This zone is either not
+# part of your account, or you do not have access to it`, which is an activation state
+# wearing an authorization error's clothes. Two sessions read it as a credential problem
+# and went looking for wider token scopes and then for the (deprecated) Origin CA Key.
+# The tell is that the zone-settings resources below apply fine with the same token: the
+# credential can plainly edit the zone. Check `status` on the zone before believing any
+# story about permissions:
+#
+#   curl -sS -H "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
+#     https://api.cloudflare.com/client/v4/zones/<zone-id> | jq .result.status
 resource "cloudflare_origin_ca_certificate" "origin" {
   csr          = tls_cert_request.origin.cert_request_pem
   request_type = "origin-ecc"
