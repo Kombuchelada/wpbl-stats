@@ -40,6 +40,16 @@ the DDoS story for the origin.
 on the box. The origin is never plaintext, and the certificate never needs renewing on a
 box whose port 443 isn't reachable from the public internet.
 
+That certificate cannot exist until the nameservers move, which makes it the one part of
+this topology that cannot be built ahead of cutover. Cloudflare refuses to issue an Origin
+CA certificate for a zone it has never activated, and a zone stays `pending` until it is
+authoritative for the domain — reported as `1010: this zone is either not part of your
+account`, which reads as an authorization failure convincingly enough to have cost two
+sessions chasing token scopes. Until then the box serves a labelled self-signed stand-in,
+and Full (strict) is left set against it deliberately: that makes the gap between the
+switch and the real certificate a window where the site is *down* rather than one where it
+is quietly served over TLS nobody verifies. #46 owns the ordering.
+
 **Exactly one public port.** Caddy is the only container that publishes; web, capture, and
 Postgres exist only on the compose network. The DO firewall admits 443 from Cloudflare's
 ranges only, and there is no inbound 22 — the droplet joins the tailnet at first boot and
