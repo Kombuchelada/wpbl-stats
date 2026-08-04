@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -61,6 +62,18 @@ internal static class FrameEnvelope
                 envelope.WriteString(name, value);
         });
 
+    /// <summary>
+    /// The end of a capture session for a game. <c>frames</c> is a number, as it is in
+    /// <c>capture.py</c>'s line — a quoted count would make every close line differ in the
+    /// side-by-side diff (issue #45).
+    /// </summary>
+    public static string ForClose(string gameId, DateTimeOffset at, int frames) =>
+        Write(gameId, at, "connection", envelope =>
+        {
+            envelope.WriteString("event", "close");
+            envelope.WriteNumber("frames", frames);
+        });
+
     /// <summary>The frame's <c>type</c>, for tailing convenience only — never load-bearing.</summary>
     public static string? TypeHint(string text)
     {
@@ -91,6 +104,6 @@ internal static class FrameEnvelope
             body(envelope);
             envelope.WriteEndObject();
         }
-        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 }

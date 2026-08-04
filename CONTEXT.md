@@ -40,3 +40,15 @@ _Avoid_: payload, record, sample
 One message received on the provider's live websocket. Frames are the part of the Archive
 with no second chance — some kinds exist nowhere else, ever.
 _Avoid_: event, message, tick
+
+**Working copy**:
+A machine's local copy of some or all of the Archive. Capture writes into one because a
+disk is always there and a network is not; nothing about a working copy is canonical, and
+losing one costs only whatever had not yet reached the Archive.
+_Avoid_: local archive, cache, staging area
+
+**Sync**:
+Copying a working copy's objects into the Archive, key for key. Sync moves bytes and
+changes none of them — it is not Ingest, which derives something new, and it is never the
+word for that.
+_Avoid_: upload, backup, push (for the Archive→Homelab direction, say _pull_)

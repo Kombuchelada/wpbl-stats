@@ -6,10 +6,11 @@ namespace WpblStats.Core.Archive;
 /// <c>/</c>-separated keys.
 /// </summary>
 /// <remarks>
-/// Deliberately a separate interface from the read side. Ingest's credential is
-/// read-only on the bucket (ADR-0003), so the web process holds a store that has no
-/// write method at all rather than one whose writes would fail at runtime; only capture
-/// resolves a writer.
+/// Deliberately a separate interface from the read side. What actually stops the web
+/// process writing is its credential — read-only on the bucket (ADR-0003) — but the two
+/// interfaces keep that from being the only line of defence: ingest resolves an
+/// <see cref="IArchiveStore"/> and never sees a write method, so a future caller has to
+/// go out of its way to attempt one.
 /// </remarks>
 public interface IArchiveWriter
 {

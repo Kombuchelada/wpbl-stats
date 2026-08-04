@@ -125,7 +125,9 @@ public sealed class CaptureTests
         await using var presto = await FakePresto.StartAsync();
         presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
         await using var capture = await CaptureHarness.StartAsync(
-            presto, configureServices: services => services.AddSingleton<IArchiveWriter>(failing));
+            presto,
+            settings => settings["Capture:HeartbeatUrl"] = presto.HeartbeatUrl,
+            services => services.AddSingleton<IArchiveWriter>(failing));
         failing.Inner = new FilesystemArchiveStore(capture.Bucket);
 
         // While the bucket is unreachable, capture keeps recording: the local snapshot is
@@ -135,13 +137,21 @@ public sealed class CaptureTests
         Assert.Equal(presto.Schedule, archived);
         Assert.Empty(CaptureHarness.Keys(capture.Bucket));
 
-        // The dead-man's switch stays silent throughout: a cycle that could not sync has
-        // not done its job, and that is exactly what it exists to notice.
-        Assert.Empty(presto.Pings);
+        // The switch goes quiet the moment syncing starts failing, and stays quiet: a
+        // cycle that could not sync has not done its job, and that is what the switch
+        // exists to notice. (Quiet cycles with nothing to sync still report in — see
+        // EverySuccessfulSyncCycle_PingsTheDeadMansSwitch — so this is the failure
+        // speaking, not an unconfigured URL.)
+        var pings = presto.Pings.Count;
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.True(failing.Failures > 1, "the sync kept trying");
+        Assert.Equal(pings, presto.Pings.Count);
 
-        // Nothing had to be replayed by hand — the next cycle picks the file up again.
+        // Nothing had to be replayed by hand — the next cycle picks the file up again,
+        // and reports in once it has.
         failing.Healthy = true;
         Assert.Equal(presto.Schedule, await CaptureHarness.WaitForObjectAsync(capture.Bucket, "rest/games/"));
+        await CaptureHarness.WaitForAsync(() => !presto.Pings.IsEmpty, "the switch reporting in again");
     }
 
     [Fact]
@@ -158,6 +168,37 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task WhenTheWorkingCopyCannotBeWrittenTo_TheSwitchGoesQuiet()
+    {
+        // File modes are how this test takes the disk away, so it has nothing to say when
+        // the process can ignore them. (xunit 2.x has no runtime skip.)
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+            return;
+
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        await using var capture = await CaptureHarness.StartAsync(
+            presto, settings => settings["Capture:HeartbeatUrl"] = presto.HeartbeatUrl);
+        await CaptureHarness.WaitForAsync(() => !presto.Pings.IsEmpty, "the switch reporting in");
+
+        // A full disk looks like this from the inside: what arrives can no longer be
+        // written down, which is the one thing capture exists to do. Syncing keeps
+        // succeeding — there is simply nothing new to sync — so a switch that watched
+        // only the bucket would report a healthy capture recording nothing.
+        var snapshots = Path.Combine(capture.WorkingCopy, "rest", "games");
+        File.SetUnixFileMode(snapshots, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            await WaitUntilQuietAsync(presto);
+        }
+        finally
+        {
+            File.SetUnixFileMode(snapshots,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public async Task ASecondCaptureAgainstTheSameWorkingCopy_RefusesToStart()
     {
         // Two captures would subscribe to the same channels and both write every frame,
@@ -169,6 +210,24 @@ public sealed class CaptureTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(second.StartAsync);
 
         Assert.Contains(first.WorkingCopy, ex.Message);
+    }
+
+    /// <summary>Waits until the dead-man's switch has stopped reporting in.</summary>
+    private static async Task WaitUntilQuietAsync(FakePresto presto)
+    {
+        // Long enough to cover several sync cycles at the harness's intervals: silence
+        // has to be sustained to mean anything.
+        var quietFor = TimeSpan.FromSeconds(1);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var pings = presto.Pings.Count;
+            await Task.Delay(quietFor);
+            if (presto.Pings.Count == pings)
+                return;
+
+            Assert.True(DateTime.UtcNow < deadline, "The switch never went quiet");
+        }
     }
 
     private static Task<byte[]> FixtureBytesAsync(string fixtureFileName) =>

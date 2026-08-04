@@ -29,8 +29,7 @@ public sealed class GameCapture(
         {
             // Mark the session boundary even on shutdown, so a reader can tell "capture
             // ended here" apart from "the feed went quiet".
-            Record(FrameEnvelope.ForConnection(gameId, DateTimeOffset.UtcNow, "close",
-                ("frames", _frames.ToString())));
+            Record(FrameEnvelope.ForClose(gameId, DateTimeOffset.UtcNow, _frames));
             // Safe to await: the snapshot loop contains its own failures, so the only way
             // it ends is the same cancellation that ended the socket loop.
             await snapshots;

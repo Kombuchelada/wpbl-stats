@@ -1,9 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -92,10 +93,10 @@ public sealed class FakePresto : IAsyncDisposable
             Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
         return [.. lines
             .Where(line => line.Length > 0)
-            .Select(line => System.Text.Json.JsonDocument.Parse(line).RootElement)
+            .Select(line => JsonDocument.Parse(line).RootElement)
             .Where(envelope => envelope.GetProperty("kind").GetString() == "frame")
             .Select(envelope => new PrestoFrame(
-                System.Text.Encoding.UTF8.GetBytes(envelope.GetProperty("raw").GetString()!)))];
+                Encoding.UTF8.GetBytes(envelope.GetProperty("raw").GetString()!)))];
     }
 
     private async Task ServeWebSocketAsync(HttpContext context)

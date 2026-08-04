@@ -22,8 +22,8 @@ public static class FeedCapture
         services.AddSingleton(options);
         services.AddSingleton(new WorkingCopy(options.WorkingCopy));
         services.AddSingleton(provider => new PrestoFeed(
-            // No timeout on the handler itself: a boxscore is large and the socket is
-            // long-lived, so the request timeout below covers only the REST calls.
+            // The timeout covers REST calls only — a websocket is opened on its own
+            // socket, not through this client, and is meant to stay open for hours.
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
             provider.GetRequiredService<CaptureOptions>()));
         services.AddSingleton(provider => new Heartbeat(

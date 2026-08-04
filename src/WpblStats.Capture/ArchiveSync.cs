@@ -27,9 +27,19 @@ public sealed class ArchiveSync(
     /// "grew since", without re-reading tens of megabytes to hash them.</summary>
     private readonly record struct FileStamp(long Length, long ModifiedTicks);
 
-    private readonly Dictionary<string, FileStamp> _uploaded = [];
-    private readonly Dictionary<string, FileStamp> _seen = [];
-    private readonly Dictionary<string, DateTimeOffset> _uploadedAt = [];
+    /// <summary>What the sync knows about one key: how it looked last cycle, what was
+    /// last uploaded, and when. Kept together because every decision below reads all
+    /// three, and they must never disagree about which key they describe.</summary>
+    private sealed record SyncState
+    {
+        public FileStamp? Seen { get; set; }
+
+        public FileStamp? Uploaded { get; set; }
+
+        public DateTimeOffset? UploadedAt { get; set; }
+    }
+
+    private readonly Dictionary<string, SyncState> _state = [];
 
     private string LedgerPath => Path.Combine(workingCopy.RootPath, ".capture-sync.json");
 
@@ -48,9 +58,11 @@ public sealed class ArchiveSync(
                     logger.LogInformation("Synced {Uploaded} object(s) to the Archive bucket", uploaded);
                 }
 
-                // Only a clean cycle reports in. A cycle that failed to upload something
-                // has not done its job, and the switch exists to notice exactly that.
-                if (failed == 0)
+                // Only a clean write/sync cycle reports in: a failed upload, or a working
+                // copy that could not be written to at all, is exactly what the switch
+                // exists to notice. What it still cannot see is a socket that is open but
+                // silent — a live game with nothing arriving looks like a quiet cycle.
+                if (failed == 0 && workingCopy.Healthy)
                     await heartbeat.PingAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
@@ -76,40 +88,35 @@ public sealed class ArchiveSync(
         var now = DateTimeOffset.UtcNow;
         int uploaded = 0, failed = 0;
 
-        foreach (var path in Directory.EnumerateFiles(workingCopy.RootPath, "*", SearchOption.AllDirectories))
+        foreach (var (key, file) in workingCopy.EnumerateObjects())
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var name = Path.GetFileName(path);
-            // Half-written snapshots and capture's own bookkeeping are not Archive objects.
-            if (name.StartsWith('.') || name.EndsWith(".part", StringComparison.Ordinal))
-                continue;
-
-            var key = Path.GetRelativePath(workingCopy.RootPath, path).Replace(Path.DirectorySeparatorChar, '/');
-            var file = new FileInfo(path);
             // Stamped before the read, so a file that grows mid-upload compares unequal
             // next cycle and is uploaded again: erring towards a redundant upload, never
             // towards a key the bucket holds a truncated copy of.
             var stamp = new FileStamp(file.Length, file.LastWriteTimeUtc.Ticks);
+            if (!_state.TryGetValue(key, out var state))
+                _state[key] = state = new SyncState();
 
-            var settled = _seen.TryGetValue(key, out var previous) && previous == stamp;
-            _seen[key] = stamp;
+            var settled = state.Seen == stamp;
+            state.Seen = stamp;
 
-            if (_uploaded.TryGetValue(key, out var synced) && synced == stamp)
+            if (state.Uploaded == stamp)
                 continue;
 
             // A file still being appended to — a live game's frame log — syncs on the
             // slower cadence; one that has stopped changing goes up immediately.
-            var due = !_uploadedAt.TryGetValue(key, out var last)
+            var due = state.UploadedAt is not { } last
                 || now - last >= TimeSpan.FromSeconds(options.LiveSyncSeconds);
             if (!settled && !due)
                 continue;
 
             try
             {
-                await writer.WriteAsync(key, await ReadSharedAsync(path, cancellationToken), cancellationToken);
-                _uploaded[key] = stamp;
-                _uploadedAt[key] = now;
+                await writer.WriteAsync(key, await ReadSharedAsync(key, cancellationToken), cancellationToken);
+                state.Uploaded = stamp;
+                state.UploadedAt = now;
                 uploaded++;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -124,10 +131,10 @@ public sealed class ArchiveSync(
         return (uploaded, failed);
     }
 
-    /// <summary>Reads a file that capture may be appending to right now.</summary>
-    private static async Task<byte[]> ReadSharedAsync(string path, CancellationToken cancellationToken)
+    /// <summary>Reads an object that capture may be appending to right now.</summary>
+    private async Task<byte[]> ReadSharedAsync(string key, CancellationToken cancellationToken)
     {
-        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        await using var file = workingCopy.OpenRead(key);
         using var buffer = new MemoryStream();
         await file.CopyToAsync(buffer, cancellationToken);
         return buffer.ToArray();
@@ -141,9 +148,9 @@ public sealed class ArchiveSync(
                 return;
             foreach (var (key, stamp) in JsonSerializer.Deserialize<Dictionary<string, FileStamp>>(
                          File.ReadAllText(LedgerPath)) ?? [])
-                _uploaded[key] = stamp;
+                _state[key] = new SyncState { Uploaded = stamp };
 
-            logger.LogInformation("Sync ledger holds {Count} already-synced objects", _uploaded.Count);
+            logger.LogInformation("Sync ledger holds {Count} already-synced objects", _state.Count);
         }
         catch (Exception ex)
         {
@@ -154,8 +161,12 @@ public sealed class ArchiveSync(
 
     private void SaveLedger()
     {
+        var uploaded = _state
+            .Where(entry => entry.Value.Uploaded is not null)
+            .ToDictionary(entry => entry.Key, entry => entry.Value.Uploaded!.Value);
+
         var partial = LedgerPath + ".part";
-        File.WriteAllText(partial, JsonSerializer.Serialize(_uploaded));
+        File.WriteAllText(partial, JsonSerializer.Serialize(uploaded));
         File.Move(partial, LedgerPath, overwrite: true);
     }
 }
