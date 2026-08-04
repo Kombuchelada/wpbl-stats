@@ -133,9 +133,17 @@ public sealed class SiteHarness : IAsyncDisposable
 
     public Task<string> GetHomePageAsync() => GetPageAsync("/");
 
-    public async Task<string> GetPageAsync(string path)
+    /// <param name="headers">
+    /// Request headers, for tests about what the site makes of them — the proxy's
+    /// <c>X-Forwarded-*</c> being the reason this exists.
+    /// </param>
+    public async Task<string> GetPageAsync(string path, params (string Name, string Value)[] headers)
     {
-        var response = await _client.GetAsync(path);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        foreach (var (name, value) in headers)
+            request.Headers.Add(name, value);
+
+        var response = await _client.SendAsync(request);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync();
     }

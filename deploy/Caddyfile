@@ -1,0 +1,45 @@
+# Caddy is the droplet's only door: the single container that publishes a port, holding
+# the Origin CA certificate the Cloudflare edge verifies under Full (strict) (ADR-0002).
+# Everything behind it — web, Postgres — exists only on the compose network.
+
+{
+	# No ACME, ever. The origin's certificate comes from Cloudflare's Origin CA and is
+	# issued by Terraform (terraform/tls.tf); a public issuer would need port 80 open to
+	# the world, which is the one thing this topology refuses. Left on, Caddy would also
+	# spend every startup failing to reach an ACME server it is firewalled away from.
+	auto_https off
+
+	# Bound to the container's loopback, so the healthcheck below can reach it and
+	# nothing on the compose network can.
+	admin 127.0.0.1:2019
+}
+
+# One certificate, both hostnames — it is issued for the apex and *.wpblstats.com
+# together (terraform/tls.tf), so the two site blocks below must not drift apart.
+(origin_tls) {
+	tls /etc/caddy/tls/origin.crt /etc/caddy/tls/origin.key
+}
+
+# Only these two hostnames answer. A request arriving with any other Host — a scanner
+# hitting the origin IP by luck, a stale DNS entry — gets nothing, rather than a copy of
+# the site under a name it should not have.
+https://wpblstats.com {
+	import origin_tls
+
+	# Bandwidth to the edge; Cloudflare re-compresses for the visitor.
+	encode zstd gzip
+
+	# Blazor's interactive circuits are a WebSocket upgrade, which reverse_proxy carries
+	# natively. The X-Forwarded-Proto and -Host it sets are what let the site emit
+	# https://wpblstats.com URLs while speaking plain HTTP over the compose network — see
+	# UseForwardedHeaders in the web host. Caddy overwrites both headers rather than
+	# trusting whatever arrived, which is what makes trusting them downstream safe.
+	reverse_proxy web:8080
+}
+
+# www is a canonical redirect, not a second copy of the site: one set of URLs in search
+# results, one host in the canonical links the pages emit.
+https://www.wpblstats.com {
+	import origin_tls
+	redir https://wpblstats.com{uri} permanent
+}

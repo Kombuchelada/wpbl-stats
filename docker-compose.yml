@@ -28,7 +28,10 @@ services:
     volumes:
       - ./archive:/archive:ro
     ports:
-      - "8090:8080"
+      # Loopback, not the wildcard. The web host trusts the X-Forwarded-* headers it is
+      # sent — behind Caddy in production nothing else can reach it — so this port must
+      # not be the LAN's to send them on.
+      - "127.0.0.1:8090:8080"
     depends_on:
       postgres:
         condition: service_healthy

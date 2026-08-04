@@ -108,6 +108,12 @@ gap has to be watched rather than assumed away.
 capture back after a box reboot is a human step that can be forgotten. The dead-man's switch
 is what makes that forgetting survivable.
 
+> Amended by #41: on the droplet the mechanism is stronger than a profile — capture is not
+> in `deploy/docker-compose.prod.yml` at all, so the stack file a deploy runs has no way to
+> name it. The profile in the local `docker-compose.yml` still holds for development. The
+> consequence above is unchanged and, if anything, sharper: nothing on the box brings
+> capture back on its own.
+
 **Continuous sync is continuous only up to a point.** A live game's frame log is one growing
 object and every sync rewrites it whole, so re-uploading it every cycle would cost gigabytes
 of bucket writes (and versions) per game. Files that have stopped changing sync on the next

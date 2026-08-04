@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Data;
 using WpblStats.Ingest;
@@ -30,7 +31,27 @@ builder.Services.AddOutputCache(options =>
         }));
 });
 
+// In production the site sits behind two proxies — Cloudflare's edge and Caddy — and
+// sees plain HTTP on the compose network (ADR-0002). Canonical links, Open Graph URLs and
+// the sitemap are all built from the request, so without this they would advertise
+// http://web:8080 instead of https://wpblstats.com.
+//
+// The known-proxy list is cleared rather than enumerated: Caddy's address on the compose
+// network is assigned by Docker and changes with every recreate. What makes trusting the
+// headers safe is that nothing can send them from outside — Caddy overwrites both on
+// everything it forwards, and the web container publishes no port at all in production
+// (and only a loopback one in the dev stack), so there is no route to it that skips Caddy.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var app = builder.Build();
+
+// Before anything that reads the scheme or host, which is nearly everything below.
+app.UseForwardedHeaders();
 
 await WpblDatabase.MigrateAsync(app.Services);
 
@@ -66,6 +87,12 @@ app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, Cancellati
         paths.Select(path => new XElement(ns + "url", new XElement(ns + "loc", baseUri + path))));
     return Results.Content($"""<?xml version="1.0" encoding="UTF-8"?>{"\n"}{urlset}""", "application/xml");
 });
+
+// What the container healthcheck and the uptime monitor ask. Deliberately shallow: it
+// reports that this process is up and serving, and nothing about the data behind it. A
+// depth check here would tie "restart the container" to "the archive is quiet", and the
+// archive being quiet at 4am is normal.
+app.MapGet("/health", () => Results.Text("ok")).ShortCircuit();
 
 app.Run();
 

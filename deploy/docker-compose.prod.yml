@@ -1,0 +1,111 @@
+# The droplet's stack: Caddy in front, web and Postgres reachable only through it
+# (ADR-0002). Run it from the repo checkout on the box:
+#
+#     docker compose --env-file /etc/wpbl/wpbl.env -f deploy/docker-compose.prod.yml up -d
+#
+# `--env-file` is not optional and not the same thing as the `env_file:` below: the first
+# feeds `${...}` substitution in this file, the second puts variables inside a container.
+# Postgres' password is read the first way, so leaving the flag off starts a stack whose
+# database has a different password than the one the web container connects with.
+#
+# This is a separate file rather than an overlay on docker-compose.yml deliberately:
+# compose *appends* `ports` when it merges files, so an overlay could add Caddy's 443 but
+# could never take away the dev file's 8090 on web — the one property this file exists to
+# guarantee would be impossible to state.
+#
+# Every secret comes from /etc/wpbl/wpbl.env, root-owned and 0600, populated by hand from
+# terraform outputs (deploy/wpbl.env.example). Nothing sensitive lives in this file.
+name: wpbl
+
+services:
+  # The only container with a published port, and it publishes exactly one. The DO
+  # firewall admits 443 from Cloudflare's ranges alone, so this socket is reachable from
+  # the edge and from nowhere else.
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The Origin CA certificate and its key, placed on the box by hand from
+      # `terraform output origin_certificate` / `origin_private_key`.
+      - /etc/wpbl/tls:/etc/caddy/tls:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    healthcheck:
+      # Caddy's admin API answers on the container's loopback as soon as the config is
+      # loaded — a truer readiness signal than a port being open.
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      # Started, not healthy. Caddy waiting for a healthy web means a web container that
+      # fails to come up takes TLS down with it, and Cloudflare sees a dead origin rather
+      # than a 502 from a proxy that is plainly alive — the difference between a bad
+      # deploy and an unreachable box.
+      web:
+        condition: service_started
+
+  # Serves the site and ingests the Archive in one process (ADR-0003). No ports: the only
+  # route in is Caddy, over the compose network — which is also why the web host trusts
+  # the X-Forwarded-* headers it receives.
+  web:
+    image: ${WPBL_WEB_IMAGE:-wpbl-web:local}
+    build:
+      context: ..
+      target: web
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ASPNETCORE_ENVIRONMENT: Production
+      # Composed here rather than written out in the env file, so the database password
+      # is one string in one place: a connection string carrying its own copy would drift
+      # from POSTGRES_PASSWORD the first time it was rotated.
+      ConnectionStrings__wpbl: Host=postgres;Database=wpbl;Username=wpbl;Password=${POSTGRES_PASSWORD:?}
+      # Ingest reads the canonical Archive straight out of the bucket, with the
+      # read-only key: there is no archive volume on this container at all, and a
+      # compromised web process cannot write to the Archive (ADR-0003).
+      Archive__Store: s3
+    env_file:
+      - /etc/wpbl/wpbl.env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Migrations run at startup, before the first request is served.
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: wpbl
+      POSTGRES_USER: wpbl
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in /etc/wpbl/wpbl.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wpbl -d wpbl"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# Capture is not here, and its absence is a deliberate divergence from ADR-0003, which
+# writes the guarantee down as "enforced by a compose profile". The guarantee is that a
+# routine web deploy can never restart the one process that cannot lose a minute; a
+# service that is not in the file at all keeps that guarantee more strictly than a profile
+# does. It arrives with the side-by-side validation in #45, which is when the box first
+# has a capture to run and the volumes and credentials to describe it with.
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:

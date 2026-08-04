@@ -37,9 +37,11 @@ resource "digitalocean_spaces_key" "capture" {
 # "read" has to cover listing as well as getting: the archive store polls
 # prefixes, so a get-only grant would leave ingest seeing an empty Archive
 # rather than failing. DO documents the permission levels but not which S3
-# actions each admits, so this is an assumption -- confirm it against the live
-# key during provisioning (#41), before the site depends on it. The MinIO
-# contract test models the grant ingest needs; it cannot prove DO matches it.
+# actions each admits, so that was an assumption until #41 put it to the live
+# key: ListObjectsV2 returns 200, PutObject returns AccessDenied. Both halves
+# confirmed -- ingest can see the whole Archive and cannot touch any of it. The
+# MinIO contract test models the grant ingest needs; it could never prove that
+# DO grants it, which is why the live check was worth making.
 resource "digitalocean_spaces_key" "ingest" {
   name = "wpbl-ingest-ro"
 

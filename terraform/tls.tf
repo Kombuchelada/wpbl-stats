@@ -1,0 +1,71 @@
+# Origin TLS: a Cloudflare Origin CA certificate that Caddy terminates, with the zone
+# set to Full (strict) so the edge actually verifies it. Full (not strict) would accept
+# any certificate the origin presented, which is the mode that quietly turns
+# origin-to-edge TLS into decoration.
+#
+# The certificate is only trusted by Cloudflare's edge, which is the point: nothing else
+# is allowed to reach the origin anyway (the firewall admits 443 from Cloudflare's ranges
+# alone), so a public CA and its 90-day renewal treadmill would buy nothing.
+#
+# The private key is generated here and therefore lives in Terraform state, alongside the
+# Spaces secrets already there. That is the same trust boundary -- TFC state, one
+# operator -- and the blast radius is small: an Origin CA certificate is worthless without
+# a request path through Cloudflare, and re-issuing one is a `terraform apply`.
+
+# The names the certificate is good for, stated once: the CSR and the issued certificate
+# have to cover exactly the same set, and Caddy serves one file for both site blocks.
+locals {
+  origin_hostnames = [
+    cloudflare_zone.wpblstats.name,
+    "*.${cloudflare_zone.wpblstats.name}",
+  ]
+}
+
+resource "tls_private_key" "origin" {
+  algorithm   = "ECDSA"
+  ecdsa_curve = "P256"
+}
+
+resource "tls_cert_request" "origin" {
+  private_key_pem = tls_private_key.origin.private_key_pem
+
+  subject {
+    common_name = cloudflare_zone.wpblstats.name
+  }
+
+  dns_names = local.origin_hostnames
+}
+
+resource "cloudflare_origin_ca_certificate" "origin" {
+  csr          = tls_cert_request.origin.cert_request_pem
+  request_type = "origin-ecc"
+
+  hostnames = local.origin_hostnames
+
+  # 5475 days, the API's longest option: fifteen years. Certificate rotation is not a
+  # thing this project should be reminded about, and a compromised origin key is
+  # remediated by re-issuing rather than by having chosen a shorter validity.
+  requested_validity = 5475
+}
+
+# Full (strict). The zone is inert until the nameserver switch (#46), so setting it now
+# costs nothing and means the mode is right before the first request rather than after.
+resource "cloudflare_zone_setting" "ssl" {
+  zone_id    = cloudflare_zone.wpblstats.id
+  setting_id = "ssl"
+  value      = "strict"
+}
+
+# The origin has no port 80 at all -- the firewall admits 443 only -- so plain-HTTP
+# visitors are redirected at the edge or not at all.
+resource "cloudflare_zone_setting" "always_use_https" {
+  zone_id    = cloudflare_zone.wpblstats.id
+  setting_id = "always_use_https"
+  value      = "on"
+}
+
+resource "cloudflare_zone_setting" "min_tls_version" {
+  zone_id    = cloudflare_zone.wpblstats.id
+  setting_id = "min_tls_version"
+  value      = "1.2"
+}

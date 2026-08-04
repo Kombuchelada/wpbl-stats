@@ -47,6 +47,18 @@ output "ingest_spaces_secret_key" {
   sensitive   = true
 }
 
+output "origin_certificate" {
+  description = "Origin CA certificate Caddy serves, for /etc/caddy/tls/origin.crt on the droplet."
+  value       = cloudflare_origin_ca_certificate.origin.certificate
+  sensitive   = true
+}
+
+output "origin_private_key" {
+  description = "Private key for the origin certificate, for /etc/caddy/tls/origin.key on the droplet."
+  value       = tls_private_key.origin.private_key_pem
+  sensitive   = true
+}
+
 output "cloudflare_nameservers" {
   description = "Nameservers to point the registrar at during cutover. Nothing resolves through this zone until that switch happens."
   value       = cloudflare_zone.wpblstats.name_servers
