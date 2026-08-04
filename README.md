@@ -80,15 +80,15 @@ The bucket is the canonical Archive; Homelab holds a second copy of it, and the 
 
 Both verify with `rclone check --checksum` and refuse to report success with a difference outstanding; both use `copy` and never `sync`, so no deletion is ever replicated in either direction. The reasoning for each decision is in the script headers, which is where someone debugging one of them will be.
 
-The pull reports to a dead-man's switch — set `ARCHIVE_PULL_HEALTHCHECK_URL` in `.env` to a healthchecks.io (or equivalent) ping URL. A missed night is the failure mode that matters, because a backup that has silently stopped is worse than none: it is believed in.
+The pull reports to a dead-man's switch — set `ARCHIVE_PULL_HEALTHCHECK_URL` in `.env` to a healthchecks.io (or equivalent) ping URL. A missed night is the failure mode that matters, because a second copy that has silently stopped being fetched is worse than none: it is believed in. With the variable unset the pull still runs and says in its log that nothing is watching it.
 
-Restoring the bucket from the second copy is the migration pointed at the mirror — same script, same verification, and it only ever adds:
+Restoring the bucket from the second copy is the migration pointed at it — same script, same verification, and it only ever adds (it uses the read-write capture key, which is why it is a deliberate act and not a cron):
 
 ```sh
 ARCHIVE_DIR=$WPBL_DATA_ROOT/backups/wpbl-archive/archive ./scripts/archive-migrate.sh
 ```
 
-Prove that works before you need it. An untested backup is a hypothesis.
+Prove that works before you need it. An untested recovery path is a hypothesis.
 
 ## Guiding rules
 

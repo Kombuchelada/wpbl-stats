@@ -17,9 +17,9 @@
 #   game's frame log continuously. A full copy-then-verify of ~500 MB takes
 #   about that long, so verifying against the live directory is a race the
 #   script cannot win: every pass finds objects that did not exist when the pass
-#   began. Copying to a snapshot directory first makes the source immutable, so
-#   "verified" means something exact — *the Archive as it stood at the moment
-#   the snapshot was taken* is in the bucket, checksum for checksum.
+#   began. Copying the directory aside first — a frozen copy — makes the source
+#   immutable, so "verified" means something exact: *the Archive as it stood at
+#   the moment it was frozen* is in the bucket, checksum for checksum.
 #
 #   Objects captured after that moment stay on Homelab and are not lost: they
 #   are carried up by capture's own sync once .NET capture is the recorder on
@@ -35,7 +35,7 @@
 # USAGE
 #   ./scripts/archive-migrate.sh              # freeze, copy, verify
 #   DRY_RUN=1 ./scripts/archive-migrate.sh    # report what would transfer
-#   KEEP_SNAPSHOT=1 ./scripts/archive-migrate.sh
+#   KEEP_FROZEN_COPY=1 ./scripts/archive-migrate.sh
 #   ARCHIVE_DIR=... ./scripts/archive-migrate.sh
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -44,35 +44,43 @@ SCRIPT_NAME=archive-migrate
 # shellcheck source=archive-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
 
-_DRY_RUN="${DRY_RUN:-0}"   # preserved across `set -a; source .env`
-load_env
-DRY_RUN="$_DRY_RUN"        # .env must not be able to turn a dry run into a real one
+load_env DRY_RUN ARCHIVE_DIR ARCHIVE_MIGRATION_FROZEN_COPY KEEP_FROZEN_COPY
+DRY_RUN="${DRY_RUN:-0}"
 
 SRC="${ARCHIVE_DIR:-$REPO_ROOT/archive}"
 # /var/tmp, not /tmp: disk-backed on every distribution that still ships a tmpfs
-# /tmp, and this is half a gigabyte.
-SNAPSHOT="${ARCHIVE_MIGRATION_SNAPSHOT:-/var/tmp/wpbl-archive-migration}"
+# /tmp, and this is half a gigabyte. Called a frozen copy rather than a snapshot
+# because a Snapshot in this project is one captured response (CONTEXT.md), and
+# this is a whole directory held still.
+FROZEN="${ARCHIVE_MIGRATION_FROZEN_COPY:-/var/tmp/wpbl-archive-frozen}"
 
 command -v rclone >/dev/null || fail "rclone not found — sudo apt-get install rclone"
 [ -d "$SRC" ] || fail "no archive directory at $SRC"
 
 # The read-write key. This is the one script on Homelab that writes to the
 # bucket; everything else here reads.
-archive_remote CAPTURE
+use_spaces_key CAPTURE
 DEST="spaces:$ARCHIVE_BUCKET"
 
+OUT="$(mktemp)"
+# One trap, set once, so there is no window in which a failure leaves either the
+# scratch file or half a gigabyte of frozen copy behind. The frozen copy is
+# regenerable from the working copy in seconds, so keeping it after a failure
+# buys nothing that KEEP_FROZEN_COPY=1 does not.
+cleanup() {
+    rm -f "$OUT"
+    [ "${KEEP_FROZEN_COPY:-0}" = "1" ] || rm -rf "$FROZEN"
+}
+trap cleanup EXIT
+
 # --- Freeze -----------------------------------------------------------------
-log "freezing $SRC -> $SNAPSHOT"
-mkdir -p "$SNAPSHOT" || fail "cannot create the snapshot directory $SNAPSHOT"
-rclone copy "$SRC" "$SNAPSHOT" "${ARCHIVE_RCLONE_ARGS[@]}" "${ARCHIVE_FILTERS[@]}" \
-    || fail "could not snapshot the working copy"
+log "freezing $SRC -> $FROZEN"
+mkdir -p "$FROZEN" || fail "cannot create the frozen-copy directory $FROZEN"
+rclone copy "$SRC" "$FROZEN" "${ARCHIVE_RCLONE_ARGS[@]}" "${ARCHIVE_FILTERS[@]}" \
+    || fail "could not freeze the working copy"
 
-if [ "${KEEP_SNAPSHOT:-0}" != "1" ]; then
-    trap 'rm -rf "$SNAPSHOT"' EXIT
-fi
-
-frozen=$(object_count "$SNAPSHOT" "${ARCHIVE_FILTERS[@]}")
-[ -n "$frozen" ] || fail "could not count the frozen snapshot at $SNAPSHOT"
+frozen=$(object_count "$FROZEN" "${ARCHIVE_FILTERS[@]}")
+[ -n "$frozen" ] || fail "could not count the frozen copy at $FROZEN"
 log "frozen: $frozen objects, as of $(date '+%Y-%m-%d %H:%M:%S %Z')"
 
 # --- Copy up ----------------------------------------------------------------
@@ -91,8 +99,8 @@ if [ "$DRY_RUN" = "1" ]; then
     LABEL=" (dry run)"
 fi
 
-log "copying the snapshot -> $DEST$LABEL"
-rclone copy "$SNAPSHOT" "$DEST" "${ARGS[@]}" || fail "rclone copy failed"
+log "copying the frozen copy -> $DEST$LABEL"
+rclone copy "$FROZEN" "$DEST" "${ARGS[@]}" || fail "rclone copy failed"
 
 if [ "$DRY_RUN" = "1" ]; then
     log "dry run: nothing transferred, nothing verified"
@@ -100,28 +108,14 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 # --- Verify -----------------------------------------------------------------
-# One-way: what is claimed is that the bucket holds every frozen object, not
-# that the two sides are identical — the bucket legitimately holds more than
-# this machine the moment the droplet's capture starts writing to it.
-OUT="$(mktemp)"
-if [ "${KEEP_SNAPSHOT:-0}" != "1" ]; then
-    trap 'rm -rf "$SNAPSHOT"; rm -f "$OUT"' EXIT
-else
-    trap 'rm -f "$OUT"' EXIT
-fi
-
-if ! rclone check "$SNAPSHOT" "$DEST" --one-way --checksum \
-        "${ARCHIVE_FILTERS[@]}" --fast-list >"$OUT" 2>&1; then
-    log "differences outstanding after the copy:"
-    grep -E '(ERROR|NOTICE)' "$OUT" | head -50 >&2 || true
-    fail "verification failed — the bucket does not hold every frozen object"
-fi
+verify_holds "$FROZEN" "$DEST" "$OUT" \
+    || fail "verification failed — the bucket does not hold every frozen object"
 
 matched=$(grep -oE '[0-9]+ matching files' "$OUT" | head -1 | cut -d' ' -f1 || true)
 log "verified: ${matched:-?} of $frozen frozen objects match the bucket by checksum"
 log "the bucket now holds $(object_count "$DEST") objects"
 
 [ "${matched:-0}" -eq "$frozen" ] \
-    || fail "checked $matched objects but froze $frozen — the verification did not cover the snapshot"
+    || fail "checked $matched objects but froze $frozen — the verification did not cover the frozen copy"
 
 log "done"

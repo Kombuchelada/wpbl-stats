@@ -50,18 +50,33 @@ ARCHIVE_RCLONE_ARGS=(
 # Reads .env from the repo root — the one secret store on this machine, written
 # by scripts/tf-sync.sh and chmod 600. No rclone.conf anywhere, so there is no
 # second copy of these credentials to rotate, back up, or leak.
+# Any names passed are settings the caller may override from the command line:
+# `set -a; source .env` exports over the top of the environment, so without this
+# `DRY_RUN=1 ./archive-pull.sh` would be silently turned back into a real run by
+# a file that happens to mention DRY_RUN — and `ARCHIVE_PULL_DEST=/tmp/x` would
+# quietly write to the configured location instead.
 load_env() {
+    local var kv
+    local overrides=()
+    for var in "$@"; do
+        [ -n "${!var+set}" ] && overrides+=("$var=${!var}")
+    done
+
     [ -f "$REPO_ROOT/.env" ] || fail "no .env at $REPO_ROOT — run scripts/tf-sync.sh after an apply"
     set -a
     # shellcheck source=/dev/null
     source "$REPO_ROOT/.env"
     set +a
+
+    for kv in ${overrides[@]+"${overrides[@]}"}; do
+        export "${kv?}"
+    done
 }
 
 # Conjures the remote `spaces:` from a named pair of credentials, so each script
-# names the key it is entitled to: `archive_remote CAPTURE` for the read-write
-# migration, `archive_remote HOMELAB` for the read-only pull.
-archive_remote() {
+# names the key it is entitled to: `use_spaces_key CAPTURE` for the read-write
+# migration, `use_spaces_key HOMELAB` for the read-only pull.
+use_spaces_key() {
     local role="$1"
     local id_var="${role}_SPACES_ACCESS_KEY_ID" secret_var="${role}_SPACES_SECRET_KEY"
 
@@ -91,17 +106,44 @@ object_count() {
     rclone size "$@" --json 2>/dev/null | grep -o '"count":[0-9]*' | cut -d: -f2 || true
 }
 
+# Checks that every object under $1 is present at $2 and matches by checksum,
+# and says what is missing when it is not. One-way in both directions of travel:
+# the claim being made is never that the two sides are identical — the bucket
+# holds more than Homelab the moment the droplet's capture writes to it, and a
+# `copy` that never deletes leaves Homelab holding more than the bucket.
+#
+# $3 is a scratch file the caller owns; its contents are rclone's report.
+verify_holds() {
+    local src="$1" dest="$2" out="$3"
+    if rclone check "$src" "$dest" --one-way --checksum \
+            "${ARCHIVE_FILTERS[@]}" --fast-list >"$out" 2>&1; then
+        return 0
+    fi
+    log "verification found differences:"
+    grep -E '(ERROR|NOTICE)' "$out" | head -50 >&2 || true
+    return 1
+}
+
 # Pings a dead-man's switch, if one is configured. Never fatal: an unreachable
 # healthchecks.io must not turn a good pull into a failed one — the switch's own
 # alert covers the case where the ping genuinely never lands.
 #
-# $1 is the suffix: "" for success, "/start", or "/fail".
+# $1 is the suffix, and is omitted for the success ping — hence `${1:-}` rather
+# than `$1`, which `set -u` turns into a failure at the exact moment the script
+# is reporting that it succeeded.
 heartbeat() {
     local url="${ARCHIVE_PULL_HEALTHCHECK_URL:-}"
-    [ -n "$url" ] || return 0
+    if [ -z "$url" ]; then
+        # Said out loud, every run, because the failure this covers is silence:
+        # a log full of clean runs is exactly what an unwatched job also looks
+        # like the night it stops running.
+        [ -n "${HEARTBEAT_ABSENCE_LOGGED:-}" ] || log "no dead-man's switch configured (ARCHIVE_PULL_HEALTHCHECK_URL is unset) — nothing is watching this job"
+        HEARTBEAT_ABSENCE_LOGGED=1
+        return 0
+    fi
     # A dry run must not touch the switch: it reports a start it will never
     # finish, which reads as "the nightly pull is overdue" to whoever is paged.
     [ "${DRY_RUN:-0}" != "1" ] || return 0
-    curl -fsS -m 10 --retry 3 -o /dev/null "${url%/}$1" \
+    curl -fsS -m 10 --retry 3 -o /dev/null "${url%/}${1:-}" \
         || log "WARNING: dead-man's-switch ping '${1:-success}' did not land"
 }
