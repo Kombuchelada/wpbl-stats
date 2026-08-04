@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WpblStats.Core.Archive;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
@@ -6,29 +7,29 @@ using WpblStats.Data;
 namespace WpblStats.Ingest;
 
 /// <summary>
-/// Ingests archived REST snapshots into Postgres. Each poll scans the archive's
-/// <c>rest/games/</c> directory, then <c>rest/boxscore/</c> (boxscores need the game row
-/// the games index creates), in filename (= capture timestamp) order so newer snapshots
-/// win, and keeps polling for files the capture worker adds while running. Successfully
-/// ingested files are recorded in a database ledger (<see cref="IngestedSnapshot"/>),
+/// Ingests archived REST snapshots into Postgres. Each poll lists the archive store's
+/// <c>rest/games/</c> prefix, then <c>rest/boxscore/</c> (boxscores need the game row
+/// the games index creates), in key (= capture timestamp) order so newer snapshots
+/// win, and keeps polling for objects the capture worker adds while running. Successfully
+/// ingested objects are recorded in a database ledger (<see cref="IngestedSnapshot"/>),
 /// so a restart resumes where it left off instead of replaying the whole archive.
 /// </summary>
 public sealed class ArchiveIngestWorker(
     IServiceProvider services,
     IConfiguration configuration,
-    ILogger<ArchiveIngestWorker> logger) : BackgroundService
+    ILogger<ArchiveIngestWorker> logger,
+    IArchiveStore? archiveStore = null) : BackgroundService
 {
-    /// <summary>Ledger paths (relative to the archive root), cached for the poll loop.</summary>
+    /// <summary>Ledger keys (= archive-store keys), cached for the poll loop.</summary>
     private readonly HashSet<string> _processed = [];
 
-    private string _archiveRoot = "";
+    private IArchiveStore _store = null!;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await WpblDatabase.MigrateAsync(services, stoppingToken);
 
-        _archiveRoot = configuration["Archive:Root"] ?? "archive";
-        var restDirectory = Path.Combine(_archiveRoot, "rest");
+        _store = archiveStore ?? new FilesystemArchiveStore(configuration["Archive:Root"] ?? "archive");
         var pollInterval = TimeSpan.FromSeconds(configuration.GetValue("Archive:PollSeconds", 60));
 
         await LoadLedgerAsync(stoppingToken);
@@ -37,12 +38,9 @@ public sealed class ArchiveIngestWorker(
         while (!stoppingToken.IsCancellationRequested)
         {
             var ingested = await IngestNewSnapshotsAsync(
-                Path.Combine(restDirectory, "games"), SearchOption.TopDirectoryOnly,
-                IngestGamesIndexSnapshotAsync, stoppingToken);
-            // Boxscore snapshots sit one level deeper, in a directory per game.
+                "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
             ingested += await IngestNewSnapshotsAsync(
-                Path.Combine(restDirectory, "boxscore"), SearchOption.AllDirectories,
-                IngestBoxscoreSnapshotAsync, stoppingToken);
+                "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
 
             if (!caughtUp)
             {
@@ -68,45 +66,39 @@ public sealed class ArchiveIngestWorker(
     }
 
     private async Task<int> IngestNewSnapshotsAsync(
-        string directory,
-        SearchOption searchOption,
-        Func<string, CancellationToken, Task<string>> ingestFile,
+        string prefix,
+        Func<string, CancellationToken, Task<string>> ingestSnapshot,
         CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(directory))
-        {
-            logger.LogWarning("Archive directory {Directory} does not exist yet", directory);
-            return 0;
-        }
-
-        var pending = Directory.EnumerateFiles(directory, "*.json", searchOption)
-            .Where(f => !_processed.Contains(LedgerPath(f)))
-            .Order()
+        // The store lists in key order, which the archive's timestamped filenames make
+        // oldest-to-newest; .json filtering keeps stray objects (logs, notes) out.
+        var pending = (await _store.ListAsync(prefix, cancellationToken))
+            .Where(key => key.EndsWith(".json", StringComparison.Ordinal) && !_processed.Contains(key))
             .ToList();
 
         var ingested = 0;
-        foreach (var file in pending)
+        foreach (var key in pending)
         {
             try
             {
-                var summary = await ingestFile(file, cancellationToken);
-                // The ledger write shares the guard: if it fails, the file simply isn't
+                var summary = await ingestSnapshot(key, cancellationToken);
+                // The ledger write shares the guard: if it fails, the object simply isn't
                 // marked and next poll re-ingests it (idempotent) rather than the
                 // exception killing the worker loop. It must not observe the stopping
                 // token, though — a shutdown arriving between the ingest commit and the
                 // mark would otherwise split them, and the restarted worker would replay
-                // a file it already ingested.
-                await MarkIngestedAsync(LedgerPath(file), CancellationToken.None);
-                logger.LogInformation("Ingested {File} ({Summary})", Path.GetRelativePath(directory, file), summary);
+                // a snapshot it already ingested.
+                await MarkIngestedAsync(key, CancellationToken.None);
+                logger.LogInformation("Ingested {Key} ({Summary})", key, summary);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Loud but non-fatal: a bad snapshot must not block newer ones. Not marking
                 // it ingested means it retries every poll — transient failures self-heal
                 // (including a boxscore arriving before its games index), and a genuinely
-                // malformed file keeps failing loudly instead of aging out. Restarts don't
-                // change this: only successes reach the ledger.
-                logger.LogError(ex, "Failed to ingest {File}; will retry next poll", file);
+                // malformed snapshot keeps failing loudly instead of aging out. Restarts
+                // don't change this: only successes reach the ledger.
+                logger.LogError(ex, "Failed to ingest {Key}; will retry next poll", key);
                 continue;
             }
 
@@ -116,22 +108,19 @@ public sealed class ArchiveIngestWorker(
         return ingested;
     }
 
-    /// <summary>The file's ledger key: its path relative to the archive root.</summary>
-    private string LedgerPath(string file) => Path.GetRelativePath(_archiveRoot, file);
-
-    private async Task MarkIngestedAsync(string relativePath, CancellationToken cancellationToken)
+    private async Task MarkIngestedAsync(string key, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
-        db.IngestedSnapshots.Add(new IngestedSnapshot { Path = relativePath, IngestedAt = DateTimeOffset.UtcNow });
+        db.IngestedSnapshots.Add(new IngestedSnapshot { Path = key, IngestedAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync(cancellationToken);
 
-        _processed.Add(relativePath);
+        _processed.Add(key);
     }
 
-    private async Task<string> IngestGamesIndexSnapshotAsync(string file, CancellationToken cancellationToken)
+    private async Task<string> IngestGamesIndexSnapshotAsync(string key, CancellationToken cancellationToken)
     {
-        var payload = GamesIndexPayload.Parse(await File.ReadAllTextAsync(file, cancellationToken));
+        var payload = GamesIndexPayload.Parse(await _store.ReadAsync(key, cancellationToken));
 
         await using var scope = services.CreateAsyncScope();
         await new GamesIndexIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
@@ -142,9 +131,9 @@ public sealed class ArchiveIngestWorker(
             : $"{payload.Games.Count} games, {payload.SkippedGhostEntries} ghost entries skipped";
     }
 
-    private async Task<string> IngestBoxscoreSnapshotAsync(string file, CancellationToken cancellationToken)
+    private async Task<string> IngestBoxscoreSnapshotAsync(string key, CancellationToken cancellationToken)
     {
-        var payload = BoxscorePayload.Parse(await File.ReadAllTextAsync(file, cancellationToken));
+        var payload = BoxscorePayload.Parse(await _store.ReadAsync(key, cancellationToken));
 
         await using var scope = services.CreateAsyncScope();
         await new BoxscoreIngestor(
