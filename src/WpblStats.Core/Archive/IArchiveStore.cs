@@ -3,7 +3,7 @@ namespace WpblStats.Core.Archive;
 /// <summary>
 /// Read-side seam over the Archive: raw captured objects addressed by <c>/</c>-separated
 /// keys relative to the archive root (e.g. <c>rest/games/20260803T031324Z.json</c>).
-/// Implementations exist for the local filesystem and (later) the Spaces bucket; ingest
+/// Implementations exist for the local filesystem and the Spaces bucket; ingest
 /// reads exclusively through this interface so its topology assumptions stay out of the
 /// worker.
 /// </summary>

@@ -29,7 +29,7 @@ public sealed class ArchiveIngestWorker(
     {
         await WpblDatabase.MigrateAsync(services, stoppingToken);
 
-        _store = archiveStore ?? new FilesystemArchiveStore(configuration["Archive:Root"] ?? "archive");
+        _store = archiveStore ?? ArchiveStoreFactory.Create(configuration);
         var pollInterval = TimeSpan.FromSeconds(configuration.GetValue("Archive:PollSeconds", 60));
 
         await LoadLedgerAsync(stoppingToken);
