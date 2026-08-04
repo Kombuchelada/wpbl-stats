@@ -1,0 +1,140 @@
+# One droplet under Compose, behind Cloudflare
+
+## Status
+
+Accepted — 2026-08-03
+
+## Context
+
+The site ran only on the developer's machine. The WPBL's inaugural season was underway and
+being archived, but nothing was public: no one could visit, data freshness depended on a
+home desktop staying awake, and the newly purchased `wpblstats.com` pointed at nothing.
+
+The shape of the workload is unusual enough to matter. Reference pages are static SSR and
+overwhelmingly cacheable — they change only when a game goes final. Live game pages are
+interactive Blazor Server, so each viewer holds a stateful SignalR circuit pinned to one
+process. Capture holds long-lived websockets to the provider and writes to disk
+continuously. The dataset is tiny (a 30-game season, four teams), so nothing here is a
+scale problem; it is a *shape* problem — one workload wants a CDN, one wants sticky
+sessions, one wants a durable filesystem and no restarts.
+
+Traffic is unknown but bounded by reality: a first-season four-team league. The plausible
+worst case is a burst — a link doing well somewhere — not sustained load.
+
+The security framing was explicit and shaped as much of this as the performance framing. A
+small fan site is a soft target: `wpblscores.com`, the other fan site in this niche, is
+plausibly a hacked good-faith project. The stated goal was "don't become wpblscores.com".
+There is one operator, no on-call rotation, and an archive of irreplaceable data on the box.
+
+## Decision
+
+**One DigitalOcean droplet** (`s-2vcpu-4gb`, `nyc3`) running the whole stack under **Docker
+Compose**: Caddy, the web host, capture, and Postgres. Growth is a vertical resize, not a
+re-architecture, until roughly the $96/mo rung.
+
+**Cloudflare in front**, free tier, authoritative for the zone, proxied. It is not
+decoration: the edge cache is the scaling story for reference pages, and the proxy layer is
+the DDoS story for the origin.
+
+**TLS is Full (strict)** — a 15-year Cloudflare Origin CA certificate terminated by Caddy
+on the box. The origin is never plaintext, and the certificate never needs renewing on a
+box whose port 443 isn't reachable from the public internet.
+
+**Exactly one public port.** Caddy is the only container that publishes; web, capture, and
+Postgres exist only on the compose network. The DO firewall admits 443 from Cloudflare's
+ranges only, and there is no inbound 22 — the droplet joins the tailnet at first boot and
+admin access is Tailscale SSH.
+
+**All of it in Terraform in this repo** — droplet, firewall, bucket, scoped keys, a
+dedicated DigitalOcean Project, and the Cloudflare zone — with its own state, so the whole
+footprint is reviewable and destroyable as one unit.
+
+**Deploys are CI-driven**: push to main builds the multi-target images, pushes to GHCR, and
+runs compose pull/up over the tailnet using an ephemeral, ACL-scoped Tailscale key, so
+GitHub holds no standing credential that works from anywhere. Rollback is re-pointing the
+image tag.
+
+Operational detail that changes over time — sizes, the provisioning checklist, which
+monitor watches what — lives in `README.md` § Infrastructure and in the Terraform itself.
+This ADR does not.
+
+## Considered options
+
+**DigitalOcean App Platform**, instead of a droplet. Rejected on three counts, any one of
+which would have been enough. It costs 2–3× for equivalent resources. It offers no sticky
+sessions, which Blazor Server circuits require the moment there is more than one instance —
+so the platform's own scaling story is the one thing we cannot use. And its filesystem is
+ephemeral, which is disqualifying for a capture-first project: the archive is the crown
+jewel and it lands on disk before anything parses it.
+
+**DO DNS instead of Cloudflare**, keeping the whole stack at one provider. Rejected. This
+was the closest call, because one-provider is genuinely simpler. But DO DNS is DNS only —
+no edge cache, no proxy. Both of the things Cloudflare is here for (serving a cacheable
+reference site from the edge, and absorbing a burst before it reaches a single 2-vCPU box)
+would then have to be solved on the origin, which is precisely the box we are trying to
+keep boring.
+
+**Managed Postgres.** Rejected as insurance we already hold. The database is derivable:
+every row in it is a replay away from the Archive, and the Archive is versioned, canonical,
+and backed up twice. A nightly `pg_dump` to the bucket with a 14-day lifecycle turns
+recovery into minutes rather than a full replay; managed PG would add cost and a second
+network hop to protect data that is, uniquely here, not the irreplaceable part.
+
+**A second droplet** splitting web from capture. Rejected for now: it doubles the cost and
+the patch surface to solve a problem that the process boundary already solves within one
+box (see ADR-0003). The isolation that matters is "a web deploy must not restart capture",
+and separate containers with separate deploy triggers deliver that.
+
+**Public SSH with key-only auth**, instead of tailnet-only admin. Rejected. Key-only SSH is
+defensible, but it still means an internet-reachable service that has to stay patched, and
+the whole security posture here rests on the claim "the public attack surface is exactly
+one port". Tailscale makes that claim literally true.
+
+**A secrets manager.** Rejected as ceremony at this scale: one box, one operator. Droplet
+secrets live in a root-owned env file; CI secrets live in GitHub Actions. What matters more
+than the store is the scoping — infrastructure tokens (DO, Cloudflare) exist only where
+Terraform runs and never on the droplet, so a box compromise cannot mutate infrastructure.
+
+**Heavier monitoring** — Prometheus/Grafana, log aggregation, an error-tracking SaaS.
+Rejected until something proves noisy. The kit is an external uptime monitor on the public
+URL, dead-man's-switch checks for capture and both nightly crons, and DO agent alerts on
+disk and CPU.
+
+## Consequences
+
+**Single instance is now load-bearing, and quietly buys things.** Blazor circuits need no
+sticky-session infrastructure, and the in-process ingest job needs no distributed
+single-runner guard (ADR-0003). Both of those become real work on the day a second web
+instance appears — which is the honest price of the vertical-scaling path, and is recorded
+here so that day isn't a surprise.
+
+**Cloudflare is in the trust path.** The origin firewall admits Cloudflare's ranges only,
+so a Cloudflare outage is a site outage, and the edge sees plaintext of every response.
+Both are accepted: the content is public statistics, and the alternative is a bare origin.
+
+**The cutover is a nameserver switch, and the zone is inert until then.** Terraform holds
+proxied apex and `www` records against a zone the registrar doesn't yet point at, so `plan`
+and `apply` are safe well before go-live.
+
+**`user_data` is a one-shot.** Cloud-init reads it once at first boot, and DigitalOcean can
+only "change" it by recreating the droplet — which would drop capture's live websocket. So
+`droplet.tf` ignores changes to the bootstrap template, and edits to a running box are
+applied by hand over the tailnet. The template must also stay pure ASCII: DO's metadata
+transport mangles multi-byte UTF-8 and cloud-init responds by discarding the entire config
+and booting an unconfigured box, silently. A `precondition` fails the plan instead.
+
+**Recovery has no public back door.** No inbound 22 means a bootstrap failure that never
+joins the tailnet leaves a genuinely unreachable box; the recovery is to fix the template
+and replace the droplet, or to add a single-source firewall rule and remove it immediately.
+This is the deliberate cost of the one-port claim.
+
+**Infrastructure is validated operationally, not by tests.** Terraform, Compose, Caddy, CI,
+and the crons get no automated coverage; they are validated by the provisioning checklist —
+a restore test before DNS cutover, observed dead-man's-switch pings, and post-cutover
+spot-checks. The restore test in particular is deliberate: a backup procedure that has
+never been run is a hypothesis.
+
+**The domain override is recorded, not forgotten.** `wpblstats.com` overrides the plan's
+earlier caution against a confusingly-official name. Mitigations are the site principles
+that already exist: a prominent unofficial disclaimer, no league marks, and no ad-farm
+behavior. `docs/PLAN.md` carries the override so the docs and the deployment agree.

@@ -1,0 +1,42 @@
+# wpbl-stats
+
+A stats reference site for the Women's Pro Baseball League, built from the league's own
+feed. This glossary pins the terms the project uses for itself; it is language only, and
+carries no implementation detail. Decisions live in [`docs/adr/`](./docs/adr/).
+
+## Language
+
+### The pipeline
+
+**Archive**:
+The canonical record of everything the provider ever said — raw responses and websocket
+frames, verbatim. It is append-only: nothing in it is rewritten or discarded, and every
+earlier state of it remains recoverable. It is the project's irreplaceable asset;
+everything else is derived from it.
+_Avoid_: backup, dump, raw store, `archive/` (the directory is one copy of the Archive, not the Archive)
+
+**Capture**:
+Recording the provider's feed into the Archive, byte for byte, before anything parses it.
+Capture is unrepeatable: what it misses while it is not listening is gone.
+_Avoid_: scrape, poll, fetch, archiver
+
+**Ingest**:
+Reading the Archive and deriving the database from it. Ingest is repeatable by definition —
+any run can be redone over the same bytes and must reach the same result.
+_Avoid_: import, sync, load, ETL
+
+### Adjacent terms
+
+**Capture-first**:
+The rule that no byte is parsed before it is written to the Archive. It is what makes
+Capture and Ingest different kinds of thing rather than two halves of one job.
+
+**Snapshot**:
+One captured response, addressed in the Archive by a key that carries the moment it was
+captured. Later snapshots of the same subject supersede earlier ones.
+_Avoid_: payload, record, sample
+
+**Frame**:
+One message received on the provider's live websocket. Frames are the part of the Archive
+with no second chance — some kinds exist nowhere else, ever.
+_Avoid_: event, message, tick

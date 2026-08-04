@@ -37,14 +37,22 @@ Key facts learned from the API:
 - **Interactive Server rendering (SignalR) only on live game pages** — a live gamecast is exactly what Blazor Server circuits are good at.
 - **PostgreSQL** — to be explicit: the dataset is tiny (32 games/season), so the DB is chosen for durability, relational query power, and maintainability, *not* because scale forces a choice. Postgres scales far beyond anything this site will ever see; no exotic database is warranted.
 - **EF Core + Npgsql** for the schema/migrations; hand-written SQL/Dapper where aggregation queries get hairy.
-- **.NET Worker (BackgroundService)** in the same solution for ingestion — no separate infra.
-- Deploy: **DigitalOcean Droplet** (user has a DO account) running **Docker Compose (app + Postgres + Caddy)**; **DO Spaces** (user already uses it) for raw-archive sync and nightly `pg_dump` backups. One box is plenty for a 4-team league; transition path later is DO Managed Postgres + more app instances, no rearchitecture. (Railway was considered but the ingest worker's long-lived websockets + persistent archive volume fit a plain Droplet better and cheaper.)
+- **Two long-running jobs, split on replaceability** — Capture (records the feed into the Archive; unrepeatable) runs alone in its own container, and Ingest (derives the database from the Archive; repeatable) is a `BackgroundService` hosted inside the web process. The standalone ingest Worker deployable retires. See [ADR-0003](adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md).
+- Deploy: **DigitalOcean Droplet** (user has a DO account) running **Docker Compose (Caddy + app + capture + Postgres)** behind **Cloudflare** (authoritative DNS, proxied, edge cache and DDoS layer; TLS is Full (strict) with Caddy terminating a Cloudflare Origin CA cert). **DO Spaces** holds the canonical Archive and nightly `pg_dump` backups. One box is plenty for a 4-team league; growth is a vertical resize, and App Platform was rejected. See [ADR-0002](adr/0002-one-droplet-under-compose-behind-cloudflare.md). (Railway was considered but capture's long-lived websockets + persistent archive volume fit a plain Droplet better and cheaper.)
 
 ## Architecture
 
 ```
-Presto API ──poll──> Ingest Worker ──raw JSON──> archive/ (disk + raw_payloads table)
-Presto WS  ──live──>      │                          (immutable, capture-first)
+Presto API ──poll──>  Capture  ──raw JSON──> droplet disk ──sync──> Spaces bucket
+Presto WS  ──live──> (own container)          (working copy)     (canonical Archive,
+                                                                  versioned, append-only)
+                                                                        │
+                                                                     nightly
+                                                                      pull
+                                                                        ▼
+                                                                 Homelab (2nd copy)
+
+Spaces bucket ──read──> Ingest (BackgroundService inside the web host)
                           ▼
                     Normalizer/PBP parser ──> Postgres (games, players, plays, pitches…)
                           ▼
@@ -57,15 +65,17 @@ Presto WS  ──live──>      │                          (immutable, captu
 
 ## Repo layout
 
-New repo at `~/wpbl-stats/` (site name/domain TBD by user):
+New repo at `~/wpbl-stats/`, served at `wpblstats.com`:
 
 ```
-src/WpblStats.Web/        Blazor Web App (static SSR + live pages)
-src/WpblStats.Ingest/     Worker: poller, ws listener, archiver
-src/WpblStats.Core/       Domain model, PBP parser, stats engine
+src/WpblStats.Web/        Blazor Web App (static SSR + live pages); hosts the ingest job
+src/WpblStats.Ingest/     (retiring) standalone ingest Worker — moves into Web
+src/WpblStats.Capture/    (planned) Capture: poller, ws listener, byte-faithful writer
+src/WpblStats.Core/       Domain model, archive store, PBP parser, stats engine
 src/WpblStats.Data/       EF Core DbContext, migrations
 tests/WpblStats.Tests/    Parser + stats unit tests (fixtures = real archived games)
-tools/archive.py          Phase-0 standalone archiver (runs before the .NET app exists)
+tools/capture.py          Phase-0 standalone capture (retires after the .NET port is proven)
+terraform/                Droplet, firewall, Archive bucket + scoped keys, Cloudflare zone
 docker-compose.yml, Caddyfile, .github/workflows/
 ```
 
@@ -78,13 +88,13 @@ Provider IDs (Presto's opaque ids like `fttth861nft1j2s7`) are the natural keys 
 ## Phases
 
 ### Phase 0 — Archive NOW (first session, before anything else)
-1. `tools/archive.py`: loop that snapshots `/v1/games`, every game's `/boxscore`, and team endpoints to timestamped JSON files; during scheduled game windows, also hold the websocket open and append frames to `.jsonl`. Polite: 60s+ poll interval, honest User-Agent, backoff on errors.
+1. `tools/capture.py`: loop that snapshots `/v1/games`, every game's `/boxscore`, and team endpoints to timestamped JSON files; during scheduled game windows, also hold the websocket open and append frames to `.jsonl`. Polite: 60s+ poll interval, honest User-Agent, backoff on errors.
 2. Backfill: fetch all 32 games' boxscores immediately (yesterday's games are already served).
 3. Run it via cron/systemd on the local machine until Phase 4 moves it to the VPS.
 
 ### Phase 1 — Foundation
 1. Scaffold .NET solution, Docker Compose (Postgres), EF Core schema + migrations.
-2. Ingest worker: poll games index; fetch boxscores for games with `updated_at` newer than stored; archive raw; upsert normalized rows. Re-fetch anything updated in the last 7 days each cycle (post-hoc corrections).
+2. Ingest: poll games index; fetch boxscores for games with `updated_at` newer than stored; archive raw; upsert normalized rows. Re-fetch anything updated in the last 7 days each cycle (post-hoc corrections).
 3. **PBP parser** — the hard, valuable part. Parse `event_type` + narrative + pitch sequences into batting events (1B/2B/3B/HR/BB/HBP/SO/SF/SB/CS…). **Reconciliation test:** derived AB/H/R/RBI must match boxscore lines for every archived game; discrepancies fail loudly and quarantine the game for inspection.
 
 ### Phase 2 — Core reference site (v1 launch scope)
@@ -98,14 +108,19 @@ Provider IDs (Presto's opaque ids like `fttth861nft1j2s7`) are the natural keys 
 3. Sitemap.xml, canonical URLs, OpenGraph tags, "unofficial — not affiliated with WPBL" footer.
 
 ### Phase 3 — Near-live during games
-1. Ingest worker subscribes to `/v1/ws` for in-progress games (schedule-aware); frames archived (this also captures TrackMan events — possibly the only record of them) and applied to a live game state.
+1. Capture already subscribes to `/v1/ws` for in-progress games (schedule-aware) and archives every frame (this is also the only record of TrackMan events). What's missing is the *serving* half: applying those frames to a live game state inside the web host, alongside the ingest job.
 2. Live game page: interactive Blazor Server component — linescore, current situation, live play feed, updating box.
 3. Rebuild/invalidate cached static pages when a game goes final.
 
 ### Phase 4 — Deploy + first-mover polish
-1. DO Droplet + Docker Compose + Caddy (auto-TLS), GitHub Actions deploy on push; nightly `pg_dump` + raw-archive sync to DO Spaces (the archive is the crown jewel — back it up redundantly).
-2. Domain via Namecheap (user buys; needs a name — see open questions), DNS → Droplet; optional Cloudflare free tier later for edge caching. Google Search Console submission, lightweight analytics (Plausible/GoatCounter).
-3. Move the archiver from local machine to the Droplet.
+Specced in full as epic #34; the shape below is the summary, and the ADRs are the reasoning.
+
+1. DO Droplet (`s-2vcpu-4gb`, `nyc3`) + Docker Compose + Caddy, behind Cloudflare on `wpblstats.com`. One public port, origin firewalled to Cloudflare ranges, admin over the tailnet only. All of it in `terraform/`.
+2. GitHub Actions on push to main → GHCR → compose pull/up over the tailnet. Capture is excluded from automatic deploys and restarted deliberately, outside game hours.
+3. A new versioned Spaces bucket becomes the canonical Archive; capture syncs up to it, ingest reads from it, and Homelab pulls it down nightly as an independent second copy. Nightly `pg_dump` to the bucket with a 14-day lifecycle, plus one restore test before DNS cutover.
+4. Monitoring: external uptime check on the public URL, dead-man's-switch on capture's write/sync cycle and both nightly crons, DO agent alerts on disk and CPU.
+5. Google Search Console submission, lightweight analytics (Plausible/GoatCounter).
+6. Port capture to .NET, prove it against `capture.py` with side-by-side archive diffs across real game days, then retire the Python worker.
 
 ### Later (explicitly out of v1)
 Advanced metrics (wOBA/FIP/WPA with league-derived constants once sample size allows), TrackMan visualizations, splits, CSV export/public API, 2027 multi-season support.
@@ -120,11 +135,11 @@ Advanced metrics (wOBA/FIP/WPA with league-derived constants once sample size al
 ## Risks & legal notes
 
 - **API lock-down or format change** — biggest risk. Mitigations: capture-first archive from day 0, provider abstraction in ingest, polite low-volume access (facts/stats are not copyrightable — *Feist*, *NBA v. Motorola*; we scrape a public unauthenticated API and republish derived statistics).
-- **Trademark:** don't use WPBL logos/wordmark in branding; clear unofficial disclaimer; site name should not be confusingly "official" (e.g., avoid `wpblstats.com`… actually B-Ref-style names like `wpblreference.com` are fine; final call with user).
+- **Trademark:** don't use WPBL logos/wordmark in branding; clear unofficial disclaimer; site name should not be confusingly "official". **Decided 2026-08-03: the domain is `wpblstats.com`**, consciously overriding this caution's own example. The mitigations are the site principles that already exist — a prominent unofficial disclaimer, no league marks, no ad-farm behavior — and the fallback if the league ever objects is a rename, which costs redirects, not data.
 - **Narratives:** play narrative text is functional description; store it, but lean on our own derived rendering for display.
 - **League pivots** (new teams, playoff format, official advanced stats): season-scoped schema + we own history + we can out-ship a league vendor on UX.
 
 ## Open items for the user (not blocking build start)
 
-1. Site name + domain purchase via Namecheap (Phase 4).
-2. Spin up the DO Droplet + Spaces bucket when we reach Phase 4 (existing DO account).
+1. ~~Site name + domain purchase via Namecheap (Phase 4).~~ Done — `wpblstats.com` purchased; see the trademark note above.
+2. ~~Spin up the DO Droplet + Spaces bucket when we reach Phase 4 (existing DO account).~~ Declared in `terraform/`; provisioning tracked under epic #34.

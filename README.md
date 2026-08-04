@@ -16,7 +16,7 @@ docker compose up --build
 
 brings up Postgres, the ingest worker (which ingests every archived games-index snapshot under `archive/`), and the site at <http://localhost:8090>.
 
-`archive/` is not in git (it's the capture worker's output, backed up to DO Spaces) — on a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
+`archive/` is not in git — it's a local working copy of the Archive, whose canonical home is the Spaces bucket ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md); the migration into it is still ahead, tracked under epic #34). On a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
 
 Tests spin up real Postgres via Testcontainers and ingest real archived payloads, so they need Docker running:
 
@@ -28,8 +28,8 @@ dotnet test
 
 - ASP.NET Core (.NET 10) + Blazor Web App — static SSR for reference pages, interactive Server rendering for live game pages
 - PostgreSQL + EF Core
-- .NET Worker for ingestion (Presto Sports JSON API + live websocket)
-- Docker Compose on a DigitalOcean Droplet; DO Spaces for archive + backups
+- Capture (Presto Sports JSON API + live websocket) and Ingest as separate processes, split on what's replaceable — [ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)
+- Docker Compose on a DigitalOcean Droplet behind Cloudflare; DO Spaces holds the canonical Archive and the nightly backups — [ADR-0002](docs/adr/0002-one-droplet-under-compose-behind-cloudflare.md)
 
 ## Infrastructure
 
@@ -47,6 +47,8 @@ terraform -chdir=terraform apply
 ```
 
 Every var in `terraform/variables.tf` comes from `TF_VAR_<name>`; "No value for required variable" is almost always a missing export.
+
+Why the topology looks like this — one droplet, one public port, Cloudflare in front — is [ADR-0002](docs/adr/0002-one-droplet-under-compose-behind-cloudflare.md). The bullets below are the operational consequences; the reasoning lives there.
 
 Things worth knowing before you touch it:
 
