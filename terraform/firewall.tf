@@ -16,6 +16,17 @@ resource "digitalocean_firewall" "web" {
     )
   }
 
+  # Absent unless debug_ssh_source is non-empty. See that variable — this is a
+  # break-glass hatch, not part of the normal posture.
+  dynamic "inbound_rule" {
+    for_each = length(var.debug_ssh_source) > 0 ? [1] : []
+    content {
+      protocol         = "tcp"
+      port_range       = "22"
+      source_addresses = var.debug_ssh_source
+    }
+  }
+
   # No inbound rule for Tailscale's 41641: DO firewalls are stateful, so peers
   # still negotiate direct paths off the outbound rules, and opening it would
   # make the public surface two ports instead of one.

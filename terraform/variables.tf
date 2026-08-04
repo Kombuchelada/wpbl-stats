@@ -32,6 +32,12 @@ variable "ssh_key_name" {
   type        = string
 }
 
+variable "debug_ssh_source" {
+  description = "Break-glass only: CIDRs temporarily allowed to reach port 22. Empty in normal operation, and it must be put back to empty once you are done — the whole security posture is that the tailnet is the only admin path. Exists because a droplet whose only way in is a boot script is undiagnosable when that script fails."
+  type        = list(string)
+  default     = []
+}
+
 variable "tailscale_auth_key" {
   description = "Tailscale pre-authentication key the droplet uses to join the tailnet at first boot. Use a one-off, tagged, non-reusable key: it is consumed once and lives on in the droplet's cloud-init data."
   type        = string

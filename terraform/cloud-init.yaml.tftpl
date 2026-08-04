@@ -1,10 +1,10 @@
 #cloud-config
-# First boot only, and only ever first boot — see the lifecycle block in
+# First boot only, and only ever first boot -- see the lifecycle block in
 # droplet.tf. Everything above the runtime (compose files, Caddy, the
 # root-owned env file) is deployed rather than baked, so this stays short.
 #
 # Deliberately no `package_update` / `package_upgrade` / `packages` here. Those
-# run in cloud-init's config stage, and runcmd runs in the *final* stage — so
+# run in cloud-init's config stage, and runcmd runs in the *final* stage -- so
 # anything that wedges the upgrade (a dpkg prompt, needrestart) silently
 # prevents the tailnet join from ever happening, on a box whose only way in is
 # the tailnet. Patching is unattended-upgrades' job afterwards, not first boot's.
@@ -27,15 +27,12 @@ write_files:
 
       log() { echo "[wpbl $(date -Is)] $*"; }
 
-      # Something else holding the dpkg lock is a race to wait out, not to lose.
-      wait_for_apt() {
-        for i in $(seq 1 60); do
-          fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock >/dev/null 2>&1 || return 0
-          log "apt lock held, waiting ($i/60)"
-          sleep 10
-        done
-        log "gave up waiting for apt lock after 10m"
-      }
+      # unattended-upgrades holds the dpkg lock for several minutes on a fresh
+      # image, and every apt call that collides with it fails INSTANTLY rather
+      # than waiting. Let apt block on the lock itself: an external `fuser`
+      # poll needs psmisc, which a minimal cloud image may not have, and a
+      # missing fuser reads as "lock is free" -- failure disguised as success.
+      apt() { apt-get -o DPkg::Lock::Timeout=900 "$@"; }
 
       export DEBIAN_FRONTEND=noninteractive
       export NEEDRESTART_MODE=a
@@ -56,8 +53,8 @@ write_files:
       curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$codename.tailscale-keyring.list" \
         -o /etc/apt/sources.list.d/tailscale.list || log "FAILED tailscale sources"
 
-      wait_for_apt; apt-get update -y || log "FAILED apt-get update (tailscale)"
-      wait_for_apt; apt-get install -y tailscale || log "FAILED tailscale install"
+      apt update -y || log "FAILED apt-get update (tailscale)"
+      apt install -y tailscale || log "FAILED tailscale install"
 
       tailscale up --authkey='${tailscale_auth_key}' --ssh || log "FAILED tailscale up"
       log "tailnet: $(tailscale ip -4 2>&1 | head -1)"
@@ -70,8 +67,8 @@ write_files:
       echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $codename stable" \
         > /etc/apt/sources.list.d/docker.list
 
-      wait_for_apt; apt-get update -y || log "FAILED apt-get update (docker)"
-      wait_for_apt; apt-get install -y docker-ce docker-ce-cli containerd.io \
+      apt update -y || log "FAILED apt-get update (docker)"
+      apt install -y docker-ce docker-ce-cli containerd.io \
         docker-buildx-plugin docker-compose-plugin || log "FAILED docker install"
 
       systemctl restart ssh || log "FAILED sshd restart"
