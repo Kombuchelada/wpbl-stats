@@ -5,10 +5,12 @@ namespace WpblStats.Core.Archive;
 
 /// <summary>
 /// An <see cref="IArchiveStore"/> over an S3-compatible bucket — in production the
-/// DigitalOcean Spaces bucket that is the canonical Archive. Read-only by construction:
-/// nothing here writes, so the credential it carries need only list and get.
+/// DigitalOcean Spaces bucket that is the canonical Archive. Reading and writing are
+/// separate seams (<see cref="IArchiveWriter"/>) precisely so a read-only credential can
+/// be handed out as a store that cannot write: what an instance may actually do is
+/// decided by the key it was built with, not by this class.
 /// </summary>
-public sealed class S3ArchiveStore(IAmazonS3 client, string bucket) : IArchiveStore
+public sealed class S3ArchiveStore(IAmazonS3 client, string bucket) : IArchiveStore, IArchiveWriter
 {
     public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default)
     {
@@ -28,6 +30,24 @@ public sealed class S3ArchiveStore(IAmazonS3 client, string bucket) : IArchiveSt
         // order; sorting keeps that a property of this store rather than of the provider.
         keys.Sort(StringComparer.Ordinal);
         return keys;
+    }
+
+    public async Task WriteAsync(string key, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
+    {
+        // MemoryStream over the caller's bytes: capture syncs whole capture files, which
+        // run to tens of megabytes, and re-encoding them anywhere on the way would be
+        // both wasteful and a chance to stop being byte-faithful.
+        using var body = new MemoryStream(content.ToArray(), writable: false);
+        await client.PutObjectAsync(new PutObjectRequest
+        {
+            BucketName = bucket,
+            Key = key,
+            InputStream = body,
+            // The SDK's default is to checksum with CRC32 and hand the server a trailing
+            // checksum, which Spaces accepts; naming it keeps a corrupted upload a failed
+            // upload rather than a silently truncated object.
+            ChecksumAlgorithm = ChecksumAlgorithm.CRC32,
+        }, cancellationToken);
     }
 
     public async Task<string> ReadAsync(string key, CancellationToken cancellationToken = default)

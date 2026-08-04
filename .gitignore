@@ -6,6 +6,8 @@ obj/
 
 # Local data — raw archive is backed up to DO Spaces, not committed
 archive/
+archive-bucket/
+capture.env
 
 # Environment / secrets
 .env

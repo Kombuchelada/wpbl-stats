@@ -18,7 +18,18 @@ namespace WpblStats.Core.Archive;
 /// </remarks>
 public static class ArchiveStoreFactory
 {
-    public static IArchiveStore Create(IConfiguration configuration)
+    public static IArchiveStore Create(IConfiguration configuration) => (IArchiveStore)Build(configuration);
+
+    /// <summary>
+    /// Builds the <see cref="IArchiveWriter"/> capture's disk-to-bucket sync writes
+    /// through, from the same <c>Archive:</c> settings — with the read-write key, since
+    /// nothing else on the droplet may write the Archive (ADR-0003).
+    /// </summary>
+    public static IArchiveWriter CreateWriter(IConfiguration configuration) => (IArchiveWriter)Build(configuration);
+
+    // Both implementations satisfy both seams — which one a caller gets to see is the
+    // point of keeping them apart — so the two entry points share one switch and cast.
+    private static object Build(IConfiguration configuration)
     {
         var archive = configuration.GetSection("Archive");
         var store = archive["Store"];

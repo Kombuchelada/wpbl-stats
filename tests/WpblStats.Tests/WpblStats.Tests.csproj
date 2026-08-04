@@ -24,10 +24,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\WpblStats.Web\WpblStats.Web.csproj" />
     <ProjectReference Include="..\..\src\WpblStats.Ingest\WpblStats.Ingest.csproj" />
+    <ProjectReference Include="..\..\src\WpblStats.Capture\WpblStats.Capture.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

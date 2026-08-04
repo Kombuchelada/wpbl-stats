@@ -1,0 +1,210 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using WpblStats.Core.Archive;
+using WpblStats.Tests.Harness;
+
+namespace WpblStats.Tests;
+
+/// <summary>
+/// Capture, against a local fake Presto replaying real recorded traffic (issue #40). The
+/// contract is byte-faithfulness: what the provider served is what the Archive holds,
+/// over REST and over the websocket alike. Everything asserted here is about bytes on
+/// disk and in the bucket — capture-first means the shape of what arrives is the
+/// provider's business, not capture's.
+/// </summary>
+public sealed class CaptureTests
+{
+    private const string GameId = "qk2oug9ikob2a1hl";
+    private const string ScheduleFixture = "presto-schedule-live.json";
+    private const string BoxscoreFixture = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
+    private const string FramesFixture = "presto-ws-frames.jsonl";
+
+    [Fact]
+    public async Task RestResponses_AreArchivedExactlyAsServed()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Boxscores[GameId] = await FixtureBytesAsync(BoxscoreFixture);
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // The schedule poll, and the belt-and-braces boxscore snapshot for the game the
+        // schedule says is live: both land under the Archive's key layout, byte for byte.
+        Assert.Equal(presto.Schedule,
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "rest/games/"));
+        Assert.Equal(presto.Boxscores[GameId],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{GameId}/"));
+    }
+
+    [Fact]
+    public async Task WebsocketFrames_AreArchivedExactlyAsReceived()
+    {
+        var frames = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Sessions.Add(new PrestoSession(frames));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture).Count == frames.Count, $"{frames.Count} archived frames");
+
+        // Including the 83 KB boxscore delta, which arrives in many parts and must be
+        // reassembled whole rather than truncated at a buffer boundary.
+        Assert.Equal(
+            frames.Select(frame => Encoding.UTF8.GetString(frame.Payload)),
+            ArchivedFrames(capture));
+        Assert.Equal($"game:{GameId},boxscore:{GameId}", Assert.Single(presto.Subscriptions));
+    }
+
+    [Fact]
+    public async Task ABinaryFrame_IsArchivedAsRecoverableBytes()
+    {
+        // Never observed on this feed. Capture-first means recording one anyway rather
+        // than deciding in advance that it cannot happen.
+        byte[] payload = [0x00, 0x01, 0xFE, 0xFF];
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Sessions.Add(new PrestoSession([new PrestoFrame(payload, Binary: true)]));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => Envelopes(capture).Any(e => e.Kind == "frame"), "a binary frame");
+
+        var frame = Envelopes(capture).First(e => e.Kind == "frame");
+        Assert.True(frame.Element.GetProperty("binary").GetBoolean());
+        Assert.Equal(payload, Convert.FromHexString(frame.Element.GetProperty("raw").GetString()!));
+    }
+
+    [Fact]
+    public async Task ADroppedSocket_Resubscribes_AndLeavesTheGapVisibleInTheArchive()
+    {
+        var frames = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        // The first connection is dropped without a close handshake, mid-game; the second
+        // carries the rest.
+        presto.Sessions.Add(new PrestoSession(frames.Take(2).ToList(), Drop: true));
+        presto.Sessions.Add(new PrestoSession(frames.Skip(2).ToList()));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture).Count == frames.Count, "every frame across the reconnect");
+
+        // The gap is a line in the Archive, not something a reader has to infer: the drop
+        // is recorded where it happened, between the frames either side of it.
+        var events = Envelopes(capture)
+            .Select(e => e.Kind == "connection" ? e.Element.GetProperty("event").GetString()! : "frame")
+            .ToList();
+        Assert.Equal(["open", "frame", "frame", "error", "open", "frame", "frame", "frame", "frame"], events);
+        Assert.Contains("WebSocket", Envelopes(capture)
+            .First(e => e.Kind == "connection" && e.Element.GetProperty("event").GetString() == "error")
+            .Element.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task TheWorkingCopy_SyncsIntoTheBucketThroughTheArchiveStore()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Boxscores[GameId] = await FixtureBytesAsync(BoxscoreFixture);
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // Same keys, same bytes: the bucket is the canonical Archive and disk is the
+        // working copy, so a key that reached the bucket is a snapshot that survives the
+        // droplet.
+        Assert.Equal(presto.Schedule,
+            await CaptureHarness.WaitForObjectAsync(capture.Bucket, "rest/games/"));
+        Assert.Equal(presto.Boxscores[GameId],
+            await CaptureHarness.WaitForObjectAsync(capture.Bucket, $"rest/boxscore/{GameId}/"));
+    }
+
+    [Fact]
+    public async Task WhenTheBucketRejectsAWrite_LocalFilesSurvive_AndALaterCycleSyncsThem()
+    {
+        var failing = new FailingArchiveWriter();
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        await using var capture = await CaptureHarness.StartAsync(
+            presto, configureServices: services => services.AddSingleton<IArchiveWriter>(failing));
+        failing.Inner = new FilesystemArchiveStore(capture.Bucket);
+
+        // While the bucket is unreachable, capture keeps recording: the local snapshot is
+        // there, and nothing has been dropped to make room for a failed upload.
+        await CaptureHarness.WaitForAsync(() => failing.Failures > 0, "a failed sync");
+        var archived = await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "rest/games/");
+        Assert.Equal(presto.Schedule, archived);
+        Assert.Empty(CaptureHarness.Keys(capture.Bucket));
+
+        // The dead-man's switch stays silent throughout: a cycle that could not sync has
+        // not done its job, and that is exactly what it exists to notice.
+        Assert.Empty(presto.Pings);
+
+        // Nothing had to be replayed by hand — the next cycle picks the file up again.
+        failing.Healthy = true;
+        Assert.Equal(presto.Schedule, await CaptureHarness.WaitForObjectAsync(capture.Bucket, "rest/games/"));
+    }
+
+    [Fact]
+    public async Task EverySuccessfulSyncCycle_PingsTheDeadMansSwitch()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        await using var capture = await CaptureHarness.StartAsync(
+            presto, settings => settings["Capture:HeartbeatUrl"] = presto.HeartbeatUrl);
+
+        // Silence is the alert, so the ping has to be repeated and unconditional — a
+        // quiet night with nothing to sync still reports in.
+        await CaptureHarness.WaitForAsync(() => presto.Pings.Count >= 3, "repeated heartbeat pings");
+    }
+
+    [Fact]
+    public async Task ASecondCaptureAgainstTheSameWorkingCopy_RefusesToStart()
+    {
+        // Two captures would subscribe to the same channels and both write every frame,
+        // silently doubling the Archive.
+        await using var presto = await FakePresto.StartAsync();
+        await using var first = await CaptureHarness.StartAsync(presto);
+        await using var second = CaptureHarness.Build(presto, workingCopy: first.WorkingCopy);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(second.StartAsync);
+
+        Assert.Contains(first.WorkingCopy, ex.Message);
+    }
+
+    private static Task<byte[]> FixtureBytesAsync(string fixtureFileName) =>
+        File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
+
+    private sealed record Envelope(string Kind, JsonElement Element);
+
+    private static IReadOnlyList<Envelope> Envelopes(CaptureHarness capture) =>
+        [.. capture.FrameLog(GameId)
+            .Select(line => JsonDocument.Parse(line).RootElement)
+            .Select(element => new Envelope(element.GetProperty("kind").GetString()!, element))];
+
+    /// <summary>The frame text as archived — what a reader gets back out of the Archive.</summary>
+    private static IReadOnlyList<string> ArchivedFrames(CaptureHarness capture) =>
+        [.. Envelopes(capture)
+            .Where(e => e.Kind == "frame")
+            .Select(e => e.Element.GetProperty("raw").GetString()!)];
+
+    /// <summary>A bucket that is having a bad day, and then isn't.</summary>
+    private sealed class FailingArchiveWriter : IArchiveWriter
+    {
+        private int _failures;
+
+        public IArchiveWriter? Inner { get; set; }
+
+        public bool Healthy { get; set; }
+
+        public int Failures => Volatile.Read(ref _failures);
+
+        public Task WriteAsync(string key, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
+        {
+            if (Healthy && Inner is not null)
+                return Inner.WriteAsync(key, content, cancellationToken);
+
+            Interlocked.Increment(ref _failures);
+            throw new HttpRequestException("the bucket is unreachable");
+        }
+    }
+}

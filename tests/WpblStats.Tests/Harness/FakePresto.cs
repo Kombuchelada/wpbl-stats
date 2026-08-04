@@ -1,0 +1,163 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace WpblStats.Tests.Harness;
+
+/// <summary>One frame as the provider would put it on the wire.</summary>
+public sealed record PrestoFrame(byte[] Payload, bool Binary = false);
+
+/// <summary>
+/// What one websocket connection gets: some frames, and then either a socket left open or
+/// one dropped without ceremony. Sessions are handed out in connection order — the second
+/// session is what a reconnecting capture sees — and the last one repeats.
+/// </summary>
+public sealed record PrestoSession(IReadOnlyList<PrestoFrame> Frames, bool Drop = false);
+
+/// <summary>
+/// A local stand-in for the Presto feed: it serves bytes drawn from the real Archive over
+/// REST and replays recorded frames over a websocket, so capture can be tested on what it
+/// archives rather than on how it is wired (ADR-0003). It also stands in for the
+/// dead-man's-switch endpoint, since that ping is part of a sync cycle's behaviour.
+/// </summary>
+public sealed class FakePresto : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+    private int _connections;
+
+    private FakePresto(WebApplication app) => _app = app;
+
+    /// <summary>The body served for <c>/v1/games</c>, verbatim.</summary>
+    public byte[] Schedule { get; set; } = """{"games":[]}"""u8.ToArray();
+
+    /// <summary>Bodies served for <c>/v1/games/{id}/boxscore</c>, verbatim, by game id.</summary>
+    public ConcurrentDictionary<string, byte[]> Boxscores { get; } = new();
+
+    /// <summary>What each successive websocket connection is served.</summary>
+    public IList<PrestoSession> Sessions { get; } = [];
+
+    /// <summary>The <c>channels</c> query of every connection, in order.</summary>
+    public ConcurrentQueue<string> Subscriptions { get; } = new();
+
+    /// <summary>Dead-man's-switch pings received.</summary>
+    public ConcurrentQueue<DateTimeOffset> Pings { get; } = new();
+
+    public int Connections => Volatile.Read(ref _connections);
+
+    /// <summary>Known only once the server has bound its port.</summary>
+    public string BaseUrl { get; private set; } = "";
+
+    public string WebSocketUrl => BaseUrl.Replace("http://", "ws://") + "/v1/ws";
+
+    public string HeartbeatUrl => BaseUrl + "/ping";
+
+    public static async Task<FakePresto> StartAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        var app = builder.Build();
+
+        var presto = new FakePresto(app);
+        app.UseWebSockets();
+        // Results.Bytes, not Results.Json: the point of this server is that what capture
+        // archives is what was served, down to the byte.
+        app.MapGet("/v1/games", () => Results.Bytes(presto.Schedule, "application/json"));
+        app.MapGet("/v1/games/{gameId}/boxscore", (string gameId) =>
+            presto.Boxscores.TryGetValue(gameId, out var body)
+                ? Results.Bytes(body, "application/json")
+                : Results.NotFound());
+        app.MapGet("/ping", () =>
+        {
+            presto.Pings.Enqueue(DateTimeOffset.UtcNow);
+            return Results.Ok();
+        });
+        app.Map("/v1/ws", presto.ServeWebSocketAsync);
+
+        await app.StartAsync();
+        presto.BaseUrl = app.Urls.First();
+        return presto;
+    }
+
+    /// <summary>Frames read from a slice of the real Archive: the envelopes' <c>raw</c>
+    /// text, put back on the wire exactly as it arrived the first time.</summary>
+    public static async Task<IReadOnlyList<PrestoFrame>> RecordedFramesAsync(string fixtureFileName)
+    {
+        var lines = await File.ReadAllLinesAsync(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
+        return [.. lines
+            .Where(line => line.Length > 0)
+            .Select(line => System.Text.Json.JsonDocument.Parse(line).RootElement)
+            .Where(envelope => envelope.GetProperty("kind").GetString() == "frame")
+            .Select(envelope => new PrestoFrame(
+                System.Text.Encoding.UTF8.GetBytes(envelope.GetProperty("raw").GetString()!)))];
+    }
+
+    private async Task ServeWebSocketAsync(HttpContext context)
+    {
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        Subscriptions.Enqueue(context.Request.Query["channels"].ToString());
+        var index = Interlocked.Increment(ref _connections) - 1;
+        var session = Sessions.Count == 0
+            ? new PrestoSession([])
+            : Sessions[Math.Min(index, Sessions.Count - 1)];
+
+        using var socket = await context.WebSockets.AcceptWebSocketAsync();
+        foreach (var frame in session.Frames)
+        {
+            await socket.SendAsync(
+                frame.Payload,
+                frame.Binary ? WebSocketMessageType.Binary : WebSocketMessageType.Text,
+                endOfMessage: true,
+                context.RequestAborted);
+        }
+
+        if (session.Drop)
+        {
+            // No close handshake: the socket simply goes away, which is what a real drop
+            // mid-game looks like.
+            context.Abort();
+            return;
+        }
+
+        await HoldOpenAsync(socket, context.RequestAborted);
+    }
+
+    private static async Task HoldOpenAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[1024];
+        try
+        {
+            while (socket.State == WebSocketState.Open)
+            {
+                var received = await socket.ReceiveAsync(buffer, cancellationToken);
+                if (received.MessageType == WebSocketMessageType.Close)
+                    return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The test is finishing.
+        }
+        catch (WebSocketException)
+        {
+            // The client went away without a handshake — its business, not ours.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
+}

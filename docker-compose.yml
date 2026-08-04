@@ -33,5 +33,32 @@ services:
       postgres:
         condition: service_healthy
 
+  # Capture records the live feed into the working copy and syncs it to the Archive
+  # bucket. It publishes nothing, and it sits behind a profile deliberately: a routine
+  # `docker compose up` — a web deploy — must not start, stop, or restart the one process
+  # that cannot lose a minute (ADR-0003). Bring it up on purpose, at a chosen hour:
+  #
+  #     docker compose --profile capture up -d capture
+  #
+  # Its credentials and the bucket it syncs to come from a root-owned `capture.env`
+  # (Archive__Store=s3 and the read-write Spaces key); without one it stays local,
+  # syncing the working copy into ./archive-bucket so the two-directory topology is the
+  # same shape everywhere.
+  capture:
+    profiles: [capture]
+    build:
+      context: .
+      target: capture
+    environment:
+      Capture__WorkingCopy: /archive
+      Archive__Root: /archive-bucket
+    env_file:
+      - path: capture.env
+        required: false
+    volumes:
+      - ./archive:/archive
+      - ./archive-bucket:/archive-bucket
+    restart: unless-stopped
+
 volumes:
   pgdata:

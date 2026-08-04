@@ -103,6 +103,18 @@ and updating it is a human action at a human-chosen hour. That is the point, but
 capture is the one component where "deployed" and "on main" are not the same claim, and the
 gap has to be watched rather than assumed away.
 
+**"Excluded from deploys" is enforced by a compose profile.** Capture does not start with
+`docker compose up`, which means a deploy cannot restart it — and equally that bringing
+capture back after a box reboot is a human step that can be forgotten. The dead-man's switch
+is what makes that forgetting survivable.
+
+**Continuous sync is continuous only up to a point.** A live game's frame log is one growing
+object and every sync rewrites it whole, so re-uploading it every cycle would cost gigabytes
+of bucket writes (and versions) per game. Files that have stopped changing sync on the next
+cycle; one still being appended to syncs on a slower cadence, which is a deliberate window —
+losing the droplet mid-game costs the frames since that file's last upload. Local disk is
+never the thing at risk: nothing is deleted, moved, or withheld to make a sync possible.
+
 **A silent capture death is now the worst failure mode in the system**, because nothing
 restarts it on a deploy and nothing downstream notices — ingest keeps happily processing the
 frames that did arrive. Hence the dead-man's-switch on capture's write/sync cycle, which is

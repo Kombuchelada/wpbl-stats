@@ -6,7 +6,7 @@ Think Baseball-Reference / FanGraphs, for the WPBL. Single-game box scores exist
 
 ## Status
 
-Walking skeleton. The raw-capture worker (`tools/capture.py`) archives the league feed continuously; the .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
+Walking skeleton. `tools/capture.py` is still the recorder on duty, archiving the league feed continuously; its .NET replacement now exists as its own container and is being validated side by side before the Python worker retires (#45). The .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
 
 ## Running it
 
@@ -15,6 +15,14 @@ docker compose up --build
 ```
 
 brings up Postgres and the site at <http://localhost:8090>. The site ingests the Archive itself — a background job inside the web process reads every archived snapshot under `archive/` ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so there is no separate ingest container to run.
+
+Capture is not in that `up`. It sits behind a compose profile so a routine deploy cannot restart the one process that cannot lose a minute ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)); starting it is always a deliberate act, at an hour with no game on:
+
+```sh
+docker compose --profile capture up -d capture
+```
+
+It records into `archive/` and syncs from there to the Archive bucket. Point it at the bucket with a root-owned `capture.env` (`Archive__Store=s3` plus the read-write Spaces key, and `Capture__HeartbeatUrl` for the dead-man's switch); with no such file it syncs into `archive-bucket/` locally, which is the same shape with nothing at stake. Aim it somewhere other than the real feed with `Capture__BaseUrl` / `Capture__WebSocketUrl` — **two captures against one feed both write every frame**, so never run it while `capture.py` is recording the same games.
 
 `archive/` is not in git — it's a local working copy of the Archive, whose canonical home is the Spaces bucket ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md); the migration into it is still ahead, tracked under epic #34). On a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
 

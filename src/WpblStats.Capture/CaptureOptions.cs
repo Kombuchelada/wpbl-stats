@@ -1,0 +1,83 @@
+using Microsoft.Extensions.Configuration;
+
+namespace WpblStats.Capture;
+
+/// <summary>
+/// Everything capture reads from configuration, under <c>Capture:</c>. The provider's
+/// base URLs are settings rather than constants so the service can be pointed at a fake
+/// Presto in tests; the defaults are the real feed, so a deployment configures only what
+/// it moves.
+/// </summary>
+/// <remarks>
+/// Where the sync writes to is <em>not</em> here: that is the archive store's own
+/// <c>Archive:</c> configuration, shared with ingest (<c>ArchiveStoreFactory</c>).
+/// </remarks>
+public sealed class CaptureOptions
+{
+    public string BaseUrl { get; init; } = "https://stats.womensprobaseballleague.com";
+
+    public string WebSocketUrl { get; init; } = "wss://stats.womensprobaseballleague.com/v1/ws";
+
+    /// <summary>Where captured bytes land first. The bucket is canonical; this is the
+    /// working copy the sync pushes from (ADR-0003).</summary>
+    public string WorkingCopy { get; init; } = "archive";
+
+    /// <summary>Seconds between schedule polls.</summary>
+    public double PollSeconds { get; init; } = 60;
+
+    /// <summary>Seconds between REST boxscore snapshots per captured game.</summary>
+    public double SnapshotSeconds { get; init; } = 120;
+
+    /// <summary>Seconds between disk-to-bucket sync cycles.</summary>
+    public double SyncSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// How often a file that is still being appended to gets re-synced. A game's frame
+    /// log grows for hours and every sync re-uploads the whole object, so this trades
+    /// bucket writes (and versions) against how much of a live game a lost droplet would
+    /// cost. A file that has stopped growing syncs on the next cycle regardless.
+    /// </summary>
+    public double LiveSyncSeconds { get; init; } = 600;
+
+    /// <summary>First websocket reconnect delay; it doubles up to <see cref="MaxReconnectSeconds"/>.</summary>
+    public double ReconnectSeconds { get; init; } = 1;
+
+    public double MaxReconnectSeconds { get; init; } = 30;
+
+    /// <summary>
+    /// The dead-man's switch: pinged after every sync cycle that completed without a
+    /// failure. Unset (the default) means no ping — a local run has nobody watching it.
+    /// </summary>
+    public string? HeartbeatUrl { get; init; }
+
+    /// <summary>
+    /// Game ids to capture regardless of what the schedule says, comma-separated —
+    /// <c>capture.py --game</c>'s override, for a game the schedule describes wrongly.
+    /// </summary>
+    public IReadOnlyList<string> Games { get; init; } = [];
+
+    public string UserAgent { get; init; } =
+        "wpbl-stats-capture/1.0 (archival; contact via github.com/Kombuchelada/wpbl-stats)";
+
+    public static CaptureOptions From(IConfiguration configuration)
+    {
+        var capture = configuration.GetSection("Capture");
+        var defaults = new CaptureOptions();
+        return new CaptureOptions
+        {
+            BaseUrl = (capture["BaseUrl"] ?? defaults.BaseUrl).TrimEnd('/'),
+            WebSocketUrl = (capture["WebSocketUrl"] ?? defaults.WebSocketUrl).TrimEnd('/'),
+            WorkingCopy = capture["WorkingCopy"] ?? defaults.WorkingCopy,
+            PollSeconds = capture.GetValue("PollSeconds", defaults.PollSeconds),
+            SnapshotSeconds = capture.GetValue("SnapshotSeconds", defaults.SnapshotSeconds),
+            SyncSeconds = capture.GetValue("SyncSeconds", defaults.SyncSeconds),
+            LiveSyncSeconds = capture.GetValue("LiveSyncSeconds", defaults.LiveSyncSeconds),
+            ReconnectSeconds = capture.GetValue("ReconnectSeconds", defaults.ReconnectSeconds),
+            MaxReconnectSeconds = capture.GetValue("MaxReconnectSeconds", defaults.MaxReconnectSeconds),
+            HeartbeatUrl = capture["HeartbeatUrl"],
+            Games = (capture["Games"] ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            UserAgent = capture["UserAgent"] ?? defaults.UserAgent,
+        };
+    }
+}

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/WpblStats.Capture/WpblStats.Capture.csproj" />
     <Project Path="src/WpblStats.Core/WpblStats.Core.csproj" />
     <Project Path="src/WpblStats.Data/WpblStats.Data.csproj" />
     <Project Path="src/WpblStats.Ingest/WpblStats.Ingest.csproj" />

@@ -260,6 +260,13 @@ turns up a new one, record it here — code comments cite these items by name.
     final game). The derivation parser (`GameDerivation`) treats any unrecognized
     clause as a quarantining problem — extend its grammar deliberately, never loosely.
 
+16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
+    rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
+    that way forever. Any status rule that treats "delay" as "live" (as `tools/capture.py`
+    does) therefore holds a websocket open on a finished game indefinitely; `Schedule.ShouldCapture`
+    checks finality first for that reason. Match on `final`/`complete` before anything else,
+    and never assume the status vocabulary is closed.
+
 ## Implications for ingestion
 
 - Archive at the **proxy** layer, and store `presto_data` intact — it is the raw upstream
