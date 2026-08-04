@@ -1,4 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using WpblStats.Core.Archive;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
@@ -10,10 +14,18 @@ namespace WpblStats.Ingest;
 /// Ingests archived REST snapshots into Postgres. Each poll lists the archive store's
 /// <c>rest/games/</c> prefix, then <c>rest/boxscore/</c> (boxscores need the game row
 /// the games index creates), in key (= capture timestamp) order so newer snapshots
-/// win, and keeps polling for objects the capture worker adds while running. Successfully
+/// win, and keeps polling for objects capture adds while running. Successfully
 /// ingested objects are recorded in a database ledger (<see cref="IngestedSnapshot"/>),
 /// so a restart resumes where it left off instead of replaying the whole archive.
 /// </summary>
+/// <remarks>
+/// This runs inside the web host (<see cref="ArchiveIngest.AddArchiveIngest"/>), so no
+/// failure here may end the process: whatever a cycle throws — a poisoned snapshot, an
+/// unreachable bucket, a database blip — is logged and retried next poll while the site
+/// keeps serving what Postgres already holds. The cost of that containment is that a
+/// persistently failing ingest looks like a quiet news day; logs are the only signal
+/// (ADR-0003).
+/// </remarks>
 public sealed class ArchiveIngestWorker(
     IServiceProvider services,
     IConfiguration configuration,
@@ -27,27 +39,44 @@ public sealed class ArchiveIngestWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await WpblDatabase.MigrateAsync(services, stoppingToken);
-
         _store = archiveStore ?? ArchiveStoreFactory.Create(configuration);
         var pollInterval = TimeSpan.FromSeconds(configuration.GetValue("Archive:PollSeconds", 60));
 
-        await LoadLedgerAsync(stoppingToken);
-
+        var ledgerLoaded = false;
         var caughtUp = false;
         while (!stoppingToken.IsCancellationRequested)
         {
-            var ingested = await IngestNewSnapshotsAsync(
-                "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
-            ingested += await IngestNewSnapshotsAsync(
-                "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
-
-            if (!caughtUp)
+            try
             {
-                // Approximate by design: the capture worker keeps appending while we
-                // catch up, so "caught up" means "drained everything the first scan saw".
-                caughtUp = true;
-                logger.LogInformation("Caught up with the archive: {Count} snapshots ingested on startup", ingested);
+                // Loading the ledger is part of a cycle rather than a step before the
+                // loop: a database that isn't up yet then costs one skipped poll instead
+                // of leaving the host running with no ingest job in it.
+                if (!ledgerLoaded)
+                {
+                    await LoadLedgerAsync(stoppingToken);
+                    ledgerLoaded = true;
+                }
+
+                var ingested = await IngestNewSnapshotsAsync(
+                    "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
+                ingested += await IngestNewSnapshotsAsync(
+                    "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
+
+                if (!caughtUp)
+                {
+                    // Approximate by design: capture keeps appending while we catch up,
+                    // so "caught up" means "drained everything the first scan saw".
+                    caughtUp = true;
+                    logger.LogInformation("Caught up with the archive: {Count} snapshots ingested on startup", ingested);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The job loop boundary: per-snapshot failures are already contained
+                // below, so reaching here means the cycle itself failed — the store is
+                // unreachable, or the ledger read did. Log and let the next poll retry;
+                // the site keeps serving throughout.
+                logger.LogError(ex, "Ingest cycle failed; retrying in {PollInterval}", pollInterval);
             }
 
             await Task.Delay(pollInterval, stoppingToken);

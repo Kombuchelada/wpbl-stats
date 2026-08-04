@@ -8,8 +8,8 @@ public static class WpblDatabase
 {
     /// <summary>
     /// Applies pending migrations, retrying while Postgres comes up (docker compose starts
-    /// everything at once). Safe to call from both the web app and the ingest worker:
-    /// EF acquires a database-level migration lock.
+    /// everything at once). The web host calls this on startup, before the ingest job it
+    /// hosts begins its first cycle.
     /// </summary>
     public static async Task MigrateAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {

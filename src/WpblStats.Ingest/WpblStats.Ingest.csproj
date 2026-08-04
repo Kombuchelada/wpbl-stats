@@ -1,10 +1,12 @@
-<Project Sdk="Microsoft.NET.Sdk.Worker">
+<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- A library, not a deployable: the ingest job runs as a hosted service inside the
+       web process (ADR-0003). Microsoft.Extensions.Hosting is where BackgroundService
+       and the host options this registers live. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>dotnet-WpblStats.Ingest-ffa8ab6e-c646-4672-91d5-d86a5e8785cd</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

@@ -14,19 +14,9 @@ services:
       timeout: 3s
       retries: 30
 
-  ingest:
-    build:
-      context: .
-      target: ingest
-    environment:
-      ConnectionStrings__wpbl: Host=postgres;Database=wpbl;Username=wpbl;Password=wpbl
-      Archive__Root: /archive
-    volumes:
-      - ./archive:/archive:ro
-    depends_on:
-      postgres:
-        condition: service_healthy
-
+  # Serves the site and ingests the Archive in one process (ADR-0003). Locally the
+  # Archive is the working copy in ./archive, mounted read-only — the same read-only
+  # posture the Spaces key gives it in production.
   web:
     build:
       context: .
@@ -34,6 +24,9 @@ services:
     environment:
       ConnectionStrings__wpbl: Host=postgres;Database=wpbl;Username=wpbl;Password=wpbl
       ASPNETCORE_URLS: http://0.0.0.0:8080
+      Archive__Root: /archive
+    volumes:
+      - ./archive:/archive:ro
     ports:
       - "8090:8080"
     depends_on:

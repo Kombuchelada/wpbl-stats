@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Data;
+using WpblStats.Ingest;
 using WpblStats.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +9,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents();
 builder.Services.AddDbContext<WpblDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("wpbl")));
+
+// The site ingests the Archive itself: one deployable, one process, and the job runs
+// where its only consumer already is (ADR-0003). It cannot take the host down with it.
+builder.Services.AddArchiveIngest();
 
 // Rendered pages are cached until an ingest changes data: the cache key varies on the
 // data version the ingestors bump, so a data-changing cycle invalidates every page at

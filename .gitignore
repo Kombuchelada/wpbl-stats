@@ -22,3 +22,6 @@ override.tf.json
 
 # OS / editor
 .DS_Store
+
+# Logs from scripts/epic-34-loop.sh
+logs/

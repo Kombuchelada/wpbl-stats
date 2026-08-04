@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WpblStats.Data\WpblStats.Data.csproj" />
+    <ProjectReference Include="..\WpblStats.Ingest\WpblStats.Ingest.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

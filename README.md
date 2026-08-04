@@ -6,7 +6,7 @@ Think Baseball-Reference / FanGraphs, for the WPBL. Single-game box scores exist
 
 ## Status
 
-Walking skeleton. The raw-capture worker (`tools/capture.py`) archives the league feed continuously; the .NET stack ingests archived games-index snapshots and serves a schedule page. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
+Walking skeleton. The raw-capture worker (`tools/capture.py`) archives the league feed continuously; the .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
 
 ## Running it
 
@@ -14,7 +14,7 @@ Walking skeleton. The raw-capture worker (`tools/capture.py`) archives the leagu
 docker compose up --build
 ```
 
-brings up Postgres, the ingest worker (which ingests every archived games-index snapshot under `archive/`), and the site at <http://localhost:8090>.
+brings up Postgres and the site at <http://localhost:8090>. The site ingests the Archive itself — a background job inside the web process reads every archived snapshot under `archive/` ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so there is no separate ingest container to run.
 
 `archive/` is not in git — it's a local working copy of the Archive, whose canonical home is the Spaces bucket ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md); the migration into it is still ahead, tracked under epic #34). On a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
 
@@ -28,7 +28,7 @@ dotnet test
 
 - ASP.NET Core (.NET 10) + Blazor Web App — static SSR for reference pages, interactive Server rendering for live game pages
 - PostgreSQL + EF Core
-- Capture (Presto Sports JSON API + live websocket) and Ingest as separate processes, split on what's replaceable — [ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)
+- Capture (Presto Sports JSON API + live websocket) alone in its own container, Ingest inside the web process — split on what's replaceable, [ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)
 - Docker Compose on a DigitalOcean Droplet behind Cloudflare; DO Spaces holds the canonical Archive and the nightly backups — [ADR-0002](docs/adr/0002-one-droplet-under-compose-behind-cloudflare.md)
 
 ## Infrastructure

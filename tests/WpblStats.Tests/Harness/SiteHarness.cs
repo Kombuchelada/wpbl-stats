@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
 
@@ -9,34 +10,98 @@ namespace WpblStats.Tests.Harness;
 
 /// <summary>
 /// The seam-1 harness: real Postgres (from <see cref="PostgresFixture"/>), real archived
-/// payloads ingested through the real ingestor, pages served through the test host.
+/// payloads ingested through the real ingestor, pages served through the test host. The
+/// host runs the real in-process ingest job too, over <see cref="ArchiveRoot"/> — so
+/// snapshots dropped there reach pages exactly as they do in production.
 /// </summary>
 public sealed class SiteHarness : IAsyncDisposable
 {
-    private readonly WebApplicationFactory<Program> _factory;
-    private readonly HttpClient _client;
     private readonly string _connectionString;
+    private readonly Action<IServiceCollection>? _configureServices;
 
-    private SiteHarness(WebApplicationFactory<Program> factory, HttpClient client, string connectionString)
+    private WebApplicationFactory<Program> _factory = null!;
+    private HttpClient _client = null!;
+
+    private SiteHarness(string connectionString, string archiveRoot, Action<IServiceCollection>? configureServices)
     {
-        _factory = factory;
-        _client = client;
         _connectionString = connectionString;
+        _configureServices = configureServices;
+        ArchiveRoot = archiveRoot;
     }
 
-    public static async Task<SiteHarness> StartAsync(PostgresFixture postgres)
-    {
-        var connectionString = await postgres.CreateDatabaseAsync();
+    /// <summary>The archive directory this site ingests from — empty until seeded.</summary>
+    public string ArchiveRoot { get; }
 
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    /// <param name="configureServices">
+    /// Overrides registrations in the running site, for tests that need to inject a fault
+    /// (a failing <c>IArchiveStore</c>, say) rather than arrange one through the archive.
+    /// </param>
+    public static async Task<SiteHarness> StartAsync(
+        PostgresFixture postgres, Action<IServiceCollection>? configureServices = null)
+    {
+        var harness = new SiteHarness(
+            await postgres.CreateDatabaseAsync(),
+            Directory.CreateTempSubdirectory("wpbl-archive-").FullName,
+            configureServices);
+        harness.Start();
+        return harness;
+    }
+
+    /// <summary>
+    /// Restarts the site against the same database and the same archive — a deploy, or a
+    /// crash-restart. What the ingest ledger remembers across one of these is the point of
+    /// the ledger.
+    /// </summary>
+    public async Task RestartAsync()
+    {
+        _client.Dispose();
+        await _factory.DisposeAsync();
+        Start();
+    }
+
+    private void Start()
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("ConnectionStrings:wpbl", connectionString);
+            builder.UseSetting("ConnectionStrings:wpbl", _connectionString);
+            // Every harness gets its own archive, so a test that seeds nothing simply has
+            // nothing to ingest; the short poll keeps arrival-to-page latency in seconds.
+            builder.UseSetting("Archive:Root", ArchiveRoot);
+            builder.UseSetting("Archive:PollSeconds", "1");
+            if (_configureServices is not null)
+                builder.ConfigureServices(_configureServices);
         });
 
         // Creating the client boots the app, which applies migrations on startup.
-        var client = factory.CreateClient();
+        _client = _factory.CreateClient();
+    }
 
-        return new SiteHarness(factory, client, connectionString);
+    /// <summary>Writes objects into the archive the site ingests from, addressed by store key.</summary>
+    public Task ArchiveAsync(params (string Key, string Content)[] objects) =>
+        LocalArchive.SeedAsync(ArchiveRoot, objects);
+
+    /// <summary>Writes an archived fixture payload into the archive under the given key.</summary>
+    public async Task ArchiveFixtureAsync(string key, string fixtureFileName) =>
+        await ArchiveAsync((key, await ReadFixtureAsync(fixtureFileName)));
+
+    /// <summary>
+    /// Fetches a page until it satisfies the condition, or fails after 30 seconds. Ingest
+    /// runs on its own clock, so "the archive now holds this" and "the page now shows it"
+    /// are separated by a poll.
+    /// </summary>
+    public async Task<string> WaitForPageAsync(string path, Func<string, bool> condition, string? because = null)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var html = await GetPageAsync(path);
+            if (condition(html))
+                return html;
+
+            Assert.True(DateTime.UtcNow < deadline,
+                because ?? $"{path} did not satisfy the condition within 30 seconds");
+            await Task.Delay(250);
+        }
     }
 
     /// <summary>Ingests an archived games-index payload from Fixtures/ via the real ingestor.</summary>
@@ -107,5 +172,6 @@ public sealed class SiteHarness : IAsyncDisposable
     {
         _client.Dispose();
         await _factory.DisposeAsync();
+        Directory.Delete(ArchiveRoot, recursive: true);
     }
 }

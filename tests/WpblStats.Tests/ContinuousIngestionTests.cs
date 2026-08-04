@@ -1,9 +1,4 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using WpblStats.Data;
-using WpblStats.Ingest;
+using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -17,41 +12,24 @@ public sealed class ContinuousIngestionTests(PostgresFixture postgres)
     private const string FinalBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
 
     [Fact]
-    public async Task Worker_IngestsArchiveFilesAsTheyArrive_WithoutIntervention()
+    public async Task Site_IngestsArchivedSnapshotsAsTheyArrive_WithoutIntervention()
     {
-        var connectionString = await postgres.CreateDatabaseAsync();
-        var archiveRoot = Directory.CreateTempSubdirectory("wpbl-archive-").FullName;
-        Directory.CreateDirectory(Path.Combine(archiveRoot, "rest", "games"));
+        await using var site = await SiteHarness.StartAsync(postgres);
 
-        var services = new ServiceCollection()
-            .AddLogging()
-            .AddDbContext<WpblDbContext>(options => options.UseNpgsql(connectionString))
-            .BuildServiceProvider();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Archive:Root"] = archiveRoot,
-            ["Archive:PollSeconds"] = "1",
-        }).Build();
+        // Capture drops a games index into the Archive; the site's own ingest job picks
+        // it up and the schedule page fills in — no separate process, no manual step.
+        await site.ArchiveFixtureAsync("rest/games/20260803T031324Z.json", GamesSnapshot);
+        var schedule = await site.WaitForPageAsync(
+            "/", html => html.Contains($"data-game-id=\"{GameId}\"", StringComparison.Ordinal));
+        Assert.Equal(32, Regex.Matches(schedule, "data-game-id=\"").Count);
 
-        var worker = new ArchiveIngestWorker(services, configuration, NullLogger<ArchiveIngestWorker>.Instance);
-        await worker.StartAsync(CancellationToken.None);
-        try
-        {
-            // The capture tooling drops a games index; a cycle picks it up.
-            CopyFixture(GamesSnapshot, Path.Combine(archiveRoot, "rest", "games", "a.json"));
-            await WaitForAsync(connectionString, async db => await db.Games.CountAsync() == 32);
-
-            // A boxscore lands later, in its per-game directory; a later cycle ingests
-            // it and the derived stats follow without any manual step.
-            Directory.CreateDirectory(Path.Combine(archiveRoot, "rest", "boxscore", GameId));
-            CopyFixture(FinalBoxscore, Path.Combine(archiveRoot, "rest", "boxscore", GameId, "b.json"));
-            await WaitForAsync(connectionString, async db => await db.SeasonBattingLines.AnyAsync());
-        }
-        finally
-        {
-            await worker.StopAsync(CancellationToken.None);
-            Directory.Delete(archiveRoot, recursive: true);
-        }
+        // A boxscore lands later, under its per-game prefix; a later poll ingests it and
+        // the play-by-play reaches the box score page.
+        await site.ArchiveFixtureAsync(
+            $"rest/boxscore/{GameId}/20260803T025118Z.json", FinalBoxscore);
+        await site.WaitForPageAsync(
+            $"/games/{GameId}",
+            html => html.Contains("data-play-sequence=\"102\"", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -97,28 +75,4 @@ public sealed class ContinuousIngestionTests(PostgresFixture postgres)
         Assert.Contains("data-play-sequence=\"102\"", await refreshed.Content.ReadAsStringAsync());
     }
 
-    private static void CopyFixture(string fixtureFileName, string destination) =>
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName), destination);
-
-    private static async Task WaitForAsync(string connectionString, Func<WpblDbContext, Task<bool>> condition)
-    {
-        var options = new DbContextOptionsBuilder<WpblDbContext>().UseNpgsql(connectionString).Options;
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (true)
-        {
-            try
-            {
-                await using var db = new WpblDbContext(options);
-                if (await condition(db))
-                    return;
-            }
-            catch when (DateTime.UtcNow < deadline)
-            {
-                // The schema may not exist yet — the worker applies migrations on start.
-            }
-
-            Assert.True(DateTime.UtcNow < deadline, "Condition not met within 30 seconds");
-            await Task.Delay(250);
-        }
-    }
 }

@@ -37,7 +37,7 @@ Key facts learned from the API:
 - **Interactive Server rendering (SignalR) only on live game pages** — a live gamecast is exactly what Blazor Server circuits are good at.
 - **PostgreSQL** — to be explicit: the dataset is tiny (32 games/season), so the DB is chosen for durability, relational query power, and maintainability, *not* because scale forces a choice. Postgres scales far beyond anything this site will ever see; no exotic database is warranted.
 - **EF Core + Npgsql** for the schema/migrations; hand-written SQL/Dapper where aggregation queries get hairy.
-- **Two long-running jobs, split on replaceability** — Capture (records the feed into the Archive; unrepeatable) runs alone in its own container, and Ingest (derives the database from the Archive; repeatable) is a `BackgroundService` hosted inside the web process. The standalone ingest Worker deployable retires. See [ADR-0003](adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md).
+- **Two long-running jobs, split on replaceability** — Capture (records the feed into the Archive; unrepeatable) runs alone in its own container, and Ingest (derives the database from the Archive; repeatable) is a `BackgroundService` hosted inside the web process. The standalone ingest Worker deployable is retired. See [ADR-0003](adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md).
 - Deploy: **DigitalOcean Droplet** (user has a DO account) running **Docker Compose (Caddy + app + capture + Postgres)** behind **Cloudflare** (authoritative DNS, proxied, edge cache and DDoS layer; TLS is Full (strict) with Caddy terminating a Cloudflare Origin CA cert). **DO Spaces** holds the canonical Archive and nightly `pg_dump` backups. One box is plenty for a 4-team league; growth is a vertical resize, and App Platform was rejected. See [ADR-0002](adr/0002-one-droplet-under-compose-behind-cloudflare.md). (Railway was considered but capture's long-lived websockets + persistent archive volume fit a plain Droplet better and cheaper.)
 
 ## Architecture
@@ -69,7 +69,7 @@ New repo at `~/wpbl-stats/`, served at `wpblstats.com`:
 
 ```
 src/WpblStats.Web/        Blazor Web App (static SSR + live pages); hosts the ingest job
-src/WpblStats.Ingest/     (retiring) standalone ingest Worker — moves into Web
+src/WpblStats.Ingest/     Ingest: the archive→database job Web hosts (library, not a deployable)
 src/WpblStats.Capture/    (planned) Capture: poller, ws listener, byte-faithful writer
 src/WpblStats.Core/       Domain model, archive store, PBP parser, stats engine
 src/WpblStats.Data/       EF Core DbContext, migrations
