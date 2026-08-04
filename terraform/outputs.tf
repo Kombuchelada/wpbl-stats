@@ -19,7 +19,7 @@ output "archive_endpoint" {
 }
 
 output "tailnet_hostname" {
-  description = "Name the droplet registers under on the tailnet — the address CI and admin sessions reach it at, since there is no public SSH."
+  description = "Name the droplet registers under on the tailnet, which is how it is reached given there is no public SSH."
   value       = digitalocean_droplet.web.name
 }
 

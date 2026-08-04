@@ -20,59 +20,73 @@ write_files:
     permissions: "0700"
     content: |
       #!/usr/bin/env bash
-      # Note: no `set -e`. Every step reports and continues, because aborting
-      # partway through used to mean aborting *before* the tailnet join, which
-      # leaves the box unreachable and undiagnosable.
-      set -uo pipefail
+      # Note: no `set -e`, and no `set -u`. Every step reports and continues,
+      # because aborting partway through means aborting *before* the tailnet
+      # join, which leaves the box unreachable and undiagnosable. An unset
+      # variable is not worth that price.
+      set -o pipefail
 
-      log() { echo "[wpbl $(date -Is)] $*"; }
+      failures=0
+      log()  { echo "[wpbl $(date -Is)] $*"; }
+      fail() { failures=$((failures + 1)); log "FAILED $*"; }
 
       # unattended-upgrades holds the dpkg lock for several minutes on a fresh
       # image, and every apt call that collides with it fails INSTANTLY rather
       # than waiting. Let apt block on the lock itself: an external `fuser`
       # poll needs psmisc, which a minimal cloud image may not have, and a
       # missing fuser reads as "lock is free" -- failure disguised as success.
-      apt() { apt-get -o DPkg::Lock::Timeout=900 "$@"; }
+      apt_get() { apt-get -o DPkg::Lock::Timeout=900 "$@"; }
 
       export DEBIAN_FRONTEND=noninteractive
       export NEEDRESTART_MODE=a
 
       # Read the codename off the running image rather than hardcoding one, so
       # changing digitalocean_droplet.image can't silently point a new release
-      # at the previous release's apt repos.
+      # at the previous release's apt repos. Falls back rather than exploding:
+      # a missing VERSION_CODENAME must not cost us the tailnet.
       . /etc/os-release
-      codename="$VERSION_CODENAME"
-      log "bootstrap starting on $PRETTY_NAME (codename=$codename)"
+      codename="$${VERSION_CODENAME:-noble}"
+      log "bootstrap starting on $${PRETTY_NAME:-unknown} (codename=$codename)"
 
       install -m 0755 -d /usr/share/keyrings /etc/apt/keyrings
 
       # --- Tailscale first. It is the only way back into this box, so nothing
       # --- optional is allowed to run ahead of it.
-      curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$codename.noarmor.gpg" \
-        -o /usr/share/keyrings/tailscale-archive-keyring.gpg || log "FAILED tailscale keyring"
-      curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$codename.tailscale-keyring.list" \
-        -o /etc/apt/sources.list.d/tailscale.list || log "FAILED tailscale sources"
+      # --remove-on-error: without it a failed fetch leaves an empty keyring
+      # behind, and apt then fails with NO_PUBKEY rather than a missing file.
+      curl -fsSL --remove-on-error "https://pkgs.tailscale.com/stable/ubuntu/$codename.noarmor.gpg" \
+        -o /usr/share/keyrings/tailscale-archive-keyring.gpg || fail "tailscale keyring"
+      curl -fsSL --remove-on-error "https://pkgs.tailscale.com/stable/ubuntu/$codename.tailscale-keyring.list" \
+        -o /etc/apt/sources.list.d/tailscale.list || fail "tailscale sources"
 
-      apt update -y || log "FAILED apt-get update (tailscale)"
-      apt install -y tailscale || log "FAILED tailscale install"
+      apt_get update -y || fail "apt-get update (tailscale)"
+      apt_get install -y tailscale || fail "tailscale install"
 
-      tailscale up --authkey='${tailscale_auth_key}' --ssh || log "FAILED tailscale up"
+      tailscale up --authkey='${tailscale_auth_key}' --ssh || fail "tailscale up"
       log "tailnet: $(tailscale ip -4 2>&1 | head -1)"
 
       # --- Docker second. A failure here is fixable over SSH; a failure above
       # --- is not.
-      curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
-        -o /etc/apt/keyrings/docker.asc || log "FAILED docker keyring"
-      chmod a+r /etc/apt/keyrings/docker.asc
+      curl -fsSL --remove-on-error https://download.docker.com/linux/ubuntu/gpg \
+        -o /etc/apt/keyrings/docker.asc || fail "docker keyring"
+      chmod a+r /etc/apt/keyrings/docker.asc || fail "docker keyring chmod"
       echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $codename stable" \
         > /etc/apt/sources.list.d/docker.list
 
-      apt update -y || log "FAILED apt-get update (docker)"
-      apt install -y docker-ce docker-ce-cli containerd.io \
-        docker-buildx-plugin docker-compose-plugin || log "FAILED docker install"
+      apt_get update -y || fail "apt-get update (docker)"
+      apt_get install -y docker-ce docker-ce-cli containerd.io \
+        docker-buildx-plugin docker-compose-plugin || fail "docker install"
 
-      systemctl restart ssh || log "FAILED sshd restart"
-      log "bootstrap complete"
+      systemctl restart ssh || fail "sshd restart"
+
+      # Say what actually happened. Claiming success with docker uninstalled is
+      # the same silent-healthy-looking failure that cost four rebuilds.
+      if [ "$failures" -eq 0 ]; then
+        log "bootstrap complete"
+      else
+        log "bootstrap finished with $failures failed step(s) -- see above"
+      fi
+      exit "$failures"
 
 runcmd:
   # Its own log, so diagnosing a failed boot doesn't mean reading all of

@@ -1,10 +1,5 @@
 resource "digitalocean_droplet" "web" {
-  name = "wpbl-stats"
-  # 26.04 is available and its apt repos are ready; the boot failures that got
-  # blamed on it were the UTF-8 problem the precondition below now catches, and
-  # they reproduced identically here on 24.04. Staying on 24.04 only because
-  # this is the release the working box was proven on. The bootstrap reads
-  # VERSION_CODENAME at runtime, so moving to 26.04 is a one-word change.
+  name   = "wpbl-stats"
   image  = "ubuntu-24-04-x64"
   size   = "s-2vcpu-4gb"
   region = "nyc3"

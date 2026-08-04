@@ -13,18 +13,29 @@ cd "$(dirname "$0")/.."
 BEGIN="# >>> tf-sync managed — do not edit, regenerate with scripts/tf-sync.sh >>>"
 END="# <<< tf-sync managed <<<"
 
-tf() { terraform -chdir=terraform output -raw "$1"; }
+# Read each output into a variable of its own and check it. `set -e` does not
+# fire for a command substitution inside an assignment, so building the block
+# in one printf would write an empty secret into .env without a murmur.
+tf() {
+  local value
+  if ! value=$(terraform -chdir=terraform output -raw "$1" 2>/dev/null) || [ -z "$value" ]; then
+    echo "tf-sync: terraform output '$1' is missing or empty; refusing to write .env" >&2
+    exit 1
+  fi
+  printf '%s' "$value"
+}
+
+bucket=$(tf archive_bucket)
+region=$(tf archive_region)
+endpoint=$(tf archive_endpoint)
+capture_id=$(tf capture_spaces_access_key_id)
+capture_secret=$(tf capture_spaces_secret_key)
+ingest_id=$(tf ingest_spaces_access_key_id)
+ingest_secret=$(tf ingest_spaces_secret_key)
 
 block=$(printf '%s\nARCHIVE_BUCKET=%s\nARCHIVE_REGION=%s\nARCHIVE_ENDPOINT=%s\nCAPTURE_SPACES_ACCESS_KEY_ID=%s\nCAPTURE_SPACES_SECRET_KEY=%s\nINGEST_SPACES_ACCESS_KEY_ID=%s\nINGEST_SPACES_SECRET_KEY=%s\n%s' \
-  "$BEGIN" \
-  "$(tf archive_bucket)" \
-  "$(tf archive_region)" \
-  "$(tf archive_endpoint)" \
-  "$(tf capture_spaces_access_key_id)" \
-  "$(tf capture_spaces_secret_key)" \
-  "$(tf ingest_spaces_access_key_id)" \
-  "$(tf ingest_spaces_secret_key)" \
-  "$END")
+  "$BEGIN" "$bucket" "$region" "$endpoint" \
+  "$capture_id" "$capture_secret" "$ingest_id" "$ingest_secret" "$END")
 
 touch .env
 if grep -qF -- "$BEGIN" .env; then
