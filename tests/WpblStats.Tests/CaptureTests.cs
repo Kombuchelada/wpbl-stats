@@ -82,10 +82,18 @@ public sealed class CaptureTests
         await using var presto = await FakePresto.StartAsync();
         presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
         // The first connection is dropped without a close handshake, mid-game; the second
-        // carries the rest.
-        presto.Sessions.Add(new PrestoSession(frames.Take(2).ToList(), Drop: true));
+        // carries the rest. The drop waits for a signal rather than following the second
+        // frame immediately: an abort discards whatever the client has not yet read, so
+        // an unsignalled drop is a race the client only wins when a core is free.
+        var recordedTheFirstFrames = new TaskCompletionSource();
+        presto.Sessions.Add(new PrestoSession(
+            frames.Take(2).ToList(), Drop: true, DropWhen: recordedTheFirstFrames.Task));
         presto.Sessions.Add(new PrestoSession(frames.Skip(2).ToList()));
         await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture).Count == 2, "the frames from before the drop");
+        recordedTheFirstFrames.SetResult();
 
         await CaptureHarness.WaitForAsync(
             () => ArchivedFrames(capture).Count == frames.Count, "every frame across the reconnect");

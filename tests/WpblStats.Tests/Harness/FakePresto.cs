@@ -18,7 +18,17 @@ public sealed record PrestoFrame(byte[] Payload, bool Binary = false);
 /// one dropped without ceremony. Sessions are handed out in connection order — the second
 /// session is what a reconnecting capture sees — and the last one repeats.
 /// </summary>
-public sealed record PrestoSession(IReadOnlyList<PrestoFrame> Frames, bool Drop = false);
+/// <param name="Drop">End the connection by abort rather than a close handshake.</param>
+/// <param name="DropWhen">
+/// Awaited before the abort, so a test can drop the socket at a moment it has already
+/// observed rather than at one it hopes for. Without it the abort races the client's
+/// receive loop: sending a frame only puts it on the wire, and an abort discards whatever
+/// the client has not read yet — so on a machine with a spare core the frames arrive, and
+/// on a single-core one they are lost. Leave null when the frames before the drop are not
+/// what the test is about.
+/// </param>
+public sealed record PrestoSession(
+    IReadOnlyList<PrestoFrame> Frames, bool Drop = false, Task? DropWhen = null);
 
 /// <summary>
 /// A local stand-in for the Presto feed: it serves bytes drawn from the real Archive over
@@ -125,6 +135,9 @@ public sealed class FakePresto : IAsyncDisposable
 
         if (session.Drop)
         {
+            if (session.DropWhen is not null)
+                await session.DropWhen;
+
             // No close handshake: the socket simply goes away, which is what a real drop
             // mid-game looks like.
             context.Abort();
