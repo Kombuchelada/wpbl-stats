@@ -110,6 +110,59 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task AWedgedSocket_IsTreatedAsDead_AndTheGapIsVisibleInTheArchive()
+    {
+        // The failure the dead-man's switch cannot see (#44): the socket is open, cycles
+        // complete, the switch pings, and no frames are arriving. Silence on a game
+        // capture believes is live is treated as a dead socket and reconnected — the same
+        // path a dropped one takes, recorded the same way.
+        var frames = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Sessions.Add(new PrestoSession([]));
+        presto.Sessions.Add(new PrestoSession(frames));
+        await using var capture = await CaptureHarness.StartAsync(
+            presto, settings => settings["Capture:SilenceSeconds"] = "0.5");
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture).Count == frames.Count, "every frame after the wedge was cleared");
+
+        var events = Envelopes(capture)
+            .Select(e => e.Kind == "connection" ? e.Element.GetProperty("event").GetString()! : "frame")
+            .ToList();
+        Assert.Equal("open", events[0]);
+        // Stated, not inferred: the reason the socket was thrown away is in the Archive.
+        Assert.Equal("error", events[1]);
+        Assert.Equal("open", events[2]);
+        Assert.Contains("silent", Envelopes(capture)
+            .First(e => e.Kind == "connection" && e.Element.GetProperty("event").GetString() == "error")
+            .Element.GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ASocketThatIsMerelyQuiet_IsNotReconnectedForever()
+    {
+        // The other side of the trade: `ShouldCapture` can believe a finished game is
+        // live (api-recon quirk 16), and a game that will never send another frame must
+        // not be reconnected in a loop for as long as capture runs. After a few silent
+        // reconnects the evidence says quiet, not wedged, and capture stops throwing the
+        // socket away.
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        await using var capture = await CaptureHarness.StartAsync(presto, settings =>
+        {
+            settings["Capture:SilenceSeconds"] = "0.2";
+            settings["Capture:MaxSilentReconnects"] = "2";
+        });
+
+        await CaptureHarness.WaitForAsync(() => presto.Connections == 3, "the bounded reconnects");
+
+        // Long enough for several more timeouts, had the bound not held.
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.Equal(3, presto.Connections);
+    }
+
+    [Fact]
     public async Task TheWorkingCopy_SyncsIntoTheBucketThroughTheArchiveStore()
     {
         await using var presto = await FakePresto.StartAsync();

@@ -10,7 +10,10 @@ what follows is the procedure.
 | `docker-compose.prod.yml` | The stack: Caddy, web, Postgres. The only published port is Caddy's 443. |
 | `Caddyfile` | TLS termination with the Origin CA certificate, and the reverse proxy to web. |
 | `wpbl.env.example` | Template for `/etc/wpbl/wpbl.env` — the box's secrets, filled in by hand. |
+| `backup.env.example` | Template for `/etc/wpbl/backup.env` — the nightly dump's read-write Spaces key, root-only. |
 | `deploy.sh` | One commit onto the box: checkout, pull, up, reload, health. What CI runs, and what you run by hand. |
+| [`RECOVERY.md`](RECOVERY.md) | Where the dumps are and how to restore one. Read it before an emergency, not during. |
+| [`MONITORING.md`](MONITORING.md) | What watches what, and the two accounts a human still has to create. |
 
 Admin access is Tailscale SSH; there is no public port 22. The droplet's machine name is
 `wpbl-stats`, but **it answers to `wpbl-stats-1`** — an earlier, since-deleted node holds
@@ -284,6 +287,33 @@ What those prove, and nothing less counts:
 - the request reaches web through both proxy hops and web answers it (see the caveat above:
   that it is an *upgrade* is not yet what makes it pass, because there is nothing to upgrade to);
 - the direct-to-origin request times out, because the firewall admits Cloudflare's ranges alone.
+
+## Backups, and the alarms
+
+The database is dumped to the bucket nightly and the box watches itself for the two
+resource failures that kill capture silently. The whole picture — including the dead-man's
+switches and the two accounts still to be created — is [MONITORING.md](MONITORING.md);
+restoring is [RECOVERY.md](RECOVERY.md). What is on the box:
+
+```sh
+# root's crontab, installed once
+0 3 * * * /opt/wpbl-stats/scripts/pg-backup.sh >> /var/log/wpbl-pg-backup.log 2>&1
+```
+
+- **`rclone` is a box dependency and is not in `cloud-init`.** `apt-get install -y rclone`
+  after building a droplet, or the backup runs and fails nightly. It is not in the
+  bootstrap template because that template only ever runs at first boot and editing it
+  cannot touch a running box — so a dependency added there would be a dependency the next
+  operator believes is installed and is not.
+- **`/etc/wpbl/backup.env` is root-only, 0600, and separate from `wpbl.env`.** It carries
+  the read-write Spaces key. `wpbl.env` is group-readable by the deploy user, which is
+  exactly why the write credential is not in it.
+- **Retention belongs to the bucket, not the script.** A 14-day lifecycle rule on the
+  `backups/` prefix does the deleting (`terraform/spaces.tf`). Nothing in `scripts/`
+  deletes anything from the bucket, in either direction.
+- **Run the drill after touching any of it:** `/opt/wpbl-stats/scripts/pg-restore-drill.sh`
+  restores the latest dump into a scratch database and renders pages from it. It refuses
+  to touch the live database, so it is safe while the site is serving.
 
 ## Reboot
 

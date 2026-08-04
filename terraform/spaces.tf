@@ -14,6 +14,32 @@ resource "digitalocean_spaces_bucket" "archive" {
     enabled = true
   }
 
+  # The nightly pg_dump, and only the nightly pg_dump (#44). The prefix is the
+  # whole safety argument for this block: `rest/` and `ws/` are the Archive and
+  # are kept forever, so a rule that reached them would quietly delete the
+  # irreplaceable half of this project fourteen days at a time. Nothing else in
+  # this configuration may add an unprefixed rule.
+  #
+  # A dump is worth days, not years: the Archive replays into a database from
+  # scratch, so these exist to make recovery minutes rather than hours, and a
+  # fortnight is long enough to notice that a restore is needed.
+  lifecycle_rule {
+    id      = "expire-backups"
+    prefix  = "backups/"
+    enabled = true
+
+    expiration {
+      days = 14
+    }
+
+    # The bucket is versioned, so an expiration alone would only hide each dump
+    # behind a delete marker and keep paying for it forever. Both halves, or the
+    # rule does nothing it looks like it does.
+    noncurrent_version_expiration {
+      days = 14
+    }
+  }
+
   lifecycle {
     prevent_destroy = true
   }

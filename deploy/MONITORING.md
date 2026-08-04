@@ -1,0 +1,86 @@
+# What watches what
+
+Six things can fail quietly enough that nobody would notice for days: the site, capture,
+the nightly database dump, the nightly Archive pull, the disk, and the CPU. Each has
+exactly one watcher, and every watcher is outside the thing it watches.
+
+| Failure | Watched by | Alerts how |
+| --- | --- | --- |
+| The site is down | External uptime monitor on `https://wpblstats.com/health` | Email/push from the monitor |
+| Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | healthchecks.io, on silence |
+| The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | healthchecks.io, on silence |
+| The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
+| The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
+| The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
+
+The two DO alerts are Terraform's ([`terraform/monitoring.tf`](../terraform/monitoring.tf))
+and are live. They go to the DigitalOcean account's own email, because the API refuses any
+address it has not verified — changing where they land means verifying that address at
+DigitalOcean first, then `TF_VAR_alert_email`.
+
+## Why silence is the alert
+
+Every job here is unattended and nightly, and the failure that matters is not "it threw an
+error" — that is loud and self-healing on the next run — but "it stopped running". A cron
+that never fires, a container that never came back after a reboot, a machine that was
+switched off: none of those produce an error anywhere. So each job reports *in* when it
+has verifiably done its work, and the absence of that report is what pages a human.
+
+That is also why the scripts ping success only after verifying: a `pg_dump` that produced
+an unreadable file, or a pull that transferred nothing it could check, is a job that has
+not done its work, and it stays quiet.
+
+## The uptime monitor probes `/health`, not `/`
+
+Cloudflare sits in front of the origin, and a monitor asking for the front page can be
+answered from the edge cache long after the droplet has stopped existing — the exact
+failure the monitor is for, invisible to the monitor. `/health` is a short-circuited
+endpoint the web host answers directly; it is not a cacheable static asset, so a response
+to it means the origin answered.
+
+Deliberately shallow: it says this process is up and serving, and nothing about the data
+behind it. Depth here would tie "restart the container" to "the Archive is quiet", and the
+Archive being quiet at 4am is normal, not broken.
+
+## Capture's wedged socket heals itself instead of alerting
+
+There is one failure a dead-man's switch structurally cannot see: a socket that is **open
+but silent** during a live game. Cycles complete, syncs succeed, the switch pings happily,
+and nothing is being recorded.
+
+Capture handles that itself — after `Capture:SilenceSeconds` (default 600) without a frame
+it treats the socket as dead and reconnects, leaving an `error` line in the frame log so
+the gap is stated rather than inferred. It is bounded by `Capture:MaxSilentReconnects`
+(default 3) because "capture believes this game is live" can be wrong, and a finished game
+that reads as live must not be reconnected forever; a single frame buys the bound back.
+
+No alert fires for it, on purpose: a reconnect fixes the problem, and paging a human at
+9pm during a rain delay does not. Both numbers are guesses against a feed with limited
+observed quiet stretches — #45's real game days are the evidence that should tune them.
+
+## Still to be set up by a human
+
+Three of the six watchers above exist in code and are inert until an account exists.
+Neither service can be signed up for unattended, so this is the checklist:
+
+1. **healthchecks.io** — create the account, then three checks:
+   - *wpbl capture* — period 5 minutes, grace 10 minutes. Capture pings after every sync
+     cycle (60s), so this is the fastest alert in the system, which is right: it is the
+     irreplaceable half. Its URL goes in `Capture:HeartbeatUrl` for the capture container
+     (it arrives with #45).
+   - *wpbl pg-backup* — period 1 day, grace 2 hours. The URL goes in
+     `PG_BACKUP_HEALTHCHECK_URL` in `/etc/wpbl/backup.env` on the droplet.
+   - *wpbl archive-pull* — period 1 day, grace 2 hours (a verified 4,400-object pull takes
+     about two minutes today, but it grows all season). The URL goes in
+     `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`.
+
+   All three scripts ping `/start` first and `/fail` on failure, so the check will show
+   duration and distinguish "failed" from "never ran" once the URL is filled in. Until
+   then each one logs `no dead-man's switch configured — nothing is watching this job` on
+   every run, which is the honest thing for it to say.
+
+2. **An uptime monitor** (UptimeRobot free tier, or equivalent) on
+   `https://wpblstats.com/health`, 5-minute interval, alerting to email. It is only
+   meaningful after the nameservers move (#46) — before cutover that hostname resolves to
+   nothing at all, and a monitor on it would page continuously about a site that was never
+   supposed to be up yet.

@@ -27,6 +27,11 @@ variable "cloudflare_account_id" {
   type        = string
 }
 
+variable "alert_email" {
+  description = "Where DigitalOcean sends the droplet's disk and CPU alerts. Must be an email DigitalOcean will deliver to for this account — the API accepts anything and simply never delivers otherwise."
+  type        = string
+}
+
 variable "ssh_key_name" {
   description = "Name of an existing DigitalOcean SSH key to install on the droplet. Public SSH is firewalled off, so this is a break-glass path for the DO console and a fallback if Tailscale SSH is unavailable."
   type        = string

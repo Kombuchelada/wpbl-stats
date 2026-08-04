@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Shared plumbing for the two scripts that move the Archive between Homelab and
-# the bucket: scripts/archive-migrate.sh (once, up) and scripts/archive-pull.sh
-# (nightly, down). Sourced, never executed.
+# Shared plumbing for the scripts that move bytes between a machine and the
+# bucket: scripts/archive-migrate.sh (once, up), scripts/archive-pull.sh
+# (nightly, down, on Homelab) and scripts/pg-backup.sh (nightly, up, on the
+# droplet). Sourced, never executed.
 #
-# Both talk to the same bucket with different keys and in different directions,
-# and both must agree on one thing: what an Archive object is. That definition
-# lives here, once, as ARCHIVE_FILTERS.
+# The first two talk to the same bucket with different keys and in different
+# directions, and both must agree on one thing: what an Archive object is. That
+# definition lives here, once, as ARCHIVE_FILTERS.
+#
+# What the three genuinely share is the shape of an unattended job: read
+# credentials from one file, name the key you are entitled to, and report to a
+# dead-man's switch so that silence is the alert.
 
 # Where the repo is, from wherever the caller was invoked (cron gives no cwd
 # worth trusting).
@@ -47,9 +52,15 @@ ARCHIVE_RCLONE_ARGS=(
     -v
 )
 
-# Reads .env from the repo root — the one secret store on this machine, written
-# by scripts/tf-sync.sh and chmod 600. No rclone.conf anywhere, so there is no
-# second copy of these credentials to rotate, back up, or leak.
+# Which file holds this machine's secrets. On Homelab it is the repo's .env,
+# written by scripts/tf-sync.sh; on the droplet the repo checkout holds nothing
+# secret at all and the env file is root-owned under /etc/wpbl, so the caller
+# says which one it means. Either way there is exactly one, and no rclone.conf
+# anywhere, so there is no second copy of these credentials to rotate, back up,
+# or leak.
+ENV_FILE="${WPBL_ENV_FILE:-$REPO_ROOT/.env}"
+
+# Reads that file into the environment.
 # Any names passed are settings the caller may override from the command line:
 # `set -a; source .env` exports over the top of the environment, so without this
 # `DRY_RUN=1 ./archive-pull.sh` would be silently turned back into a real run by
@@ -62,10 +73,10 @@ load_env() {
         [ -n "${!var+set}" ] && overrides+=("$var=${!var}")
     done
 
-    [ -f "$REPO_ROOT/.env" ] || fail "no .env at $REPO_ROOT — run scripts/tf-sync.sh after an apply"
+    [ -f "$ENV_FILE" ] || fail "no env file at $ENV_FILE — on Homelab, run scripts/tf-sync.sh after an apply; on the droplet, see deploy/README.md"
     set -a
     # shellcheck source=/dev/null
-    source "$REPO_ROOT/.env"
+    source "$ENV_FILE"
     set +a
 
     for kv in ${overrides[@]+"${overrides[@]}"}; do
@@ -132,12 +143,12 @@ verify_holds() {
 # than `$1`, which `set -u` turns into a failure at the exact moment the script
 # is reporting that it succeeded.
 heartbeat() {
-    local url="${ARCHIVE_PULL_HEALTHCHECK_URL:-}"
+    local url="${HEARTBEAT_URL:-}"
     if [ -z "$url" ]; then
         # Said out loud, every run, because the failure this covers is silence:
         # a log full of clean runs is exactly what an unwatched job also looks
         # like the night it stops running.
-        [ -n "${HEARTBEAT_ABSENCE_LOGGED:-}" ] || log "no dead-man's switch configured (ARCHIVE_PULL_HEALTHCHECK_URL is unset) — nothing is watching this job"
+        [ -n "${HEARTBEAT_ABSENCE_LOGGED:-}" ] || log "no dead-man's switch configured (${HEARTBEAT_URL_NAME:-HEARTBEAT_URL} is unset) — nothing is watching this job"
         HEARTBEAT_ABSENCE_LOGGED=1
         return 0
     fi

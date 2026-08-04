@@ -134,6 +134,16 @@ frames that did arrive. Hence the dead-man's-switch on capture's write/sync cycl
 the single most important alert here: one signal covers process death, a wedged websocket, a
 failed sync, and a full disk.
 
+> Amended by #44: **a wedged websocket is the one item on that list the switch cannot
+> see.** A socket that is open but silent leaves every cycle completing, every sync
+> succeeding and the switch pinging while nothing is recorded — the failure shaped most
+> like health. It is handled inside capture instead of by an alert: silence for
+> `Capture:SilenceSeconds` on a game capture believes is live is treated as a dead socket
+> and reconnected, bounded by `Capture:MaxSilentReconnects` because the belief that a game
+> is live can itself be wrong (api-recon quirk 16). Self-healing beats paging: a reconnect
+> costs an `error` line in the frame log, and the alternative alert fires during rain
+> delays and fixes nothing. See `deploy/MONITORING.md`.
+
 **Ingest failures are invisible by design.** Containing exceptions at the job loop means a
 persistently failing ingest looks exactly like a quiet news day — the site stays up, serving
 stale data. Logging is the only signal, and a "last successful ingest" surface is the

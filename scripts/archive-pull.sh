@@ -60,6 +60,11 @@ LOCKFILE="${ARCHIVE_PULL_LOCKFILE:-/tmp/wpbl-archive-pull.lock}"
 load_env DRY_RUN ARCHIVE_PULL_DEST ARCHIVE_PULL_HEALTHCHECK_URL
 DRY_RUN="${DRY_RUN:-0}"
 
+# Which switch this job reports to. Each unattended job has its own, so "the
+# pull stopped running" and "the backup stopped running" are different alerts.
+HEARTBEAT_URL="${ARCHIVE_PULL_HEALTHCHECK_URL:-}"
+HEARTBEAT_URL_NAME=ARCHIVE_PULL_HEALTHCHECK_URL
+
 # --- Single instance --------------------------------------------------------
 # A pull that overruns into the next night must not be joined by a second one
 # writing the same files. -n rather than -w: the next night is soon enough.
