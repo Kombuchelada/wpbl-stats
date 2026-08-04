@@ -3,6 +3,25 @@ name: CI
 on:
   push:
 
+# A deploy is a mutation of one droplet, so two of them must not overlap: the
+# second `compose up` would race the first one's health wait and the box could
+# end up running the older image. Grouping by ref keeps branch test runs
+# independent of each other, and cancel-in-progress stays off because a
+# half-finished deploy is worse than a queued one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Lower-cased owner: GHCR rejects capitals in a repository path.
+  #
+  # WEB_IMAGE and its `sha-` tag below are spelled out a second time in
+  # deploy/deploy.sh, which reconstructs the tag from the commit it is given —
+  # there is nothing that can carry the string across the SSH connection. Change
+  # one, change the other.
+  WEB_IMAGE: ghcr.io/kombuchelada/wpbl-stats/web
+  CAPTURE_IMAGE: ghcr.io/kombuchelada/wpbl-stats/capture
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,3 +35,116 @@ jobs:
       # The seam-1 tests run against real Postgres via Testcontainers, which uses
       # the Docker daemon preinstalled on GitHub-hosted runners.
       - run: dotnet test
+
+  # The image that ships is built from the commit the tests passed on, and it is
+  # built once — the deploy job pulls the same image rather than rebuilding it.
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # `sha-<commit>` is what a deploy asks for, and it is the tag that makes a
+      # rollback deterministic: `main` moves, this never does. `main` exists for
+      # a human reading `docker images` on the box.
+      - name: Build and push web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: web
+          push: true
+          tags: |
+            ${{ env.WEB_IMAGE }}:sha-${{ github.sha }}
+            ${{ env.WEB_IMAGE }}:main
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Capture is published but never deployed from here. Its container holds a
+      # live game's websocket open, and what a restart drops exists nowhere else
+      # (ADR-0003) — so it is put on the shelf for a human to install at an hour
+      # with no game on, and no automation reaches for it.
+      - name: Build and push capture
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: capture
+          push: true
+          tags: |
+            ${{ env.CAPTURE_IMAGE }}:sha-${{ github.sha }}
+            ${{ env.CAPTURE_IMAGE }}:main
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The one permission the droplet borrows. It is what makes the token this
+      # job carries across the SSH connection worth so little to anyone who takes
+      # it off the box: read this account's packages, until the job ends.
+      packages: read
+    steps:
+      # An ephemeral, tagged node: the OAuth client mints a key at the start of
+      # the run and the node is gone at the end of it, so GitHub holds no
+      # credential that reaches the droplet outside a workflow run. The tailnet
+      # policy grants tag:ci → tag:wpbl SSH as `deploy` and nothing else.
+      - name: Join the tailnet
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_CLIENT_SECRET }}
+          tags: tag:ci
+          version: latest
+
+      # The droplet is found by its machine name in the peer list, and reached by
+      # address. Neither `tailscale ip wpbl-stats` nor MagicDNS would do: the
+      # droplet's *DNS* name is `wpbl-stats-1`, because an earlier node holds the
+      # unsuffixed one, and both of those paths go through the resolver and fail.
+      # The peer list carries the machine name itself, and needs no resolver at
+      # all — so this survives the suffix changing, or the name being reclaimed.
+      #
+      # It also fails here, loudly, rather than inside an ssh that hangs with no
+      # output — which is what the ACL wall looked like in #41.
+      - name: Find the droplet on the tailnet
+        run: |
+          ip=$(sudo tailscale status --json \
+            | jq -r '.Peer[] | select(.HostName == "wpbl-stats") | .TailscaleIPs[0]' | head -1)
+          [ -n "$ip" ] || { echo "::error::no tailnet peer named wpbl-stats"; exit 1; }
+          sudo tailscale ping --c=5 "$ip" || echo "::warning::ping did not confirm a path; trying the deploy anyway"
+          echo "DROPLET_IP=$ip" >> "$GITHUB_ENV"
+
+      # Host keys are not checked, and the trust does not come from them: the
+      # connection is inside WireGuard to a node identity only the coordination
+      # server can hand out, and the ACL admits this tag to tag:wpbl alone. A
+      # runner is new every run, so a known_hosts file here would be trust-on-
+      # first-use every time — a check that always passes, dressed as one that
+      # doesn't.
+      #
+      # The token on stdin is the box's whole registry login (deploy/README.md);
+      # deploy.sh holds it for the length of the pull and logs out on any exit.
+      - name: Deploy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "$GITHUB_TOKEN" | ssh \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -o LogLevel=ERROR \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            "deploy@$DROPLET_IP" "/opt/wpbl-stats/deploy/deploy.sh $SHA"

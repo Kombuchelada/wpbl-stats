@@ -10,9 +10,14 @@ what follows is the procedure.
 | `docker-compose.prod.yml` | The stack: Caddy, web, Postgres. The only published port is Caddy's 443. |
 | `Caddyfile` | TLS termination with the Origin CA certificate, and the reverse proxy to web. |
 | `wpbl.env.example` | Template for `/etc/wpbl/wpbl.env` — the box's secrets, filled in by hand. |
+| `deploy.sh` | One commit onto the box: checkout, pull, up, reload, health. What CI runs, and what you run by hand. |
 
-Admin access is Tailscale SSH; there is no public port 22. The droplet answers as
-`wpbl-stats` on the tailnet.
+Admin access is Tailscale SSH; there is no public port 22. The droplet's machine name is
+`wpbl-stats`, but **it answers to `wpbl-stats-1`** — an earlier, since-deleted node holds
+the unsuffixed DNS name, and Tailscale does not hand a name back. So `ssh
+deploy@wpbl-stats` does not resolve and `ssh deploy@wpbl-stats-1` does. CI sidesteps this
+by looking the droplet up in the tailnet peer list, which carries the machine name and
+never touches a resolver.
 
 ## Once, per box
 
@@ -22,7 +27,7 @@ repository alone, cannot push, and the private half is generated on the droplet 
 never leaves it — so it is not a copy of anything that also opens another door.
 
 ```sh
-ssh root@wpbl-stats
+ssh root@wpbl-stats-1
 
 ssh-keygen -t ed25519 -N "" -C "wpbl-stats droplet deploy key" -f /root/.ssh/id_ed25519_deploy
 cat /root/.ssh/id_ed25519_deploy.pub
@@ -50,9 +55,16 @@ install -m 0600 /dev/null /etc/wpbl/wpbl.env
 ```
 
 Replacing the droplet means the old key is dead weight: `gh repo deploy-key list` and
-`gh repo deploy-key delete <id>` retire it. The checkout does not go away when CI starts
-publishing images (#42) — the box still reads `deploy/docker-compose.prod.yml` and the
-`Caddyfile` from it.
+`gh repo deploy-key delete <id>` retire it.
+
+**The checkout survives CI (#42), and so the deploy key does.** Once images come from
+GHCR the box no longer builds, but it still needs `deploy/docker-compose.prod.yml`, the
+`Caddyfile`, and `deploy.sh` from *the commit the image was built from* — and the
+alternative, shipping those three files down the deploy connection, would mean CI writes
+files onto the box and the box's stack has no single reviewable source. A read-only key
+that can fetch one private repository is a smaller thing to hold than that. The deploy
+key moved to `/home/deploy/.ssh` with the `deploy` user; root no longer carries a GitHub
+identity.
 
 Fill `/etc/wpbl/wpbl.env` in from `wpbl.env.example`, reading the values off
 `terraform output` on the machine Terraform runs on. That copy is a human step on
@@ -94,29 +106,90 @@ whoever finds it there.
 
 ## Every deploy
 
+Nobody types anything. A push to `main` runs the tests, and if they pass, builds both
+images, pushes them to GHCR, and deploys web onto the droplet
+([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). Watch one with
+`gh run watch`.
+
+What actually happens on the box is [`deploy.sh`](deploy.sh), and it takes a **commit**,
+not an image:
+
 ```sh
-cd /opt/wpbl-stats && git pull
-docker compose --env-file /etc/wpbl/wpbl.env -f deploy/docker-compose.prod.yml up -d --build
+/opt/wpbl-stats/deploy/deploy.sh <commit-sha>
 ```
+
+One argument names both halves of a deploy — the image CI built from that commit
+(`ghcr.io/kombuchelada/wpbl-stats/web:sha-<commit>`) and the stack file and `Caddyfile`
+from the same commit. They cannot drift apart, and a rollback is the same one command
+with an older commit. In order it checks the commit out (discarding anything edited on
+the box), pulls, brings the stack up, reloads Caddy if the `Caddyfile` changed, and waits
+for web's healthcheck to pass before reporting success.
+
+Four things it deliberately does not do:
+
+- **It never passes `--remove-orphans`.** Capture is outside this stack file precisely so
+  that a web deploy cannot touch it (ADR-0003); that flag is the one that would reach out
+  and stop it mid-game.
+- **It never builds.** The image is the one that passed CI. A build on the box would
+  overwrite that tag with something that did not.
+- **It never pulls `caddy`.** `caddy:2-alpine` is a moving tag, so pulling it on every
+  deploy would make a routine web deploy a coin-flip upgrade of the box's TLS terminator.
+  Caddy moves when someone decides it moves. Its *config* is another matter: a changed
+  `Caddyfile` is reloaded, which is zero-downtime and validates first, so a broken one
+  fails the deploy instead of taking the site's only door off its hinges.
+- **It never runs twice at once.** It takes a `flock`, so a hand-run deploy during a CI
+  one is refused rather than interleaved — two `compose up`s racing each other's health
+  wait can leave the box on the older image with both reporting success.
+
+`WPBL_WEB_IMAGE` in `/etc/wpbl/wpbl.env` has no effect on a deploy, and the script says so
+when it finds one: the environment beats `--env-file` for `${...}` substitution, so the
+image being deployed wins. That is the right way round — the deploy decides — but it means
+a value in that file is silently dead rather than wrong, which is worth knowing before
+editing it and expecting something to happen.
 
 `--env-file` is load-bearing and is not the same thing as the `env_file:` inside the
 stack file: the flag feeds `${...}` substitution (Postgres' password and the web host's
 connection string), the key inside puts variables into the web container. Leave the flag
-off and compose refuses to start rather than quietly building a stack whose database
+off and compose refuses to start rather than quietly starting a stack whose database
 password and connection string disagree.
 
-`--build` belongs to *this* phase only — building on the box is how it runs until CI
-publishes images to GHCR (#42). Once `WPBL_WEB_IMAGE` names a published tag, drop
-`--build` and use `pull`, or the local build will overwrite that tag with something that
-never passed CI:
+### Rolling back
 
-```sh
-docker compose --env-file /etc/wpbl/wpbl.env -f deploy/docker-compose.prod.yml pull web
-docker compose --env-file /etc/wpbl/wpbl.env -f deploy/docker-compose.prod.yml up -d
-```
+Two actions exist and both are single ones. Prefer the first:
 
-A rollback is then editing `WPBL_WEB_IMAGE` to the previous tag and running those two
-lines again.
+1. **Re-run the last good deploy from the Actions UI.** It replays that commit — same
+   image tag, same stack file — with a fresh tailnet node and a fresh registry token.
+2. **From your own machine**, if Actions is unavailable:
+   ```sh
+   ssh -n deploy@wpbl-stats-1 /opt/wpbl-stats/deploy/deploy.sh <previous-commit-sha>
+   ```
+   `-n` because without it ssh hands your terminal to the script as the stdin it reads a
+   registry token from. With no token this works only while that image is still in the
+   box's local cache — which after a normal deploy it is, and after a `docker image prune`
+   it is not. The script says so and tells you the break-glass login below.
+
+Both paths only reach back as far as the first commit CI deployed. Older than that there
+is no published image to pull and no `deploy.sh` in the checkout to run — recovering to
+one of those is building it by hand, not a rollback.
+
+### What CI needs, once
+
+- **Actions secrets** `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET` — a Tailscale
+  OAuth client scoped to `auth_keys` and tagged `tag:ci`. No SSH key: Tailscale SSH
+  authenticates the runner as a tailnet node, so there is no key to hold in the first
+  place.
+- **A tailnet policy that lets a tagged node in.** `tag:ci` in `tagOwners`, and an SSH
+  rule granting it the `deploy` user on the droplet. Without it the deploy job fails to
+  reach the box; with `"action": "check"` instead of `"accept"` it would hang, because a
+  runner cannot complete a browser re-authentication:
+  ```json
+  { "action": "accept", "src": ["autogroup:member"], "dst": ["tag:wpbl"], "users": ["root", "autogroup:nonroot"] },
+  { "action": "accept", "src": ["tag:ci"],           "dst": ["tag:wpbl"], "users": ["deploy"] }
+  ```
+- **A checkout on the box that already contains `deploy.sh`.** CI runs the script *from*
+  the box and the script is what fetches, so the very first deploy has nowhere to start
+  from: `sudo -u deploy git -C /opt/wpbl-stats pull` once, and never again. A droplet
+  rebuilt from scratch clones a checkout that has it.
 
 ### The box holds no registry credential
 
@@ -128,6 +201,10 @@ packages: read`, and is void by the time the job ends, so the box never stores a
 that reaches GitHub. The alternative — a classic PAT with `read:packages`, since
 fine-grained tokens cannot authenticate to GHCR at all — would mean an account-wide,
 non-expiring package-read credential living on an internet-facing machine.
+
+`deploy.sh` does that login itself, from whatever the caller pipes into it, and logs out
+from a trap so that a failed pull does not leave the token in `~deploy/.docker/config.json`
+until it expires.
 
 The cost is that **the droplet cannot fetch an image by itself**, and it is paid entirely
 in incidents:
@@ -148,9 +225,9 @@ gh auth refresh -s read:packages
 then, from your own machine, whenever the box genuinely needs to pull:
 
 ```sh
-gh auth token | ssh deploy@wpbl-stats 'docker login ghcr.io -u Kombuchelada --password-stdin'
+gh auth token | ssh deploy@wpbl-stats-1 'docker login ghcr.io -u Kombuchelada --password-stdin'
 # ... pull, then:
-ssh deploy@wpbl-stats 'docker logout ghcr.io'
+ssh deploy@wpbl-stats-1 'docker logout ghcr.io'
 ```
 
 Nothing persists on the droplet past that session. Your laptop is the break-glass path,

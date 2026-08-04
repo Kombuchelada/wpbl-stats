@@ -61,8 +61,9 @@ footprint is reviewable and destroyable as one unit.
 
 **Deploys are CI-driven**: push to main builds the multi-target images, pushes to GHCR, and
 runs compose pull/up over the tailnet using an ephemeral, ACL-scoped Tailscale key, so
-GitHub holds no standing credential that works from anywhere. Rollback is re-pointing the
-image tag.
+GitHub holds no standing credential that works from anywhere. Rollback re-points the image
+tag by naming an older **commit**: the image and the stack file it runs under are halves of
+one deploy, and pinning only the tag would let them drift apart.
 
 Operational detail that changes over time — sizes, the provisioning checklist, which
 monitor watches what — lives in `README.md` § Infrastructure and in the Terraform itself.
