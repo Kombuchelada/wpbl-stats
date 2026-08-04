@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using WpblStats.Core.Archive;
 using WpblStats.Tests.Harness;
@@ -7,7 +8,8 @@ namespace WpblStats.Tests;
 /// <summary>
 /// Ingest runs inside the web host (ADR-0003), so nothing it can hit may take the site
 /// off the air: a poisoned snapshot, an unreachable Archive, or a read that times out all
-/// leave the site serving what the database already holds (issue #39).
+/// leave the site serving what the database already holds, and all keep retrying so the
+/// job recovers on its own when the cause clears (issue #39).
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class IngestContainmentTests(PostgresFixture postgres)
@@ -22,7 +24,7 @@ public sealed class IngestContainmentTests(PostgresFixture postgres)
         await site.ArchiveAsync(("rest/games/20260803T000000Z.json", "{ this is not a snapshot"));
 
         // The site is still up with the bad snapshot in front of the ingest job...
-        Assert.Equal(System.Net.HttpStatusCode.OK, (await site.GetAsync("/")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("/")).StatusCode);
 
         // ...and it is still ingesting: a good snapshot behind the poisoned one arrives.
         await site.ArchiveFixtureAsync("rest/games/20260803T031324Z.json", GamesSnapshot);
@@ -31,32 +33,25 @@ public sealed class IngestContainmentTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AnUnreachableArchive_LeavesTheSiteServing_AndKeepsRetrying()
-    {
-        var store = new FaultyArchiveStore(() => new IOException("the bucket is unreachable"));
-        await using var site = await SiteHarness.StartAsync(postgres, services => services.AddSingleton<IArchiveStore>(store));
-
-        await store.WaitForAttemptsAsync(3);
-
-        // Failing every cycle for several polls has neither stopped the host nor stopped
-        // the job: the site serves, and the next snapshot to land will still be ingested.
-        Assert.Equal(System.Net.HttpStatusCode.OK, (await site.GetAsync("/")).StatusCode);
-    }
+    public Task AnUnreachableArchive_IsRetried_AndLeavesTheSiteServing() =>
+        AssertContainedAsync(() => new IOException("the bucket is unreachable"));
 
     [Fact]
-    public async Task ArchiveReadsThatTimeOut_LeaveTheSiteServing()
+    public Task ArchiveReadsThatTimeOut_AreRetried_AndLeaveTheSiteServing() =>
+        // A timed-out S3 read arrives as a TaskCanceledException — the one failure shape
+        // the job loop could mistake for its own shutdown and quietly stop on.
+        AssertContainedAsync(() => new TaskCanceledException("the read timed out"));
+
+    private async Task AssertContainedAsync(Func<Exception> failure)
     {
-        // A timed-out S3 read surfaces as TaskCanceledException, which is the one shape of
-        // failure the job loop deliberately doesn't swallow — it can't tell that apart
-        // from its own shutdown. So it escapes the background service, and only the
-        // explicit override of .NET's stop-the-host default keeps the site up.
-        var store = new FaultyArchiveStore(() => new TaskCanceledException("the read timed out"));
-        await using var site = await SiteHarness.StartAsync(postgres, services => services.AddSingleton<IArchiveStore>(store));
+        var store = new FaultyArchiveStore(failure);
+        await using var site = await SiteHarness.StartAsync(
+            postgres, services => services.AddSingleton<IArchiveStore>(store));
 
-        await store.WaitForAttemptsAsync(1);
-        await Task.Delay(TimeSpan.FromSeconds(2));
-
-        Assert.Equal(System.Net.HttpStatusCode.OK, (await site.GetAsync("/")).StatusCode);
+        // Failing every cycle for several polls neither stops the host nor ends the job:
+        // the site serves, and the next snapshot to land will still be ingested.
+        await store.WaitForAttemptsAsync(3);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("/")).StatusCode);
     }
 
     /// <summary>An archive store that fails every call, counting the attempts.</summary>

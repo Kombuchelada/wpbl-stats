@@ -26,10 +26,10 @@ namespace WpblStats.Ingest;
 /// persistently failing ingest looks like a quiet news day; logs are the only signal
 /// (ADR-0003).
 /// </remarks>
-public sealed class ArchiveIngestWorker(
+public sealed class ArchiveIngestJob(
     IServiceProvider services,
     IConfiguration configuration,
-    ILogger<ArchiveIngestWorker> logger,
+    ILogger<ArchiveIngestJob> logger,
     IArchiveStore? archiveStore = null) : BackgroundService
 {
     /// <summary>Ledger keys (= archive-store keys), cached for the poll loop.</summary>
@@ -70,12 +70,15 @@ public sealed class ArchiveIngestWorker(
                     logger.LogInformation("Caught up with the archive: {Count} snapshots ingested on startup", ingested);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 // The job loop boundary: per-snapshot failures are already contained
                 // below, so reaching here means the cycle itself failed — the store is
                 // unreachable, or the ledger read did. Log and let the next poll retry;
-                // the site keeps serving throughout.
+                // the site keeps serving throughout. The guard is the stopping token
+                // rather than the exception type because a bucket read that times out
+                // arrives as a TaskCanceledException, and that must be retried like any
+                // other failure; only a real shutdown may end the loop.
                 logger.LogError(ex, "Ingest cycle failed; retrying in {PollInterval}", pollInterval);
             }
 
@@ -113,14 +116,14 @@ public sealed class ArchiveIngestWorker(
                 var summary = await ingestSnapshot(key, cancellationToken);
                 // The ledger write shares the guard: if it fails, the object simply isn't
                 // marked and next poll re-ingests it (idempotent) rather than the
-                // exception killing the worker loop. It must not observe the stopping
+                // exception stalling the job loop. It must not observe the stopping
                 // token, though — a shutdown arriving between the ingest commit and the
-                // mark would otherwise split them, and the restarted worker would replay
+                // mark would otherwise split them, and the restarted job would replay
                 // a snapshot it already ingested.
                 await MarkIngestedAsync(key, CancellationToken.None);
                 logger.LogInformation("Ingested {Key} ({Summary})", key, summary);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // Loud but non-fatal: a bad snapshot must not block newer ones. Not marking
                 // it ingested means it retries every poll — transient failures self-heal

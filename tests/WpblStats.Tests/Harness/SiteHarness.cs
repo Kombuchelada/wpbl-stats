@@ -11,8 +11,11 @@ namespace WpblStats.Tests.Harness;
 /// <summary>
 /// The seam-1 harness: real Postgres (from <see cref="PostgresFixture"/>), real archived
 /// payloads ingested through the real ingestor, pages served through the test host. The
-/// host runs the real in-process ingest job too, over <see cref="ArchiveRoot"/> — so
-/// snapshots dropped there reach pages exactly as they do in production.
+/// host also runs the real in-process ingest job over <see cref="ArchiveRoot"/>: a test
+/// that drops snapshots there with <see cref="ArchiveAsync"/> takes the whole production
+/// path, archive to page, while <see cref="IngestGamesIndexAsync"/> and its boxscore twin
+/// drive the ingestors directly — a shortcut for tests about how a payload renders rather
+/// than about the job that picks it up.
 /// </summary>
 public sealed class SiteHarness : IAsyncDisposable
 {
@@ -89,7 +92,7 @@ public sealed class SiteHarness : IAsyncDisposable
     /// runs on its own clock, so "the archive now holds this" and "the page now shows it"
     /// are separated by a poll.
     /// </summary>
-    public async Task<string> WaitForPageAsync(string path, Func<string, bool> condition, string? because = null)
+    public async Task<string> WaitForPageAsync(string path, Func<string, bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
         while (true)
@@ -99,7 +102,7 @@ public sealed class SiteHarness : IAsyncDisposable
                 return html;
 
             Assert.True(DateTime.UtcNow < deadline,
-                because ?? $"{path} did not satisfy the condition within 30 seconds");
+                $"{path} did not satisfy the condition within 30 seconds");
             await Task.Delay(250);
         }
     }

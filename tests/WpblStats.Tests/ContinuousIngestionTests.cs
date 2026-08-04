@@ -74,5 +74,4 @@ public sealed class ContinuousIngestionTests(PostgresFixture postgres)
         Assert.Null(refreshed.Headers.Age);
         Assert.Contains("data-play-sequence=\"102\"", await refreshed.Content.ReadAsStringAsync());
     }
-
 }
