@@ -1,0 +1,58 @@
+output "droplet_ipv4" {
+  description = "Public IPv4 of the droplet. Only Cloudflare's ranges can reach 443 on it; use it for the pre-cutover hosts override."
+  value       = digitalocean_droplet.web.ipv4_address
+}
+
+output "archive_bucket" {
+  description = "Name of the canonical Archive bucket."
+  value       = digitalocean_spaces_bucket.archive.name
+}
+
+output "archive_region" {
+  description = "Region of the canonical Archive bucket."
+  value       = digitalocean_spaces_bucket.archive.region
+}
+
+output "archive_endpoint" {
+  description = "S3 endpoint for the Archive bucket's region."
+  value       = "https://${digitalocean_spaces_bucket.archive.endpoint}"
+}
+
+output "tailnet_hostname" {
+  description = "Name the droplet registers under on the tailnet — the address CI and admin sessions reach it at, since there is no public SSH."
+  value       = digitalocean_droplet.web.name
+}
+
+output "capture_spaces_access_key_id" {
+  description = "Access key ID for the capture key (readwrite on the Archive bucket only)."
+  value       = digitalocean_spaces_key.capture.access_key
+  sensitive   = true
+}
+
+output "capture_spaces_secret_key" {
+  description = "Secret key for the capture key."
+  value       = digitalocean_spaces_key.capture.secret_key
+  sensitive   = true
+}
+
+output "ingest_spaces_access_key_id" {
+  description = "Access key ID for the ingest key (read-only on the Archive bucket only)."
+  value       = digitalocean_spaces_key.ingest.access_key
+  sensitive   = true
+}
+
+output "ingest_spaces_secret_key" {
+  description = "Secret key for the ingest key."
+  value       = digitalocean_spaces_key.ingest.secret_key
+  sensitive   = true
+}
+
+output "cloudflare_nameservers" {
+  description = "Nameservers to point the registrar at during cutover. Nothing resolves through this zone until that switch happens."
+  value       = cloudflare_zone.wpblstats.name_servers
+}
+
+output "cloudflare_zone_id" {
+  description = "Zone ID, for the Cloudflare API and the Origin CA certificate."
+  value       = cloudflare_zone.wpblstats.id
+}

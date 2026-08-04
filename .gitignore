@@ -11,5 +11,14 @@ archive/
 .env
 *.local.json
 
+# Terraform
+**/.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+crash.log
+override.tf
+override.tf.json
+
 # OS / editor
 .DS_Store

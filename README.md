@@ -31,6 +31,31 @@ dotnet test
 - .NET Worker for ingestion (Presto Sports JSON API + live websocket)
 - Docker Compose on a DigitalOcean Droplet; DO Spaces for archive + backups
 
+## Infrastructure
+
+Everything the project owns at DigitalOcean and Cloudflare is declared in [`terraform/`](terraform/) — droplet, firewall, the canonical Archive bucket and its two scoped keys, a dedicated DO Project, and the `wpblstats.com` zone. It has its own Terraform Cloud workspace (`your-tfc-org/wpbl-stats`) with **Local** execution: plans and applies run on your machine against local `TF_VAR_*` env vars, and only state goes to TFC. If a plan opens with "Initializing plugins and modules…", the workspace flipped to Remote execution — fix that in the TFC UI, not in the code.
+
+```sh
+cp .env.example .env && chmod 600 .env   # then fill it in
+set -a; source .env; set +a
+
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+
+./scripts/tf-sync.sh                     # scoped Spaces keys → .env
+```
+
+Every var in `terraform/variables.tf` comes from `TF_VAR_<name>`; "No value for required variable" is almost always a missing export.
+
+Things worth knowing before you touch it:
+
+- **The Archive bucket is `prevent_destroy` and versioned from birth.** Enabling versioning later would leave every already-written object unversioned forever, because an append-only archive never rewrites what it has.
+- **Two scoped Spaces keys, not one.** Capture gets `readwrite` on the bucket, ingest gets `read`, and neither can see any other bucket in the account. `scripts/tf-sync.sh` writes both into `.env`; copying them onto the droplet's root-owned env file is a deliberate human step.
+- **Editing `terraform/cloud-init.yaml.tftpl` does nothing to a running droplet.** `user_data` is read once at first boot and DigitalOcean can only "change" it by recreating the box — which would drop capture's live websocket — so `droplet.tf` ignores changes to it. Apply bootstrap edits over the tailnet by hand.
+- **There is no inbound `22` rule.** Admin access is Tailscale SSH; the DO web console is the break-glass path, which is what the `ssh_key_name` key is for.
+- **The Cloudflare zone is inert until cutover.** It holds proxied apex and `www` records, but the registrar still points elsewhere. `terraform output cloudflare_nameservers` is the switch.
+
 ## Guiding rules
 
 - **Capture-first:** every raw API response and websocket frame is archived before any parsing. The inaugural season only happens once.

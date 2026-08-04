@@ -1,0 +1,33 @@
+#cloud-config
+# First boot only, and only ever first boot — see the lifecycle block in
+# droplet.tf. Everything above the runtime (compose files, Caddy, the
+# root-owned env file) is deployed rather than baked, so this stays short.
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-wpbl.conf
+    permissions: "0644"
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin prohibit-password
+
+runcmd:
+  - install -m 0755 -d /usr/share/keyrings
+  - curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+  - curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - apt-get install -y tailscale docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  # --ssh is the whole admin path: the firewall admits no public 22, so if this
+  # command fails the box is reachable only through the DO web console.
+  - tailscale up --authkey='${tailscale_auth_key}' --ssh
+  - systemctl restart ssh
