@@ -118,6 +118,60 @@ docker compose --env-file /etc/wpbl/wpbl.env -f deploy/docker-compose.prod.yml u
 A rollback is then editing `WPBL_WEB_IMAGE` to the previous tag and running those two
 lines again.
 
+### The box holds no registry credential
+
+The repository is private, so its GHCR package is too — and yet nothing on the droplet
+can log in to GHCR. That is deliberate. CI already opens an SSH connection to deploy;
+it carries its own `GITHUB_TOKEN` over that connection, logs in for the length of the
+pull, and logs out. The token is minted per workflow run, scoped by `permissions:
+packages: read`, and is void by the time the job ends, so the box never stores anything
+that reaches GitHub. The alternative — a classic PAT with `read:packages`, since
+fine-grained tokens cannot authenticate to GHCR at all — would mean an account-wide,
+non-expiring package-read credential living on an internet-facing machine.
+
+The cost is that **the droplet cannot fetch an image by itself**, and it is paid entirely
+in incidents:
+
+- **A rollback is one action only while the older image is still cached locally.** It
+  normally is, because the previous deploy left it there. Run `docker image prune`
+  without thinking and rollback becomes log-in-then-pull, at the worst possible moment.
+  Check what is cached before pruning.
+- **If GitHub Actions is broken, there is no automated path to production.** Deploying
+  then means doing it by hand, from a machine that has credentials.
+
+To supply that login by hand — once, to add the scope `gh` does not carry by default:
+
+```sh
+gh auth refresh -s read:packages
+```
+
+then, from your own machine, whenever the box genuinely needs to pull:
+
+```sh
+gh auth token | ssh deploy@wpbl-stats 'docker login ghcr.io -u Kombuchelada --password-stdin'
+# ... pull, then:
+ssh deploy@wpbl-stats 'docker logout ghcr.io'
+```
+
+Nothing persists on the droplet past that session. Your laptop is the break-glass path,
+which is the same shape as everything else here: Tailscale SSH, the Terraform state, and
+the env file all work that way.
+
+### Deploys run as `deploy`, not root
+
+CI authenticates as the `deploy` user (#42), which owns `/opt/wpbl-stats`, sits in the
+`docker` group, and reads `/etc/wpbl/wpbl.env` through the `wpbl` group — the file stays
+`0640 root:wpbl`. It cannot read `/etc/wpbl/tls`, so the origin private key is outside
+the blast radius of a compromised deploy. The GitHub deploy key that clones the repo
+lives in `/home/deploy/.ssh`, not root's.
+
+Be clear-eyed about what that separation is worth: **membership of the `docker` group is
+root-equivalent**, because anyone who can reach the daemon can mount the host filesystem
+into a privileged container. `deploy` buys a distinct auditable identity, no direct root
+login for CI, and no access to the origin key — not a boundary that contains a
+compromised deploy. Closing that gap means a sudo-scoped wrapper around the exact compose
+commands, tracked in #50.
+
 Capture is not in this stack file. It is restarted deliberately, at an hour with no game
 on ([ADR-0003](../docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), and
 it arrives with the side-by-side validation in #45.
