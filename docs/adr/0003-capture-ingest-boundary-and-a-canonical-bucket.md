@@ -50,8 +50,15 @@ over listing and reading raw objects by key, with filesystem and S3 implementati
 replaces ingest's local-directory assumption; tests keep using the filesystem
 implementation, and a contract test runs against both.
 
-**Two scoped bucket keys, not one.** Capture and the backup crons get read-write on this
-bucket only; the web host's ingest job gets read-only. Neither can see any other bucket.
+**A scoped bucket key per consumer, not one for the box.** Capture and the backup crons
+get read-write on this bucket only; the web host's ingest job gets read-only. None can see
+any other bucket.
+
+Homelab's nightly pull got a third key, read-only like ingest's, when #43 built it. The
+promise above is that the second copy is fetched with *credentials that exist only on
+Homelab*, and a key the droplet also holds is not that: it would mean the machine most
+likely to be compromised knows how to read the backup, and that rotating it after such a
+compromise silently breaks the backup at the same time.
 
 ## Considered options
 

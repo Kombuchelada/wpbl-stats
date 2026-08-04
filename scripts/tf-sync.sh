@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the tf-sync managed block in .env from terraform outputs: the two
+# Regenerate the tf-sync managed block in .env from terraform outputs: the three
 # scoped Spaces keys plus the bucket coordinates they authenticate against.
 # Touches nothing outside the markers; safe to re-run after a key rotation.
 #
@@ -32,10 +32,13 @@ capture_id=$(tf capture_spaces_access_key_id)
 capture_secret=$(tf capture_spaces_secret_key)
 ingest_id=$(tf ingest_spaces_access_key_id)
 ingest_secret=$(tf ingest_spaces_secret_key)
+homelab_id=$(tf homelab_spaces_access_key_id)
+homelab_secret=$(tf homelab_spaces_secret_key)
 
-block=$(printf '%s\nARCHIVE_BUCKET=%s\nARCHIVE_REGION=%s\nARCHIVE_ENDPOINT=%s\nCAPTURE_SPACES_ACCESS_KEY_ID=%s\nCAPTURE_SPACES_SECRET_KEY=%s\nINGEST_SPACES_ACCESS_KEY_ID=%s\nINGEST_SPACES_SECRET_KEY=%s\n%s' \
+block=$(printf '%s\nARCHIVE_BUCKET=%s\nARCHIVE_REGION=%s\nARCHIVE_ENDPOINT=%s\nCAPTURE_SPACES_ACCESS_KEY_ID=%s\nCAPTURE_SPACES_SECRET_KEY=%s\nINGEST_SPACES_ACCESS_KEY_ID=%s\nINGEST_SPACES_SECRET_KEY=%s\nHOMELAB_SPACES_ACCESS_KEY_ID=%s\nHOMELAB_SPACES_SECRET_KEY=%s\n%s' \
   "$BEGIN" "$bucket" "$region" "$endpoint" \
-  "$capture_id" "$capture_secret" "$ingest_id" "$ingest_secret" "$END")
+  "$capture_id" "$capture_secret" "$ingest_id" "$ingest_secret" \
+  "$homelab_id" "$homelab_secret" "$END")
 
 touch .env
 if grep -qF -- "$BEGIN" .env; then
@@ -50,4 +53,4 @@ else
   printf '\n%s\n' "$block" >> .env
 fi
 chmod 600 .env
-echo "Synced Archive bucket coordinates and both scoped Spaces keys into .env."
+echo "Synced Archive bucket coordinates and all three scoped Spaces keys into .env."

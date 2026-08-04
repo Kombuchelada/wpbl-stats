@@ -47,6 +47,18 @@ output "ingest_spaces_secret_key" {
   sensitive   = true
 }
 
+output "homelab_spaces_access_key_id" {
+  description = "Access key ID for Homelab's nightly pull (read-only on the Archive bucket only). Belongs on Homelab and nowhere else."
+  value       = digitalocean_spaces_key.homelab.access_key
+  sensitive   = true
+}
+
+output "homelab_spaces_secret_key" {
+  description = "Secret key for Homelab's pull key."
+  value       = digitalocean_spaces_key.homelab.secret_key
+  sensitive   = true
+}
+
 output "origin_certificate" {
   description = "Origin CA certificate Caddy serves, for /etc/caddy/tls/origin.crt on the droplet."
   value       = cloudflare_origin_ca_certificate.origin.certificate

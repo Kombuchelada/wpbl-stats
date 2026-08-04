@@ -47,6 +47,14 @@ disk is always there and a network is not; nothing about a working copy is canon
 losing one costs only whatever had not yet reached the Archive.
 _Avoid_: local archive, cache, staging area
 
+**Second copy**:
+The Archive as held on a machine that only ever reads it — today Homelab, which pulls it
+down nightly and never writes back. It exists to survive the loss of the account holding
+the Archive itself, so what makes it a second copy is not the bytes but the separation:
+different place, different credentials, and no way for anything upstream to order it to
+change.
+_Avoid_: backup, replica, off-site copy
+
 **Sync**:
 Copying a working copy's objects into the Archive, key for key. Sync moves bytes and
 changes none of them — it is not Ingest, which derives something new, and it is never the

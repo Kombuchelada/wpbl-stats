@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Shared plumbing for the two scripts that move the Archive between Homelab and
+# the bucket: scripts/archive-migrate.sh (once, up) and scripts/archive-pull.sh
+# (nightly, down). Sourced, never executed.
+#
+# Both talk to the same bucket with different keys and in different directions,
+# and both must agree on one thing: what an Archive object is. That definition
+# lives here, once, as ARCHIVE_FILTERS.
+
+# Where the repo is, from wherever the caller was invoked (cron gives no cwd
+# worth trusting).
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+log()  { printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${SCRIPT_NAME:-archive}" "$*"; }
+fail() { printf '%s [%s] ERROR: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${SCRIPT_NAME:-archive}" "$*" >&2; exit 1; }
+
+# The Archive's layout is an interface (ADR-0003): `rest/games/<stamp>.json`,
+# `rest/boxscore/<game>/<stamp>.json`, `ws/<game>/<date>.jsonl`. Anything else
+# in the directory — capture.py's log, its lock file, the .NET sync's ledger,
+# a half-written `.part` — is a machine's bookkeeping about the Archive, not a
+# part of it, and the bucket is the wrong home for it. This mirrors the rule
+# .NET capture's WorkingCopy.EnumerateObjects applies to the same directory, so
+# a migrated archive and a synced one hold the same set of keys.
+#
+# Order matters — rclone takes the first matching rule — and that is exactly why
+# these are --filter rules rather than a mix of --include and --exclude: rclone
+# parses those two in an indeterminate order and says so, loudly, on every run.
+# A pattern with no leading `/` matches a basename at any depth, so `- .*` covers
+# a dotfile anywhere; the anchored `+ /rest/**` and `+ /ws/**` admit the Archive's
+# two trees, and the closing `- *` drops everything else.
+ARCHIVE_FILTERS=(
+    --filter "- .*"
+    --filter "- *.part"
+    --filter "+ /rest/**"
+    --filter "+ /ws/**"
+    --filter "- *"
+)
+
+# rclone flags both directions want. Not --stats-one-line: it drops the Checks:
+# count, and on a night with nothing new that count is the entire signal that
+# the job did anything at all.
+ARCHIVE_RCLONE_ARGS=(
+    --stats 5m
+    --fast-list
+    --transfers 8
+    --retries 3
+    -v
+)
+
+# Reads .env from the repo root — the one secret store on this machine, written
+# by scripts/tf-sync.sh and chmod 600. No rclone.conf anywhere, so there is no
+# second copy of these credentials to rotate, back up, or leak.
+load_env() {
+    [ -f "$REPO_ROOT/.env" ] || fail "no .env at $REPO_ROOT — run scripts/tf-sync.sh after an apply"
+    set -a
+    # shellcheck source=/dev/null
+    source "$REPO_ROOT/.env"
+    set +a
+}
+
+# Conjures the remote `spaces:` from a named pair of credentials, so each script
+# names the key it is entitled to: `archive_remote CAPTURE` for the read-write
+# migration, `archive_remote HOMELAB` for the read-only pull.
+archive_remote() {
+    local role="$1"
+    local id_var="${role}_SPACES_ACCESS_KEY_ID" secret_var="${role}_SPACES_SECRET_KEY"
+
+    for var in ARCHIVE_BUCKET ARCHIVE_ENDPOINT "$id_var" "$secret_var"; do
+        [ -n "${!var:-}" ] || fail "$var is unset or empty in .env — run scripts/tf-sync.sh"
+    done
+
+    export RCLONE_CONFIG_SPACES_TYPE=s3
+    export RCLONE_CONFIG_SPACES_PROVIDER=DigitalOcean
+    export RCLONE_CONFIG_SPACES_ENDPOINT="${ARCHIVE_ENDPOINT#https://}"
+    export RCLONE_CONFIG_SPACES_ACCESS_KEY_ID="${!id_var}"
+    export RCLONE_CONFIG_SPACES_SECRET_ACCESS_KEY="${!secret_var}"
+    # Before its first upload rclone issues CreateBucket to be sure the target
+    # exists. Every key here is scoped to this one bucket, so that call 403s and
+    # takes the whole transfer down with it. The bucket is Terraform's and its
+    # existence is not in question. (It bites only on a run with something to
+    # upload, so a clean no-op run hides it — see the sibling repo's
+    # backup-archive.sh, which learned this the expensive way.)
+    export RCLONE_CONFIG_SPACES_NO_CHECK_BUCKET=true
+}
+
+# How many objects a location holds, by rclone's own count. Parsing failures
+# yield an empty string rather than killing the caller under `set -e`: this is
+# reporting, and a run that transferred and verified everything must not be
+# recorded as a failure because a summary line could not be read.
+object_count() {
+    rclone size "$@" --json 2>/dev/null | grep -o '"count":[0-9]*' | cut -d: -f2 || true
+}
+
+# Pings a dead-man's switch, if one is configured. Never fatal: an unreachable
+# healthchecks.io must not turn a good pull into a failed one — the switch's own
+# alert covers the case where the ping genuinely never lands.
+#
+# $1 is the suffix: "" for success, "/start", or "/fail".
+heartbeat() {
+    local url="${ARCHIVE_PULL_HEALTHCHECK_URL:-}"
+    [ -n "$url" ] || return 0
+    # A dry run must not touch the switch: it reports a start it will never
+    # finish, which reads as "the nightly pull is overdue" to whoever is paged.
+    [ "${DRY_RUN:-0}" != "1" ] || return 0
+    curl -fsS -m 10 --retry 3 -o /dev/null "${url%/}$1" \
+        || log "WARNING: dead-man's-switch ping '${1:-success}' did not land"
+}

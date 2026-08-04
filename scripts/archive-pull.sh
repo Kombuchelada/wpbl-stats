@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# archive-pull: mirror the canonical Archive down to Homelab, nightly
+#
+# WHY THIS EXISTS
+#   The Spaces bucket is the canonical Archive (ADR-0003) and the droplet holds
+#   a working copy, so without this the whole irreplaceable record sits inside
+#   one DigitalOcean account. This is the second copy, in a second place, under
+#   a second set of credentials.
+#
+# PULL, NOT PUSH — DO NOT INVERT THIS
+#   Homelab fetches; nothing on the droplet sends. That is the entire security
+#   argument for this direction: no credential that reaches Homelab exists on
+#   the droplet, so a compromise there cannot touch, corrupt, or delete the
+#   second copy. It also means the second copy is a strict consumer — nothing
+#   upstream can order it to do anything.
+#
+#   The key this uses (HOMELAB_SPACES_*) is read-only on the bucket and is not
+#   the one the droplet's web process holds. Issued by terraform/spaces.tf.
+#
+# `copy`, NOT `sync` — DO NOT "FIX" THIS EITHER
+#   `sync` would replicate upstream deletions into the only off-site copy, at
+#   04:30, unattended. The Archive is append-only, so the only drift `copy` can
+#   produce is "Homelab has something the bucket no longer does" — which is the
+#   harmless direction, and on the day someone deletes the wrong prefix it is
+#   the direction that saves the season. The same argument, and the same
+#   warning, as the sibling `server` repo's backup-archive.sh.
+#
+# THE DEAD-MAN'S SWITCH
+#   A backup that silently stops running is worse than none, because it is
+#   believed in. Only a verified run pings success; a failure pings /fail and
+#   a night the machine is off pings nothing at all, which is what the switch
+#   exists to notice. Set ARCHIVE_PULL_HEALTHCHECK_URL in .env.
+#
+# CRON (04:30 daily — after the sibling repo's 02:00/03:30/04:00 jobs and
+# before its 05:00 one, and at an hour with no WPBL game in progress):
+#   30 4 * * * ~/wpbl-stats/scripts/archive-pull.sh >> $WPBL_DATA_ROOT/backups/wpbl-archive/pull.log 2>&1
+#
+# USAGE
+#   ./scripts/archive-pull.sh
+#   DRY_RUN=1 ./scripts/archive-pull.sh    # report what would transfer
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+SCRIPT_NAME=archive-pull
+# shellcheck source=archive-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
+
+_DRY_RUN="${DRY_RUN:-0}"   # preserved across `set -a; source .env`
+LOCKFILE="${ARCHIVE_PULL_LOCKFILE:-/tmp/wpbl-archive-pull.lock}"
+
+# --- Single instance --------------------------------------------------------
+# A pull that overruns into the next night must not be joined by a second one
+# writing the same files. -n rather than -w: the next night is soon enough.
+if [ "${ARCHIVE_PULL_LOCKED:-0}" != "1" ]; then
+    export ARCHIVE_PULL_LOCKED=1
+    status=0
+    /usr/bin/flock -n -E 75 "$LOCKFILE" "$0" "$@" || status=$?
+    [ "$status" -eq 75 ] && fail "a previous pull is still running (holds $LOCKFILE)"
+    exit "$status"
+fi
+
+load_env
+DRY_RUN="$_DRY_RUN"
+
+DEST="${ARCHIVE_PULL_DEST:-$WPBL_DATA_ROOT/backups/wpbl-archive/archive}"
+
+command -v rclone >/dev/null || fail "rclone not found — sudo apt-get install rclone"
+
+archive_remote HOMELAB
+SRC="spaces:$ARCHIVE_BUCKET"
+
+# From here on, every exit reports: a run that dies on a missing disk is exactly
+# the run the switch must hear about, and it would otherwise look like silence
+# from a machine that was merely switched off.
+OUT="$(mktemp)"
+trap 'rc=$?; rm -f "$OUT"; [ "$rc" -eq 0 ] || heartbeat /fail; exit "$rc"' EXIT
+heartbeat /start
+
+mkdir -p "$DEST" || fail "cannot create the mirror directory $DEST"
+
+ARGS=("${ARCHIVE_RCLONE_ARGS[@]}" "${ARCHIVE_FILTERS[@]}")
+LABEL=""
+if [ "$DRY_RUN" = "1" ]; then
+    ARGS+=(--dry-run)
+    LABEL=" (dry run)"
+fi
+
+log "pulling $SRC -> $DEST$LABEL"
+
+attempts=3
+for attempt in $(seq "$attempts"); do
+    rclone copy "$SRC" "$DEST" "${ARGS[@]}" 2>&1 | tee "$OUT"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || fail "rclone copy failed on attempt $attempt"
+
+    # A no-op night must be visible as one — the Checks: line is the only
+    # evidence between restore drills that this job did anything at all.
+    summary="$(grep -E '^(Transferred|Checks|Errors):' "$OUT" | tr '\n' ' ' | tr -s ' ')"
+    log "${summary:-no stats emitted by rclone}"
+
+    if [ "$DRY_RUN" = "1" ]; then
+        log "dry run: nothing transferred, nothing verified"
+        exit 0
+    fi
+
+    # One-way: the bucket is canonical, so "Homelab holds something the bucket
+    # does not" is expected of a `copy` and is not a fault. The claim being
+    # checked is only that every canonical object is here, byte for byte.
+    if rclone check "$SRC" "$DEST" --one-way --checksum \
+        "${ARCHIVE_FILTERS[@]}" --fast-list >"$OUT" 2>&1; then
+        log "verified: every object in the bucket is here and matches by checksum"
+        break
+    fi
+
+    if [ "$attempt" -eq "$attempts" ]; then
+        log "differences still outstanding after $attempts attempts:"
+        grep -E '(ERROR|NOTICE)' "$OUT" | head -50 >&2 || true
+        fail "verification failed — the mirror does not hold every object in the bucket"
+    fi
+
+    # Capture syncs continuously, so an object can grow between the copy and the
+    # check. Fetch the grown version and re-verify rather than calling a moving
+    # target a corrupt one.
+    log "verification found differences; capture is still syncing, so pulling again (attempt $((attempt + 1)))"
+done
+
+log "mirror holds $(object_count "$DEST" "${ARCHIVE_FILTERS[@]}") objects"
+
+heartbeat
+log "done"
