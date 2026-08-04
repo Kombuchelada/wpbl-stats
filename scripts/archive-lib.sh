@@ -92,7 +92,7 @@ use_spaces_key() {
     local id_var="${role}_SPACES_ACCESS_KEY_ID" secret_var="${role}_SPACES_SECRET_KEY"
 
     for var in ARCHIVE_BUCKET ARCHIVE_ENDPOINT "$id_var" "$secret_var"; do
-        [ -n "${!var:-}" ] || fail "$var is unset or empty in .env — run scripts/tf-sync.sh"
+        [ -n "${!var:-}" ] || fail "$var is unset or empty in $ENV_FILE"
     done
 
     export RCLONE_CONFIG_SPACES_TYPE=s3

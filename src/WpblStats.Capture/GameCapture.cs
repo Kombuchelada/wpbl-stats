@@ -26,6 +26,9 @@ public sealed class GameCapture(
 {
     private int _frames;
 
+    /// <summary>Silence timeouts that have cost a reconnect since the last frame arrived.</summary>
+    private int _silentReconnects;
+
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var snapshots = SnapshotLoopAsync(cancellationToken);
@@ -47,18 +50,9 @@ public sealed class GameCapture(
     private async Task SocketLoopAsync(CancellationToken cancellationToken)
     {
         var backoff = TimeSpan.FromSeconds(options.ReconnectSeconds);
-        var silentReconnects = 0;
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var framesBefore = _frames;
-            // Once the bound is spent the socket is left alone: a game that keeps going
-            // quiet is a quiet game, and reconnecting it forever would be the worse
-            // failure of the two (see CaptureOptions.MaxSilentReconnects).
-            var silence = silentReconnects < options.MaxSilentReconnects && options.SilenceSeconds > 0
-                ? TimeSpan.FromSeconds(options.SilenceSeconds)
-                : Timeout.InfiniteTimeSpan;
-
             try
             {
                 using var socket = await feed.ConnectAsync(gameId, cancellationToken);
@@ -67,7 +61,7 @@ public sealed class GameCapture(
                     ("url", feed.WebSocketUri(gameId).ToString())));
                 backoff = TimeSpan.FromSeconds(options.ReconnectSeconds);
 
-                await ReceiveUntilClosedAsync(socket, silence, cancellationToken);
+                await ReceiveUntilClosedAsync(socket, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -76,7 +70,7 @@ public sealed class GameCapture(
             catch (Exception ex)
             {
                 if (ex is SilentSocketException)
-                    silentReconnects++;
+                    _silentReconnects++;
 
                 // The drop itself goes in the Archive: the gap between this line and the
                 // next "open" is exactly what capture did not hear, and nothing
@@ -87,11 +81,6 @@ public sealed class GameCapture(
                 logger.LogWarning("[{GameId}] socket dropped ({Error}) — retry in {Backoff}",
                     gameId, ex.GetType().Name, backoff);
             }
-
-            // A frame is the evidence that the socket was alive, so it buys back the
-            // whole bound: a wedge after a quiet stretch is still caught.
-            if (_frames > framesBefore)
-                silentReconnects = 0;
 
             if (cancellationToken.IsCancellationRequested)
                 break;
@@ -108,11 +97,23 @@ public sealed class GameCapture(
     /// Reads frames until the provider closes the socket. A clean close is recorded too:
     /// the reconnect that follows it is a gap like any other.
     /// </summary>
-    private async Task ReceiveUntilClosedAsync(
-        ClientWebSocket socket, TimeSpan silence, CancellationToken cancellationToken)
+    private async Task ReceiveUntilClosedAsync(ClientWebSocket socket, CancellationToken cancellationToken)
     {
         while (socket.State == WebSocketState.Open)
         {
+            // Decided per message rather than per connection, because a frame can buy the
+            // bound back mid-connection and the watch has to come back on when it does.
+            // Capture connects 45 minutes before first pitch, so a game's *normal* opening
+            // is a long silence: a bound spent there and never re-armed would leave the
+            // rest of the game — the part that matters — unwatched.
+            //
+            // Cancelling a receive aborts the socket, so "spent" cannot mean "keep waiting
+            // on this one with the timeout off": it has to mean not arming the timeout at
+            // all until a frame arrives.
+            var silence = _silentReconnects < options.MaxSilentReconnects && options.SilenceSeconds > 0
+                ? TimeSpan.FromSeconds(options.SilenceSeconds)
+                : Timeout.InfiniteTimeSpan;
+
             var (payload, type) = await ReceiveMessageAsync(socket, silence, cancellationToken);
             if (type == WebSocketMessageType.Close)
             {
@@ -134,6 +135,9 @@ public sealed class GameCapture(
                 Record(FrameEnvelope.ForFrame(gameId, at, text, FrameEnvelope.TypeHint(text)));
             }
             _frames++;
+            // A frame is the evidence that this socket is alive, so it buys the whole
+            // bound back: a wedge after a quiet stretch is caught like any other.
+            _silentReconnects = 0;
         }
     }
 
@@ -161,6 +165,10 @@ public sealed class GameCapture(
                 throw new SilentSocketException(silence);
             }
             message.Write(buffer, 0, result.Count);
+            // The deadline is between arrivals, not around a whole message: an 83 KB
+            // boxscore delta arrives in dozens of parts, and a socket delivering them is
+            // the opposite of silent.
+            quiet.CancelAfter(silence);
         }
         while (!result.EndOfMessage);
 

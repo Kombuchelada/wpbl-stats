@@ -163,6 +163,30 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task AFrameAfterAQuietStretch_BuysBackTheReconnectBound()
+    {
+        // Capture connects 45 minutes before first pitch, so a game's *normal* opening is
+        // a long silence: spend the bound there and never re-arm it, and the wedge this
+        // whole mechanism exists for would go undetected for the rest of the game. A
+        // frame is the evidence the socket is alive, so it restores the watch.
+        var frames = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Sessions.Add(new PrestoSession([]));                 // silence: spends the bound
+        presto.Sessions.Add(new PrestoSession(frames.Take(1).ToList()));  // one frame, then quiet again
+        presto.Sessions.Add(new PrestoSession(frames.Skip(1).ToList()));  // the reconnect the frame bought
+        await using var capture = await CaptureHarness.StartAsync(presto, settings =>
+        {
+            settings["Capture:SilenceSeconds"] = "0.3";
+            settings["Capture:MaxSilentReconnects"] = "1";
+        });
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture).Count == frames.Count,
+            "the frames from the connection the bound was bought back for");
+    }
+
+    [Fact]
     public async Task TheWorkingCopy_SyncsIntoTheBucketThroughTheArchiveStore()
     {
         await using var presto = await FakePresto.StartAsync();

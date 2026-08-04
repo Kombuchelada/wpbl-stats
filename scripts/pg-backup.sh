@@ -145,7 +145,11 @@ rclone copyto "$WORKDIR/$NAME" "$DEST" "${ARCHIVE_RCLONE_ARGS[@]}" \
 
 # Ask the bucket what it holds rather than trusting the exit code: this is the
 # last moment anyone looks at this object until the day it is needed.
-remote_size="$(rclone lsf "$DEST" --format s | head -1)"
+# No pipe into `head`: under `pipefail` a reader that exits first kills rclone
+# with SIGPIPE and the whole check reports failure, which here would mean
+# pinging /fail about a backup that landed perfectly. One object, one line.
+remote_size="$(rclone lsf "$DEST" --format s)"
+remote_size="${remote_size%%$'\n'*}"
 [ "$remote_size" = "$size" ] \
     || fail "the bucket holds $remote_size bytes but the dump is $size — refusing to call that a backup"
 

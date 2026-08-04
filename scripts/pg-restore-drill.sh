@@ -98,8 +98,11 @@ log "restored: $(rows Games) games, $(rows Players) players, $(rows BattingLines
 # The same image the site is running, so this proves the restored database
 # answers the queries the live code makes, not the ones some other build made.
 image="$(docker inspect -f '{{.Config.Image}}' "$WEB_CONTAINER")"
-password="$(grep -E '^POSTGRES_PASSWORD=' /etc/wpbl/wpbl.env | cut -d= -f2-)"
-[ -n "$password" ] || fail "no POSTGRES_PASSWORD in /etc/wpbl/wpbl.env"
+# `|| true` so a file without the line reaches the guard below: under `set -e` a
+# grep that matches nothing would otherwise kill the script one line before the
+# message that says what is wrong.
+password="$(grep -E '^POSTGRES_PASSWORD=' "${STACK_ENV_FILE:-/etc/wpbl/wpbl.env}" | cut -d= -f2- || true)"
+[ -n "$password" ] || fail "no POSTGRES_PASSWORD in ${STACK_ENV_FILE:-/etc/wpbl/wpbl.env}"
 
 log "rendering pages from $SCRATCH with $image"
 docker run -d --rm --name "$CHECK_CONTAINER" \
@@ -130,14 +133,16 @@ paths=(/ /leaders/batting /leaders/pitching)
 failures=0
 for path in "${paths[@]}"; do
     if body="$(docker exec "$CHECK_CONTAINER" curl -fsS "http://127.0.0.1:8080$path" 2>&1)"; then
-        # A 200 holding an error page is still a failure; the page has to carry
-        # something that could only have come out of the restored database.
+        # A 200 holding an error page is still a failure, so the page has to carry
+        # something that could only have come out of the restored database. Every
+        # path checked here renders at least one stat table; the site's name would
+        # not do, because the layout puts that on an empty page too.
         #
         # Matched in the shell rather than through `grep -q`: under `pipefail`,
         # grep exiting on its first match kills the writer with SIGPIPE and the
         # whole pipeline reports 141 — so the *largest* pages, the ones with the
         # most data in them, are the ones that would read as empty.
-        if [[ "$body" == *"<table"* || "$body" == *[Ww][Pp][Bb][Ll]* ]]; then
+        if [[ "$body" == *"<table"* ]]; then
             log "  $path OK (${#body} bytes)"
         else
             log "  $path returned a page with no data in it"

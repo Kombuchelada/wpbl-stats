@@ -55,6 +55,16 @@ different place, different credentials, and no way for anything upstream to orde
 change.
 _Avoid_: backup, replica, off-site copy
 
+**Dump**:
+A nightly snapshot of the *database*, written to the bucket under `backups/` and deleted
+after fourteen days. It is the one thing here that may be called a backup, and it backs up
+nothing irreplaceable: every row in it was derived from the Archive and could be derived
+again. What it buys is time — minutes to restore instead of hours to replay — which is why
+a fortnight of them is enough and why losing them all is an inconvenience rather than an
+incident.
+_Avoid_: backup (for anything to do with the Archive), snapshot (that is one captured
+response)
+
 **Sync**:
 Copying a working copy's objects into the Archive, key for key. Sync moves bytes and
 changes none of them — it is not Ingest, which derives something new, and it is never the

@@ -32,11 +32,19 @@ resource "digitalocean_spaces_bucket" "archive" {
       days = 14
     }
 
-    # The bucket is versioned, so an expiration alone would only hide each dump
-    # behind a delete marker and keep paying for it forever. Both halves, or the
-    # rule does nothing it looks like it does.
+    # The bucket is versioned, so `expiration` does not delete anything: it makes
+    # the current version noncurrent behind a delete marker, and that copy is
+    # still stored and still billed. This is the half that deletes, and it is one
+    # day rather than fourteen on purpose — two fourteens in a row would mean a
+    # dump lived 28 days while the rule, the script and the docs all said 14.
+    #
+    # What is left behind is one zero-byte delete marker per expired dump, which
+    # nothing here reaps: clearing those needs a second rule carrying
+    # `expired_object_delete_marker`, and S3 refuses to combine that with a day
+    # count in the same rule. A few hundred zero-byte markers a year, invisible
+    # to an ordinary listing, is not worth a second rule against this prefix.
     noncurrent_version_expiration {
-      days = 14
+      days = 1
     }
   }
 
