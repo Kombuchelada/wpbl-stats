@@ -1,6 +1,6 @@
 resource "digitalocean_droplet" "web" {
   name   = "wpbl-stats"
-  image  = "ubuntu-24-04-x64"
+  image  = "ubuntu-26-04-x64"
   size   = "s-2vcpu-4gb"
   region = "nyc3"
   # The DO agent, so the disk and CPU alerts have something to read.
