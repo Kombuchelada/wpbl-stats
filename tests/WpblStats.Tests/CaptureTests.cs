@@ -212,6 +212,62 @@ public sealed class CaptureTests
         Assert.Contains(first.WorkingCopy, ex.Message);
     }
 
+    [Fact]
+    public async Task CaptureAll_TakesGamesTheStatusFilterWouldSkip()
+    {
+        // The point of the flag (#45): the port and capture.py disagree about *which*
+        // games to capture (api-recon quirk 16), so comparing what they record means
+        // taking selection out of the comparison first. A game finished months ago is
+        // the clearest case of one the filter would never pick.
+        const string FinishedGame = "long-finished-game";
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith(
+            (GameId, "In Progress - Top of 3rd", null),
+            (FinishedGame, "Final", "2026-01-04T02:00:00Z"));
+        presto.Boxscores[GameId] = await FixtureBytesAsync(BoxscoreFixture);
+        presto.Boxscores[FinishedGame] = await FixtureBytesAsync(BoxscoreFixture);
+
+        await using var capture = await CaptureHarness.StartAsync(
+            presto, settings => settings["Capture:CaptureAll"] = "true");
+
+        Assert.Equal(presto.Boxscores[FinishedGame],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{FinishedGame}/"));
+    }
+
+    [Fact]
+    public async Task WithoutCaptureAll_TheStatusFilterStillDecides()
+    {
+        // The guard on the test above: without it, that test passes whether the flag
+        // works or because nothing filters anything.
+        const string FinishedGame = "long-finished-game";
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith(
+            (GameId, "In Progress - Top of 3rd", null),
+            (FinishedGame, "Final", "2026-01-04T02:00:00Z"));
+        presto.Boxscores[GameId] = await FixtureBytesAsync(BoxscoreFixture);
+        presto.Boxscores[FinishedGame] = await FixtureBytesAsync(BoxscoreFixture);
+
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // Wait for the live game, so the absence below is a decision capture has had
+        // every opportunity to make rather than a race with startup.
+        await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{GameId}/");
+        Assert.False(Directory.Exists(
+            Path.Combine(capture.WorkingCopy, "rest", "boxscore", FinishedGame)));
+    }
+
+    private static byte[] ScheduleWith(params (string GameId, string Status, string? CompletedAt)[] games) =>
+        JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            games = games.Select(game => new
+            {
+                game_id = game.GameId,
+                status = game.Status,
+                scheduled_start = "2026-08-02T23:30:00Z",
+                completed_at = game.CompletedAt,
+            }),
+        });
+
     /// <summary>Waits until the dead-man's switch has stopped reporting in.</summary>
     private static async Task WaitUntilQuietAsync(FakePresto presto)
     {

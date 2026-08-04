@@ -56,6 +56,20 @@ public sealed class CaptureOptions
     /// </summary>
     public IReadOnlyList<string> Games { get; init; } = [];
 
+    /// <summary>
+    /// Capture every game the schedule lists, whatever their status —
+    /// <c>capture.py --all</c>. Exists for the side-by-side against capture.py (#45):
+    /// the two disagree about *which* games to capture (api-recon quirk 16), so
+    /// comparing what they record means taking selection out of the comparison first.
+    /// Ignored when <see cref="Games"/> is set, which is the narrower override.
+    /// <para>
+    /// Not for production. It opens a socket per listed game, including ones that
+    /// finished days ago and will never send a frame, and those sockets look exactly
+    /// like healthy quiet ones to the dead-man's switch.
+    /// </para>
+    /// </summary>
+    public bool CaptureAll { get; init; }
+
     public string UserAgent { get; init; } =
         "wpbl-stats-capture/1.0 (archival; contact via github.com/Kombuchelada/wpbl-stats)";
 
@@ -77,6 +91,7 @@ public sealed class CaptureOptions
             HeartbeatUrl = capture["HeartbeatUrl"],
             Games = (capture["Games"] ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            CaptureAll = capture.GetValue("CaptureAll", defaults.CaptureAll),
             UserAgent = capture["UserAgent"] ?? defaults.UserAgent,
         };
     }

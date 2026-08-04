@@ -96,6 +96,11 @@ public sealed class ScheduleWatcher(
         if (options.Games.Count > 0)
             return [.. options.Games];
 
+        // Same precedence as capture.py: --game wins over --all, and both bypass the
+        // status filter entirely rather than widening it.
+        if (options.CaptureAll)
+            return [.. Schedule.Parse(body).Select(game => game.GameId)];
+
         var now = DateTimeOffset.UtcNow;
         return [.. Schedule.Parse(body).Where(game => Schedule.ShouldCapture(game, now)).Select(game => game.GameId)];
     }
