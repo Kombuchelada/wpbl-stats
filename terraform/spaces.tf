@@ -32,9 +32,14 @@ resource "digitalocean_spaces_key" "capture" {
 }
 
 # Ingest is a replay of bytes that already exist, so it never needs to write. A
-# compromised web process therefore cannot corrupt the Archive. "read" has to
-# cover listing as well as getting: the archive store polls prefixes, so a
-# get-only grant would leave ingest seeing an empty Archive.
+# compromised web process therefore cannot corrupt the Archive.
+#
+# "read" has to cover listing as well as getting: the archive store polls
+# prefixes, so a get-only grant would leave ingest seeing an empty Archive
+# rather than failing. DO documents the permission levels but not which S3
+# actions each admits, so this is an assumption -- confirm it against the live
+# key during provisioning (#41), before the site depends on it. The MinIO
+# contract test models the grant ingest needs; it cannot prove DO matches it.
 resource "digitalocean_spaces_key" "ingest" {
   name = "wpbl-ingest-ro"
 
