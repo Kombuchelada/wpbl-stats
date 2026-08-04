@@ -16,14 +16,43 @@ Admin access is Tailscale SSH; there is no public port 22. The droplet answers a
 
 ## Once, per box
 
+The repository is private, so the box needs an identity of its own before it can clone.
+A **read-only deploy key** is the narrowest one available: it is scoped to this
+repository alone, cannot push, and the private half is generated on the droplet and
+never leaves it — so it is not a copy of anything that also opens another door.
+
 ```sh
 ssh root@wpbl-stats
 
-git clone https://github.com/Kombuchelada/wpbl-stats /opt/wpbl-stats
+ssh-keygen -t ed25519 -N "" -C "wpbl-stats droplet deploy key" -f /root/.ssh/id_ed25519_deploy
+cat /root/.ssh/id_ed25519_deploy.pub
+
+cat >> /root/.ssh/config <<'EOF'
+Host github.com
+  IdentityFile /root/.ssh/id_ed25519_deploy
+  IdentitiesOnly yes
+EOF
+ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts
+```
+
+Register that public key — **read-only**, which is the default and is the point — from
+the machine holding `gh` credentials, then clone over SSH rather than HTTPS:
+
+```sh
+# on your own machine
+gh repo deploy-key add <the .pub file> --title "wpbl-stats droplet (read-only)"
+
+# back on the droplet
+git clone git@github.com:Kombuchelada/wpbl-stats /opt/wpbl-stats
 
 install -d -m 0700 /etc/wpbl /etc/wpbl/tls
 install -m 0600 /dev/null /etc/wpbl/wpbl.env
 ```
+
+Replacing the droplet means the old key is dead weight: `gh repo deploy-key list` and
+`gh repo deploy-key delete <id>` retire it. The checkout does not go away when CI starts
+publishing images (#42) — the box still reads `deploy/docker-compose.prod.yml` and the
+`Caddyfile` from it.
 
 Fill `/etc/wpbl/wpbl.env` in from `wpbl.env.example`, reading the values off
 `terraform output` on the machine Terraform runs on. That copy is a human step on
@@ -82,7 +111,11 @@ the zone would hand out:
 # the schedule page, which is the site's front page, through the edge
 curl -sSi --resolve wpblstats.com:443:<cloudflare-edge-ip> https://wpblstats.com/ | head -20
 
-# a WebSocket upgrade over the same path: 101 Switching Protocols, not 502
+# a WebSocket upgrade over the same path. NOT YET MEANINGFUL: the site registers
+# AddRazorComponents() with no interactive server components, so /_blazor is not
+# mapped and the honest answer is 404 -- which still proves Caddy proxied to web and
+# web replied, but proves nothing about upgrades. Expect 101 only once interactive
+# components land; until then a 404 is a pass and a 502 is the failure to watch for.
 curl -sSi --http1.1 --resolve wpblstats.com:443:<cloudflare-edge-ip> \
   -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
   -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" https://wpblstats.com/_blazor
@@ -95,7 +128,8 @@ What those prove, and nothing less counts:
 
 - the page renders **through** Cloudflare — `cf-ray` in the response headers, not just a 200;
 - the origin certificate satisfies Full (strict), which a Full-but-not-strict zone would hide;
-- the WebSocket upgrade survives both proxy hops, so Blazor circuits will when live pages land;
+- the request reaches web through both proxy hops and web answers it (see the caveat above:
+  that it is an *upgrade* is not yet what makes it pass, because there is nothing to upgrade to);
 - the direct-to-origin request times out, because the firewall admits Cloudflare's ranges alone.
 
 ## Reboot
