@@ -49,6 +49,8 @@ SHA="${1:-}"
 [ -n "$SHA" ] || fail "usage: capture.sh <commit-sha>"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Outside the checkout, which a web deploy rewrites underneath this: what capture is
+# running has to survive the tree it was read from moving on without it.
 STATE_DIR=/var/lib/wpbl/capture-deploy
 COMPOSE_FILE="$STATE_DIR/docker-compose.capture.yml"
 
@@ -73,14 +75,26 @@ else
 fi
 
 # --- Half one: the stack file, from the commit -------------------------------
-cd "$REPO_DIR"
+# Git runs as `deploy` even though the rest of this script is root: the checkout
+# belongs to that user and so does the read-only GitHub deploy key
+# (deploy/README.md). Root holds no GitHub identity on this box, deliberately —
+# so a root git fetch would fail on authentication even if it were not refused
+# for the ownership mismatch first.
+git_repo() {
+    if [ "$(id -un)" = deploy ]; then
+        git -C "$REPO_DIR" "$@"
+    else
+        sudo -u deploy git -C "$REPO_DIR" "$@"
+    fi
+}
+
 log "fetching $SHA"
-git fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
-git rev-parse --quiet --verify "$SHA^{commit}" >/dev/null \
+git_repo fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
+git_repo rev-parse --quiet --verify "$SHA^{commit}" >/dev/null \
     || fail "$SHA is not a commit in this repository"
 
 mkdir -p "$STATE_DIR" "$WORKING_COPY"
-git show "$SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE" \
+git_repo show "$SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE" \
     || fail "$SHA has no deploy/docker-compose.capture.yml"
 printf '%s\n' "$SHA" > "$STATE_DIR/commit"
 
