@@ -412,6 +412,28 @@ public sealed class CaptureTests
         Assert.Empty(DirectoryKeys(capture));
     }
 
+    [Fact]
+    public void AHalfWrittenSnapshot_IsNotAnArchivedObject()
+    {
+        // Pins the rule the test above depends on, deterministically rather than by
+        // racing for it: snapshots are written write-then-rename, and a test that counts
+        // a `.part` as arrived passes on a fast disk and fails on a CI runner. That
+        // happened, in run 31041...; this is what stops it happening twice.
+        var root = Directory.CreateTempSubdirectory("wpbl-keys-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "wp", "players"));
+            File.WriteAllText(Path.Combine(root, "wp", "players", "20260805T000000.000000Z-p01.json"), "[]");
+            File.WriteAllText(Path.Combine(root, "wp", "players", "20260805T000000.000000Z-p02.json.part"), "[");
+
+            Assert.Equal(["wp/players/20260805T000000.000000Z-p01.json"], CaptureHarness.Keys(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static IReadOnlyList<string> DirectoryKeys(CaptureHarness capture) =>
         [.. CaptureHarness.Keys(capture.WorkingCopy)
             .Where(key => key.StartsWith("wp/players/", StringComparison.Ordinal))];

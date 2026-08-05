@@ -104,11 +104,22 @@ public sealed class CaptureHarness : IAsyncDisposable
         }
     }
 
-    /// <summary>Every object key in a directory, in the store's ordinal key order.</summary>
+    /// <summary>
+    /// Every object key in a directory, in the store's ordinal key order — using the same
+    /// definition of "object" the working copy itself uses.
+    /// <para>
+    /// The <c>.part</c> exclusion is load-bearing rather than tidiness. Snapshots are
+    /// written write-then-rename (<c>FilesystemArchiveStore.WriteAsync</c>), so a test
+    /// that counts keys while capture is mid-write can see a half-written file and count
+    /// it as arrived. That window is invisible on a fast disk and wide on a CI runner,
+    /// which is exactly the shape of failure that reads as flakiness and isn't.
+    /// </para>
+    /// </summary>
     public static IReadOnlyList<string> Keys(string root) =>
         [.. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
             .Where(key => !key.Contains("/.") && !key.StartsWith('.'))
+            .Where(key => !key.EndsWith(".part", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)];
 
     /// <summary>Waits until a key exists under the prefix, and returns its bytes.</summary>
