@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using WpblStats.Core.League;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
 
@@ -133,6 +134,19 @@ public sealed class SiteHarness : IAsyncDisposable
 
         await IngestAsync(db => new BoxscoreIngestor(db)
             .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
+    }
+
+    /// <summary>
+    /// Applies an archived page of the league's player directory via the real ingestor.
+    /// It takes no snapshot key: the records decorate players rather than replacing a
+    /// game's rows wholesale, so there is nothing game-scoped to stamp (CONTEXT.md,
+    /// "Provenance"; issue #64).
+    /// </summary>
+    public async Task IngestPlayerDirectoryAsync(string fixtureFileName)
+    {
+        var payload = PlayerDirectoryPayload.Parse(await ReadFixtureAsync(fixtureFileName));
+
+        await IngestAsync(db => new PlayerDirectoryIngestor(db).IngestAsync(payload));
     }
 
     /// <summary>

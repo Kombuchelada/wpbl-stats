@@ -539,7 +539,50 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Bio")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("Birthdate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("HometownCity")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("HometownCountry")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("HometownState")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Instagram")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeagueJersey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeagueName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeagueProfileUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PortraitUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PrimaryPosition")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -551,7 +594,19 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("TikTok")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Twitter")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Uniform")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("YouTube")
                         .IsRequired()
                         .HasColumnType("text");
 

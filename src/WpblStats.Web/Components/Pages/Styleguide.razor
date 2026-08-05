@@ -110,6 +110,35 @@
     </div>
 </section>
 
+<section data-styleguide-identity>
+    <h2>Player identity block</h2>
+    <p>
+        Portrait, name, the identity strip, and socials — both states side by side, because
+        the league publishes a portrait for every signed player and none for anyone else.
+        The portrait here is a local placeholder; on a player page it is hotlinked from the
+        league's CDN, so check that the empty state holds the same square when it fails.
+    </p>
+    <div class="player-identity">
+        <span class="portrait portrait-empty" aria-hidden="true">EL</span>
+        <div>
+            <h1>Example Leader</h1>
+            <p>#5 · Bats R · Throws R · San Francisco Firebells · 2B · Age 29 · New Orleans, Louisiana, USA</p>
+            <ul class="socials">
+                <li><a href="/styleguide">Instagram</a></li>
+                <li><a href="/styleguide">X</a></li>
+                <li><a href="/styleguide">TikTok</a></li>
+            </ul>
+        </div>
+    </div>
+    <p class="player-bio">
+        A paragraph of the league's own prose, at the readable measure prose gets on this
+        site. Half the roster has none of it, which is upstream and not ours to fix.
+    </p>
+    <p class="source-credit">
+        Portrait and biography from <a href="/styleguide">her profile on the league's site</a>.
+    </p>
+</section>
+
 <section data-styleguide-legend>
     <h2>Stat legend</h2>
     <StatLegend Keys="LegendKeys" ShowLeagueLead="true" />

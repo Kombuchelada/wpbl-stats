@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WpblStats.Core.Archive;
 using WpblStats.Core.Domain;
+using WpblStats.Core.League;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
 
@@ -61,6 +62,10 @@ public sealed class ArchiveIngestJob(
                     "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
                 ingested += await IngestNewSnapshotsAsync(
                     "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
+                // Last, and from a different provider: the league's player directory only
+                // decorates players the boxscores above created, so nothing waits on it.
+                ingested += await IngestNewSnapshotsAsync(
+                    "wp/players/", IngestPlayerDirectorySnapshotAsync, stoppingToken);
 
                 if (!caughtUp)
                 {
@@ -174,5 +179,22 @@ public sealed class ArchiveIngestJob(
             .IngestAsync(payload, key, cancellationToken);
 
         return $"game {payload.GameId}";
+    }
+
+    private async Task<string> IngestPlayerDirectorySnapshotAsync(string key, CancellationToken cancellationToken)
+    {
+        var payload = PlayerDirectoryPayload.Parse(await _store.ReadAsync(key, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        var (matched, unmatched) = await new PlayerDirectoryIngestor(
+                scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ILogger<PlayerDirectoryIngestor>>())
+            .IngestAsync(payload, cancellationToken);
+
+        // The two skip counts differ and both matter: records with no Presto id are the
+        // league's own unsigned players, records with one we don't know are players no
+        // game has produced yet.
+        return $"{matched} players updated, {unmatched} unmatched, " +
+               $"{payload.SkippedWithoutStatsId} without a stats id";
     }
 }

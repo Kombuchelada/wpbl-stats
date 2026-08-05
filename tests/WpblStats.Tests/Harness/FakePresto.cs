@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using WpblStats.Capture;
 
 namespace WpblStats.Tests.Harness;
 
@@ -58,6 +59,17 @@ public sealed class FakePresto : IAsyncDisposable
     /// <summary>Dead-man's-switch pings received.</summary>
     public ConcurrentQueue<DateTimeOffset> Pings { get; } = new();
 
+    /// <summary>
+    /// Bodies served for the league's WordPress player directory, one per page in page
+    /// order. That is a second provider on a second host in production; it is served here
+    /// so no test reaches the real marketing site, and left empty by default so a capture
+    /// test that is not about it captures nothing from it.
+    /// </summary>
+    public IList<byte[]> PlayerDirectoryPages { get; } = [];
+
+    /// <summary>Each directory request's page number and user-agent, in order.</summary>
+    public ConcurrentQueue<(int Page, string UserAgent)> PlayerDirectoryRequests { get; } = new();
+
     public int Connections => Volatile.Read(ref _connections);
 
     /// <summary>Known only once the server has bound its port.</summary>
@@ -83,6 +95,19 @@ public sealed class FakePresto : IAsyncDisposable
             presto.Boxscores.TryGetValue(gameId, out var body)
                 ? Results.Bytes(body, "application/json")
                 : Results.NotFound());
+        app.MapGet("/wp-json/wp/v2/wpbl_player", (HttpContext http) =>
+        {
+            var page = int.TryParse(http.Request.Query["page"], out var requested) ? requested : 1;
+            presto.PlayerDirectoryRequests.Enqueue((page, http.Request.Headers.UserAgent.ToString()));
+            if (page < 1 || page > presto.PlayerDirectoryPages.Count)
+                return Results.NotFound();
+
+            // WordPress's own pagination header, which is how capture learns there is a
+            // second page without guessing.
+            http.Response.Headers[LeagueSite.TotalPagesHeader] =
+                presto.PlayerDirectoryPages.Count.ToString();
+            return Results.Bytes(presto.PlayerDirectoryPages[page - 1], "application/json");
+        });
         app.MapGet("/ping", () =>
         {
             presto.Pings.Enqueue(DateTimeOffset.UtcNow);

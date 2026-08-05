@@ -69,6 +69,69 @@
         font-weight: 600;
     }
 
+    /* The player page's identity block: portrait beside the name, stacked on a
+       phone. The portrait is hotlinked from the league's CDN, so the square is
+       fixed here and reserved by width/height in the markup — the layout is the
+       same whether a player has a portrait, has none (the empty state below), or
+       has one the CDN declines to serve, which is a state CSS alone cannot
+       restyle into the empty one. */
+    .player-identity {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: var(--space-md);
+    }
+
+    .player-identity > div {
+        flex: 1 1 20rem;
+    }
+
+    /* The first heading on the page normally opens with space above it; here it
+       sits at the top of a column beside the portrait. */
+    .player-identity h1 {
+        margin-block-start: var(--space-sm);
+    }
+
+    .portrait {
+        border: 1px solid var(--border);
+        border-radius: var(--space-2xs);
+        block-size: 9rem;
+        inline-size: 9rem;
+        object-fit: cover;
+    }
+
+    /* No portrait: her initials on a surface, at the same size, so the layout does
+       not move between a player who has one and a player who does not. */
+    .portrait-empty {
+        align-items: center;
+        background: var(--surface-alt);
+        color: var(--text-muted);
+        display: flex;
+        font-size: var(--text-h1);
+        justify-content: center;
+    }
+
+    .socials {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs) var(--space-md);
+        font-size: var(--text-sm);
+        list-style: none;
+        margin-block: var(--space-xs);
+        padding: 0;
+    }
+
+    /* Prose, so both get a readable measure at the element (see styling.md). */
+    .player-bio {
+        max-inline-size: 65ch;
+    }
+
+    .source-credit {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        max-inline-size: 65ch;
+    }
+
     /* Style guide scaffolding. Swatch and bar values arrive as custom properties
        set inline per item, so colours stay tokens. */
     .swatch-grid,

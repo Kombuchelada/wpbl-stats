@@ -34,6 +34,17 @@ pipeline is one language and one runtime. It is excluded from automatic deploys:
 main never restarts it. Capture restarts are a deliberate, manually timed action taken
 outside game hours.
 
+> Amended by #33: **one loop inside capture contains its failures rather than dying
+> loudly.** The league's WordPress player directory — portraits, bios, hometowns — is
+> captured daily by `PlayerDirectoryCapture` alongside the game loops, and it logs and
+> retries instead of taking the host down. The rule above is not weakened, because it was
+> never about capture as a process: it is about the irreplaceable/replayable line. A missed
+> frame is gone forever; a missed player directory is refetchable tomorrow. Applying the
+> louder policy here would trade live game sockets — the irreplaceable side — for the news
+> that a marketing site was down, which inverts the very ordering this ADR exists to
+> enforce. The archive key shape gains a prefix for the second provider,
+> `wp/players/<stamp>-p<NN>.json`, and it is an interface like the others.
+
 **Ingest moves into the web host** as a hosted `BackgroundService`. The `WpblStats.Ingest`
 Worker deployable retires. Exceptions are contained at the job-loop boundary — .NET's
 default of tearing down the host when a background service throws is explicitly overridden,

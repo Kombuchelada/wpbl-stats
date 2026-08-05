@@ -19,6 +19,7 @@ public sealed class CaptureTests
     private const string ScheduleFixture = "presto-schedule-live.json";
     private const string BoxscoreFixture = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
     private const string FramesFixture = "presto-ws-frames.jsonl";
+    private const string DirectoryFixture = "wp-players-20260805T190528Z.json";
 
     [Fact]
     public async Task RestResponses_AreArchivedExactlyAsServed()
@@ -352,6 +353,68 @@ public sealed class CaptureTests
                 completed_at = game.CompletedAt,
             }),
         });
+
+    [Fact]
+    public async Task ThePlayerDirectory_IsArchivedPageByPage_ExactlyAsServed()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.PlayerDirectoryPages.Add(await FixtureBytesAsync(DirectoryFixture));
+        presto.PlayerDirectoryPages.Add("""[]"""u8.ToArray());
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // Both pages, under one capture stamp, zero-padded so page order is key order.
+        await CaptureHarness.WaitForAsync(
+            () => DirectoryKeys(capture).Count == 2, "both directory pages archived");
+        var keys = DirectoryKeys(capture);
+        Assert.EndsWith("-p01.json", keys[0], StringComparison.Ordinal);
+        Assert.EndsWith("-p02.json", keys[1], StringComparison.Ordinal);
+        Assert.Equal(keys[0][..^"-p01.json".Length], keys[1][..^"-p02.json".Length]);
+        Assert.Equal(presto.PlayerDirectoryPages[0],
+            await File.ReadAllBytesAsync(Path.Combine(capture.WorkingCopy, keys[0])));
+    }
+
+    [Fact]
+    public async Task ThePlayerDirectoryFetch_IdentifiesTheProjectHonestly()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.PlayerDirectoryPages.Add("""[]"""u8.ToArray());
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => !presto.PlayerDirectoryRequests.IsEmpty, "a player directory request");
+
+        // Their robots.txt allows generic agents and names AI crawlers to disallow them;
+        // ours must be neither one of those nor a browser wearing a disguise.
+        Assert.True(presto.PlayerDirectoryRequests.TryDequeue(out var request));
+        var userAgent = request.UserAgent;
+        Assert.Contains("wpbl-stats", userAgent, StringComparison.Ordinal);
+        Assert.Contains("github.com/Kombuchelada/wpbl-stats", userAgent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mozilla", userAgent, StringComparison.OrdinalIgnoreCase);
+        foreach (var crawler in new[] { "ClaudeBot", "GPTBot", "CCBot", "bot/", "spider", "crawler" })
+            Assert.DoesNotContain(crawler, userAgent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ADirectoryFetchThatFails_ArchivesNothingAndLeavesGameCaptureRunning()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Boxscores[GameId] = await FixtureBytesAsync(BoxscoreFixture);
+        // No pages configured: every request 404s, which is what a shape change or a
+        // referer block looks like from here.
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // Stats capture is untouched by it — the whole point of the separate cadence.
+        Assert.Equal(presto.Schedule,
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "rest/games/"));
+        Assert.Empty(DirectoryKeys(capture));
+    }
+
+    private static IReadOnlyList<string> DirectoryKeys(CaptureHarness capture) =>
+        [.. CaptureHarness.Keys(capture.WorkingCopy)
+            .Where(key => key.StartsWith("wp/players/", StringComparison.Ordinal))];
 
     /// <summary>Waits until the dead-man's switch has stopped reporting in.</summary>
     private static async Task WaitUntilQuietAsync(FakePresto presto)

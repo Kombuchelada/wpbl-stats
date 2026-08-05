@@ -18,6 +18,12 @@ public sealed class CaptureOptions
 
     public string WebSocketUrl { get; init; } = "wss://stats.womensprobaseballleague.com/v1/ws";
 
+    /// <summary>
+    /// The league's own marketing site, which is where every biographical field lives —
+    /// a second provider on a second host (issue #33).
+    /// </summary>
+    public string LeagueSiteUrl { get; init; } = "https://www.womensprobaseballleague.com";
+
     /// <summary>Where captured bytes land first. The bucket is canonical; this is the
     /// working copy the sync pushes from (ADR-0003).</summary>
     public string WorkingCopy { get; init; } = "archive";
@@ -27,6 +33,13 @@ public sealed class CaptureOptions
 
     /// <summary>Seconds between REST boxscore snapshots per captured game.</summary>
     public double SnapshotSeconds { get; init; } = 120;
+
+    /// <summary>
+    /// Hours between captures of the league's player directory. Daily: this is roster
+    /// metadata, it changes on the scale of signings, and their robots position asks for
+    /// a reference-use cadence, not a poll. Zero or less turns the capture off.
+    /// </summary>
+    public double PlayerDirectoryHours { get; init; } = 24;
 
     /// <summary>Seconds between disk-to-bucket sync cycles.</summary>
     public double SyncSeconds { get; init; } = 60;
@@ -109,9 +122,11 @@ public sealed class CaptureOptions
         {
             BaseUrl = (capture["BaseUrl"] ?? defaults.BaseUrl).TrimEnd('/'),
             WebSocketUrl = (capture["WebSocketUrl"] ?? defaults.WebSocketUrl).TrimEnd('/'),
+            LeagueSiteUrl = (capture["LeagueSiteUrl"] ?? defaults.LeagueSiteUrl).TrimEnd('/'),
             WorkingCopy = capture["WorkingCopy"] ?? defaults.WorkingCopy,
             PollSeconds = capture.GetValue("PollSeconds", defaults.PollSeconds),
             SnapshotSeconds = capture.GetValue("SnapshotSeconds", defaults.SnapshotSeconds),
+            PlayerDirectoryHours = capture.GetValue("PlayerDirectoryHours", defaults.PlayerDirectoryHours),
             SyncSeconds = capture.GetValue("SyncSeconds", defaults.SyncSeconds),
             LiveSyncSeconds = capture.GetValue("LiveSyncSeconds", defaults.LiveSyncSeconds),
             ReconnectSeconds = capture.GetValue("ReconnectSeconds", defaults.ReconnectSeconds),

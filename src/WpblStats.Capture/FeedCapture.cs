@@ -26,6 +26,9 @@ public static class FeedCapture
             // socket, not through this client, and is meant to stay open for hours.
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
             provider.GetRequiredService<CaptureOptions>()));
+        services.AddSingleton(provider => new LeagueSite(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            provider.GetRequiredService<CaptureOptions>()));
         services.AddSingleton(provider => new Heartbeat(
             new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
             provider.GetRequiredService<CaptureOptions>(),
@@ -39,6 +42,7 @@ public static class FeedCapture
         // Ordering matters: the lock is taken before anything opens a socket.
         services.AddHostedService<WorkingCopyLock>();
         services.AddHostedService<ScheduleWatcher>();
+        services.AddHostedService<PlayerDirectoryCapture>();
         services.AddHostedService<ArchiveSync>();
         return services;
     }

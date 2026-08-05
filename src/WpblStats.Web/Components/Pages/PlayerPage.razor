@@ -15,11 +15,52 @@
               Description="@($"{Display.PlayerLabel(_player)}'s WPBL season stats and game-by-game log.")"
               Path="@($"/players/{PlayerId}")" />
 
-<h1>@Display.PlayerLabel(_player)</h1>
+<div class="player-identity">
+    @if (_player.PortraitUrl.Length > 0)
+    {
+        @* Hotlinked from the league's CDN, deliberately: we hold no copy of their
+           photographs, and the credit line below says whose they are (issue #33). *@
+        <img class="portrait" src="@_player.PortraitUrl" alt="@Display.PlayerLabel(_player)"
+             width="300" height="300" data-player-portrait />
+    }
+    else
+    {
+        @* Half the directory is missing from the feed's universe and a portrait can
+           always be withdrawn, so the empty state is a designed one, not a broken image. *@
+        <span class="portrait portrait-empty" aria-hidden="true" data-player-portrait-empty>@Initials()</span>
+    }
 
-<p data-player-bio>
-    @string.Join(" · ", BioParts())
-</p>
+    <div>
+        <h1>@Display.PlayerLabel(_player)</h1>
+
+        <p data-player-bio>
+            @string.Join(" · ", BioParts())
+        </p>
+
+        @if (_socials.Count > 0)
+        {
+            <ul class="socials" data-player-socials>
+                @foreach (var (platform, url) in _socials)
+                {
+                    <li><a href="@url" rel="nofollow noopener">@platform</a></li>
+                }
+            </ul>
+        }
+    </div>
+</div>
+
+@if (_player.Bio.Length > 0)
+{
+    <p class="player-bio" data-player-prose>@_player.Bio</p>
+}
+
+@if (_player.LeagueProfileUrl.Length > 0)
+{
+    <p class="source-credit" data-player-credit>
+        Portrait and biography from
+        <a href="@_player.LeagueProfileUrl">her profile on the league's site</a>.
+    </p>
+}
 
 @if (_seasonBatting is null && _seasonPitching is null)
 {
@@ -169,6 +210,9 @@
     private IReadOnlyList<DerivedBattingLine> _battingLog = [];
     private IReadOnlyList<DerivedPitchingLine> _pitchingLog = [];
 
+    /// <summary>The platforms she has an account on, built once — the markup asks twice.</summary>
+    private IReadOnlyList<(string Platform, string Url)> _socials = [];
+
     protected override async Task OnInitializedAsync()
     {
         _player = await Db.Players.AsNoTracking().SingleOrDefaultAsync(p => p.ProviderId == PlayerId);
@@ -177,6 +221,8 @@
             Navigation.NotFound();
             return;
         }
+
+        _socials = SocialLinks().ToList();
 
         // Multi-season UI is out of MVP scope (#19), so the page deliberately shows a
         // single season: the player's most recent one, i.e. the highest season id she
@@ -227,10 +273,16 @@
     private MarkupString PitchingRateCell(Func<SeasonPitchingLine, double?> stat) =>
         Display.StatCell(Display.Fixed2(stat(_seasonPitching!)), _leads!.LeadsQualifiedPitchingLow(_seasonPitching!, stat));
 
+    /// <summary>
+    /// The identity strip. What the feed knows comes first — that is what this site is —
+    /// and the league's biography follows it; a player with no directory record simply
+    /// gets the shorter strip she has always had.
+    /// </summary>
     private IEnumerable<string> BioParts()
     {
-        if (_player!.Uniform.Length > 0)
-            yield return $"#{_player.Uniform}";
+        var uniform = _player!.Uniform.Length > 0 ? _player.Uniform : _player.LeagueJersey;
+        if (uniform.Length > 0)
+            yield return $"#{uniform}";
         if (_player.Bats.Length > 0)
             yield return $"Bats {_player.Bats}";
         if (_player.Throws.Length > 0)
@@ -238,6 +290,31 @@
         var team = _seasonBatting?.Team ?? _seasonPitching?.Team;
         if (team is not null)
             yield return Display.TeamLabel(team);
+        if (_player.PrimaryPosition.Length > 0)
+            yield return _player.PrimaryPosition;
+        if (_player.Birthdate is { } birthdate)
+            yield return $"Age {Display.Age(birthdate, DateOnly.FromDateTime(DateTime.UtcNow))}";
+        var hometown = Display.HometownLabel(_player);
+        if (hometown.Length > 0)
+            yield return hometown;
     }
 
+    private IEnumerable<(string Platform, string Url)> SocialLinks()
+    {
+        if (_player!.Instagram.Length > 0)
+            yield return ("Instagram", _player.Instagram);
+        if (_player.Twitter.Length > 0)
+            yield return ("X", _player.Twitter);
+        if (_player.TikTok.Length > 0)
+            yield return ("TikTok", _player.TikTok);
+        if (_player.YouTube.Length > 0)
+            yield return ("YouTube", _player.YouTube);
+    }
+
+    /// <summary>What stands in for a portrait there isn't one of.</summary>
+    private string Initials() =>
+        string.Concat(Display.PlayerLabel(_player!)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2)
+            .Select(word => char.ToUpperInvariant(word[0])));
 }

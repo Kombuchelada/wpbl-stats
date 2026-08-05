@@ -281,7 +281,22 @@ turns up a new one, record it here — code comments cite these items by name.
     name-correction table sourced by hand will always trail. The league's
     `wpbl_player` records are the better naming authority and join on player id exactly
     (see below) — prefer them over the feed for display names, and keep the feed's bytes
-    in the archive and the database as always.
+    in the archive and the database as always. Done: `Display.PlayerLabel` renders
+    `Player.LeagueName` when the directory has a record, and falls back to the curated
+    `PlayerNameCorrections` when it does not.
+18. **The league's `birthdate` field holds two formats.** The same ACF field is stored as
+    `19970730` for some players and `2003-01-16` for others — both in `value`, both in
+    `value_formatted`, no marker distinguishing them. `simple_value_formatted` renders the
+    first as `1997-07-30` and so hides the split rather than resolving it. Parse both
+    exactly; anything that parses as neither is not a date worth publishing an age from.
+19. **The four social fields are free text, and a third of what is in them is not a
+    handle.** They look like URLs but are typed by hand: `https://instagram.com/Rosi del
+    Castillo` (a display name, and not a valid URI), `https://x.com/@-` (a placeholder),
+    `https://www.youtube.com/watch?v=…` (a video, not a channel), `Raineferiapadgham` (a
+    bare word that could be either). Nothing upstream validates them, so anything rendered
+    as a link has to be reduced to a plausible handle first and dropped otherwise — a dead
+    link on a player page is worse than no link. `PlayerDirectoryPayload.Social` is that
+    rule.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
@@ -293,12 +308,14 @@ site, `www.womensprobaseballleague.com`, which is WordPress with an open REST AP
 GET /wp-json/wp/v2/wpbl_player?per_page=100&page=1   # 130 players over two pages
 ```
 
-`X-WP-Total: 130`. No auth. ACF fields arrive inline on each record, each as
-`{value, simple_value_formatted, field: {...}}` — `simple_value_formatted` is
-**rendered HTML** for several fields (`bats` and `throws` come wrapped in
-`<span class="value-item">`, `team_post` as an `<a>`), so strip tags before use; for
-the `headshot` image field it is a full `<img>` tag and the bare attachment id is in
-`value`. Fields present: `headshot`, `bio`, `first_name`, `last_name`,
+`X-WP-Total: 130`, `X-WP-TotalPages: 2` — the header pagination is read rather than
+guessed. No auth. ACF fields arrive inline on each record, each as
+`{value, value_formatted, simple_value_formatted}` — **`value` is the clean scalar and is
+what to read.** `simple_value_formatted` is **rendered HTML** for several fields (`bats`
+and `throws` come wrapped in `<span class="value-item">`, `team_post` as an `<a>`), so it
+is worth reading for exactly one field: `headshot`, where it is a full `<img>` tag holding
+the only copy of the portrait URL — the field's own `value` is the bare attachment id, and
+no endpoint turns that into a URL without a second request per player. Fields present: `headshot`, `bio`, `first_name`, `last_name`,
 `jersey_number`, `primary_position`, `bats`, `throws`, `birthdate`, `country`,
 `state`, `city`, `team_post`, `player_status`, `draft_selection_rank`, `sort_order`,
 `instagram_account`, `twitter_account`, `tiktok_account`, `youtube_account`,
@@ -339,7 +356,18 @@ and the public URLs are `/players/<slug>/` while `guid` still points at the
 **Portrait URLs** are Jetpack CDN links (`i0.wp.com/…/wp-content/uploads/2026/08/<team>-<slug>.webp`)
 with `resize=` variants from 50px to 360px in the `srcset`. Photos are the league's
 copyright; hotlinking leaves the copy on their infrastructure, mirroring to Spaces makes
-one of our own. See issue #33 for that decision.
+one of our own. **Decided (#33): hotlink.** The page points `<img src>` at their CDN, we
+hold no copy of any photograph, and each player page credits and links her profile on
+their site. If they add a referer rule the portraits go and the pages still work — which
+is the cheapest possible way to learn their position, and leaves a data partnership
+(§ "The Presto origin is not directly reachable") worth more than any of this intact.
+
+Captured daily under its own Archive prefix, `wp/players/<stamp>-p<NN>.json`, one object
+per page under one capture stamp — a different provider from the stats feed, so a
+different prefix and a different cadence. It is the one capture loop that contains its own
+failures instead of taking the host down: a missed frame is gone forever, a missed player
+directory is refetchable tomorrow, and killing the process would drop live game sockets to
+report that a marketing site was down.
 
 **Robots and terms.** `robots.txt` is `Allow: /` for generic agents with
 `Content-Signal: search=yes, ai-train=no, use=reference` — "reference" is precisely our

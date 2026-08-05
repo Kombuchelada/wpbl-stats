@@ -21,12 +21,39 @@ public static class Display
     public static string TeamLabel(Team? team) =>
         team is null || team.Name.Length == 0 ? team?.ProviderId ?? "(unknown)" : team.Name;
 
-    // Every player name the site renders comes through here, which is what makes the curated
-    // corrections (PlayerNameCorrections) total: headings, tables, page titles and OG tags alike.
+    // Every player name the site renders comes through here — headings, tables, page titles
+    // and OG tags alike — which is what makes both naming authorities below total.
+    //
+    // The league's own record wins when there is one: it is published by the people who
+    // sign the players, joined on the provider's id, and it is right where the feed is
+    // wrong twice over (mojibake, and plain misspellings — docs/api-recon.md caveats 7 and
+    // 17). The curated corrections stay as the fallback for a player the league's
+    // directory has no record of, or has not been captured for yet.
     public static string PlayerLabel(Player player) =>
-        player.Name.Length == 0
-            ? player.ProviderId
-            : PlayerNameCorrections.Name(player.ProviderId, player.Name);
+        player.LeagueName.Length > 0
+            ? player.LeagueName
+            : player.Name.Length == 0
+                ? player.ProviderId
+                : PlayerNameCorrections.Name(player.ProviderId, player.Name);
+
+    /// <summary>
+    /// Age in completed years on a given day — the birthday having passed decides it, so
+    /// this is a subtraction and a comparison, never a division.
+    /// </summary>
+    public static int Age(DateOnly birthdate, DateOnly asOf)
+    {
+        var age = asOf.Year - birthdate.Year;
+        return asOf < birthdate.AddYears(age) ? age - 1 : age;
+    }
+
+    /// <summary>
+    /// Where she is from, as much of it as the league recorded: city, state and country
+    /// are each missing for some players, and a stray comma reads worse than a short line.
+    /// </summary>
+    public static string HometownLabel(Player player) =>
+        string.Join(", ",
+            new[] { player.HometownCity, player.HometownState, player.HometownCountry }
+                .Where(part => part.Length > 0));
 
     /// <summary>
     /// Prose the provider wrote around player names — play narratives, quarantine reasons.
