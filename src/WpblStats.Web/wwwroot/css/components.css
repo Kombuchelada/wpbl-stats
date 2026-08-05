@@ -72,9 +72,10 @@
     /* The player page's identity block: portrait beside the name, stacked on a
        phone. The portrait is hotlinked from the league's CDN, so the square is
        fixed here and reserved by width/height in the markup — the layout is the
-       same whether a player has a portrait, has none (the empty state below), or
-       has one the CDN declines to serve, which is a state CSS alone cannot
-       restyle into the empty one. */
+       same whether a player has a portrait or has none. A portrait that fails to
+       load is the third case, and CSS cannot reach the browser's broken-image
+       chrome; wwwroot/js/portrait.js swaps that <img> for the empty state below,
+       which is why both states are one shared rule. */
     .player-identity {
         display: flex;
         flex-wrap: wrap;

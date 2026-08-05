@@ -23,6 +23,9 @@
 <body>
     <Routes />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    @* Deferred, and nothing on the page waits for it: it only restyles a hotlinked
+       portrait that failed to load (issue #33). *@
+    <script defer src="@Assets["js/portrait.js"]"></script>
 </body>
 
 </html>

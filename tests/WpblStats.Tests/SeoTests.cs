@@ -9,6 +9,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     private const string GamesSnapshot = "games-index-20260803T031324Z.json";
     private const string SfBosBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
     private const string LaNyBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
+    private const string PlayerDirectory = "wp-players-20260805T190528Z.json";
 
     private const string GameId = "qk2oug9ikob2a1hl";
     private const string SfTeamId = "vhubhz8li07tmgq8";
@@ -34,6 +35,10 @@ public sealed class SeoTests(PostgresFixture postgres)
         await site.IngestGamesIndexAsync(GamesSnapshot);
         await site.IngestBoxscoreAsync(SfBosBoxscore);
         await site.IngestBoxscoreAsync(LaNyBoxscore);
+        // The player page carries a hotlinked portrait in production, so the page type
+        // asserted here has to be the one production serves — see the external-resource
+        // test below, which is the policy that portrait is an exception to.
+        await site.IngestPlayerDirectoryAsync(PlayerDirectory);
         return site;
     }
 
@@ -85,20 +90,41 @@ public sealed class SeoTests(PostgresFixture postgres)
         }
     }
 
+    /// <summary>
+    /// One origin, with exactly one exception: the hotlinked player portrait (#33). That
+    /// exception is carved by role rather than by host — an <c>img.portrait</c> may point
+    /// off-site, and nothing else may — so the league moving their CDN doesn't fail this,
+    /// while a stylesheet, script, or font quietly arriving from elsewhere still does.
+    /// </summary>
     [Fact]
-    public async Task EveryPageType_ReferencesNoExternalOriginResources()
+    public async Task EveryPageType_ReferencesNoExternalOriginResources_ExceptTheHotlinkedPortrait()
     {
         await using var site = await StartFullyIngestedAsync(postgres);
 
+        var portraits = 0;
         foreach (var path in PageTypes)
         {
             var html = await site.GetPageAsync(path);
-            foreach (var url in ResourceUrls(html))
-                Assert.False(
-                    url.StartsWith("http://") || url.StartsWith("https://") || url.StartsWith("//"),
-                    $"{path} references external resource {url}");
+            foreach (var (tag, url) in ResourceUrls(html))
+            {
+                if (!url.StartsWith("http://") && !url.StartsWith("https://") && !url.StartsWith("//"))
+                    continue;
+
+                Assert.True(IsPortrait(tag), $"{path} references external resource {url}");
+                // Hotlinking is a decision about where a copy of their photograph lives,
+                // so it may not be quietly downgraded to plaintext on the way.
+                Assert.StartsWith("https://", url, StringComparison.Ordinal);
+                portraits++;
+            }
         }
+
+        // The page types above include a player who has one, so a portrait that stopped
+        // rendering altogether cannot pass this test by referencing nothing.
+        Assert.Equal(1, portraits);
     }
+
+    private static bool IsPortrait(string tag) =>
+        tag.StartsWith("<img", StringComparison.Ordinal) && tag.Contains("class=\"portrait\"");
 
     [Fact]
     public async Task HomePage_ShowsLeagueLeadersStrip()
@@ -124,7 +150,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     /// Every URL the page asks the browser to fetch: scripts, all link elements except
     /// the canonical annotation, images and media, and inline style url() references.
     /// </summary>
-    private static IEnumerable<string> ResourceUrls(string html)
+    private static IEnumerable<(string Tag, string Url)> ResourceUrls(string html)
     {
         foreach (Match tag in Regex.Matches(html, "<(script|link|img|source|iframe|object|embed|video|audio)\\b[^>]*>"))
         {
@@ -132,19 +158,21 @@ public sealed class SeoTests(PostgresFixture postgres)
                 continue;
             var url = Regex.Match(tag.Value, "(?:src|href|data)=\"([^\"]+)\"");
             if (url.Success)
-                yield return url.Groups[1].Value;
+                yield return (tag.Value, url.Groups[1].Value);
 
             // srcset holds comma-separated "url descriptor" candidates — every one fetches.
             var srcset = Regex.Match(tag.Value, "srcset=\"([^\"]+)\"");
             if (srcset.Success)
                 foreach (var candidate in srcset.Groups[1].Value.Split(','))
-                    yield return candidate.Trim().Split(' ')[0];
+                    yield return (tag.Value, candidate.Trim().Split(' ')[0]);
         }
 
+        // Inline styles and stylesheet imports have no tag to attribute them to, and no
+        // exception either: nothing on this site may fetch CSS or a font off-origin.
         foreach (Match url in Regex.Matches(html, @"url\(\s*['""]?([^'"")\s]+)"))
-            yield return url.Groups[1].Value;
+            yield return ("<style>", url.Groups[1].Value);
 
         foreach (Match import in Regex.Matches(html, @"@import\s+(?:url\()?\s*['""]?([^'"")\s;]+)"))
-            yield return import.Groups[1].Value;
+            yield return ("<style>", import.Groups[1].Value);
     }
 }

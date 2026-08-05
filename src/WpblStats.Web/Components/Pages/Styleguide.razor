@@ -115,9 +115,19 @@
     <p>
         Portrait, name, the identity strip, and socials — both states side by side, because
         the league publishes a portrait for every signed player and none for anyone else.
-        The portrait here is a local placeholder; on a player page it is hotlinked from the
-        league's CDN, so check that the empty state holds the same square when it fails.
+        On a player page the portrait is hotlinked from the league's CDN, so there is a
+        third state: one that fails to load. The image below points at a URL that cannot
+        resolve, so what you should see is the empty tile — that swap is the site's only
+        hand-authored script, and this is where it is visible.
     </p>
+    <div class="player-identity">
+        <img class="portrait" src="/styleguide/no-such-portrait.webp" alt="Example Leader"
+             width="300" height="300" />
+        <div>
+            <h2>A portrait that failed to load</h2>
+            <p>With scripting off, this stays the browser's broken-image chrome — by design.</p>
+        </div>
+    </div>
     <div class="player-identity">
         <span class="portrait portrait-empty" aria-hidden="true">EL</span>
         <div>
