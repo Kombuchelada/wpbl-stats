@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
 
@@ -24,6 +24,7 @@ public sealed class SiteHarness : IAsyncDisposable
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
+    private ServerLogCapture _logs = null!;
 
     private SiteHarness(string connectionString, string archiveRoot, Action<IServiceCollection>? configureServices)
     {
@@ -64,8 +65,12 @@ public sealed class SiteHarness : IAsyncDisposable
 
     private void Start()
     {
+        // A restart is a new host, so it gets a new log: what the previous one faulted on
+        // is not an explanation for anything this one serves.
+        _logs = new ServerLogCapture();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.ConfigureLogging(logging => logging.AddProvider(_logs));
             builder.UseSetting("ConnectionStrings:wpbl", _connectionString);
             // Every harness gets its own archive, so a test that seeds nothing simply has
             // nothing to ingest; the short poll keeps arrival-to-page latency in seconds.
@@ -112,8 +117,7 @@ public sealed class SiteHarness : IAsyncDisposable
     {
         var payload = GamesIndexPayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        await using var db = CreateDbContext();
-        await new GamesIndexIngestor(db).IngestAsync(payload);
+        await IngestAsync(db => new GamesIndexIngestor(db).IngestAsync(payload));
     }
 
     /// <summary>Ingests an archived boxscore payload from Fixtures/ via the real ingestor.</summary>
@@ -121,15 +125,22 @@ public sealed class SiteHarness : IAsyncDisposable
     {
         var payload = BoxscorePayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        await using var db = CreateDbContext();
-        await new BoxscoreIngestor(db).IngestAsync(payload);
+        await IngestAsync(db => new BoxscoreIngestor(db).IngestAsync(payload));
+    }
+
+    /// <summary>
+    /// Runs an ingestor against the running site's own database registration, rather than
+    /// a second one opened alongside it: connections pooled outside the host outlive it,
+    /// and the container every test shares has a connection limit (issue #56).
+    /// </summary>
+    private async Task IngestAsync(Func<WpblDbContext, Task> ingest)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await ingest(scope.ServiceProvider.GetRequiredService<WpblDbContext>());
     }
 
     private static Task<string> ReadFixtureAsync(string fixtureFileName) =>
         File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
-
-    private WpblDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<WpblDbContext>().UseNpgsql(_connectionString).Options);
 
     public Task<string> GetHomePageAsync() => GetPageAsync("/");
 
@@ -144,9 +155,39 @@ public sealed class SiteHarness : IAsyncDisposable
             request.Headers.Add(name, value);
 
         var response = await _client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        return await ReadBodyOrThrowAsync(response, path);
     }
+
+    /// <summary>
+    /// The response body, or a failure that says why there isn't one. A page that throws
+    /// arrives here as a bare 500 with the throw already handled, so the message quotes
+    /// the errors the site logged and the body it answered with — the difference between
+    /// a diagnosable failure and a status code (issue #56).
+    /// </summary>
+    private async Task<string> ReadBodyOrThrowAsync(HttpResponseMessage response, string path)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        if (response.IsSuccessStatusCode)
+            return body;
+
+        // Every error since the site started, not only this request's: which one explains
+        // the failure is the reader's call, and the alternative is quoting none of them.
+        var errors = _logs.Errors;
+        var serverSide = errors.Count == 0
+            ? "The site has logged no errors since it started."
+            : string.Join(Environment.NewLine + Environment.NewLine, errors);
+
+        throw new HttpRequestException(
+            $"GET {path} returned {(int)response.StatusCode} ({response.ReasonPhrase}).{Environment.NewLine}" +
+            $"{Environment.NewLine}{serverSide}{Environment.NewLine}" +
+            $"{Environment.NewLine}Body: {Truncate(body)}",
+            inner: null,
+            response.StatusCode);
+    }
+
+    /// <summary>Enough of an error page to recognise it, without a screenful of markup.</summary>
+    private static string Truncate(string body) =>
+        body.Length <= 2000 ? body : body[..2000] + $"… ({body.Length} characters)";
 
     public Task<HttpResponseMessage> GetAsync(string path) => _client.GetAsync(path);
 
@@ -173,8 +214,7 @@ public sealed class SiteHarness : IAsyncDisposable
             // assertions run over CSS text rather than brotli bytes.
             request.Headers.AcceptEncoding.ParseAdd("identity");
             var response = await _client.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            stylesheets.Add(new Stylesheet(href, await response.Content.ReadAsStringAsync()));
+            stylesheets.Add(new Stylesheet(href, await ReadBodyOrThrowAsync(response, href)));
         }
         return stylesheets;
     }
@@ -183,6 +223,9 @@ public sealed class SiteHarness : IAsyncDisposable
     {
         _client.Dispose();
         await _factory.DisposeAsync();
+        // Disposing the host does not close what Npgsql pooled behind it, and the
+        // container these are all pooled against has a connection limit.
+        PostgresFixture.ClosePooledConnections(_connectionString);
         Directory.Delete(ArchiveRoot, recursive: true);
     }
 }
