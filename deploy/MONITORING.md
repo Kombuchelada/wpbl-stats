@@ -18,6 +18,30 @@ and are live. They go to the DigitalOcean account's own email, because the API r
 address it has not verified — changing where they land means verifying that address at
 DigitalOcean first, then `TF_VAR_alert_email`.
 
+## Why healthchecks.io, and why the uptime monitor is somewhere else
+
+The deciding argument for healthchecks.io was not its free tier but that it is open
+source and self-hostable. This is a watcher for a system meant to run unattended for
+years, and every free tier eventually gets squeezed; if the hosted one changes terms, the
+ping URLs are the only thing a move touches. The free tier being sufficient (three checks
+against a limit of twenty) is convenience, not the reason.
+
+The rest of the shortlist, for whoever revisits this: **Dead Man's Snitch** is the closest
+in spirit but its free tier is one snitch, so three checks is paid from day one. **Cronitor**
+is a good product with no self-host escape hatch and a `?state=` convention that would mean
+editing the scripts to gain nothing. **Uptime Kuma** self-hosted on Homelab is ruled out on
+principle, not price: a watcher must live outside the thing it watches, and Homelab watching
+Homelab's own nightly pull means one power cut takes out the job and the thing that would
+have reported it.
+
+**The uptime monitor is deliberately on a different vendor**, and this is the part that
+looks like an oversight and is not. Better Stack and UptimeRobot both do heartbeats *and*
+inbound probing, so one account could hold all six watchers — and then that vendor's
+outage, or a lost login, blinds every watcher at once, silently, which is the precise
+failure this whole file exists to prevent. Split across two, a vendor failure degrades
+coverage instead of removing it. Consolidating them later would be a downgrade wearing the
+costume of a tidy-up.
+
 ## Why silence is the alert
 
 Every job here is unattended and nightly, and the failure that matters is not "it threw an
