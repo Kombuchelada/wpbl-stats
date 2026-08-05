@@ -109,6 +109,27 @@ fi
 
 log "pulling $SRC -> $DEST$LABEL"
 
+# WHAT THIS RUN PROMISES, AND WHY IT IS NOT "EVERYTHING"
+#   The bucket is not a still photograph. Capture appends an object a minute,
+#   every minute, all season, and a copy-and-verify pass over 5,000-odd objects
+#   takes rather longer than a minute. So "Homelab holds everything the bucket
+#   holds" is a claim no run can ever verify: by the time the check reads the
+#   listing, the bucket has moved on. The first cron run (2026-08-05) spent all
+#   three attempts discovering exactly that, each one failing on a `rest/games`
+#   object written after the copy began, and pinged /fail on a copy that was in
+#   fact perfect.
+#
+#   So the run promises what it can keep: everything the bucket held *when this
+#   run began* is here and matches by checksum. Objects born mid-run are
+#   tomorrow's — the Archive is append-only, so leaving them loses nothing and
+#   the next pull sweeps them up. The copy below still takes whatever it can
+#   get; only the verification is scoped.
+#
+#   Fixed before the first attempt, not per-attempt: a retry re-verifies the
+#   same promise rather than a fresh, later one, which is what lets the loop
+#   converge instead of chasing.
+RUN_START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
 attempts=3
 for attempt in $(seq "$attempts"); do
     # `set -e` would take the whole script down on a failing pipeline before the
@@ -130,18 +151,36 @@ for attempt in $(seq "$attempts"); do
         exit 0
     fi
 
-    if verify_holds "$SRC" "$DEST" "$OUT"; then
-        log "verified: every object in the bucket is here and matches by checksum"
+    if verify_holds "$SRC" "$DEST" "$OUT" "$RUN_START"; then
+        # A check with nothing in scope passes, silently and instantly: rclone
+        # reports "0 differences found" and does not print a matching-files line
+        # at all. That is indistinguishable, in the exit code, from a verified
+        # copy — so a cutoff that excluded the whole Archive (a clock skewed, a
+        # Z dropped, a date format rclone read differently) would verify nothing
+        # and then ping success, which is the one thing the dead-man's switch
+        # exists to prevent. So the run states what the check actually covered
+        # and insists it is the whole bucket-as-of-start. Same guard, and the
+        # same reason, as archive-migrate.sh's.
+        expected="$(object_count "$SRC" "${ARCHIVE_FILTERS[@]}" --min-age "$RUN_START")"
+        matched="$(grep -oE '[0-9]+ matching files' "$OUT" | head -1 | cut -d' ' -f1 || true)"
+        [ -n "${expected:-}" ] && [ "${expected:-0}" -gt 0 ] \
+            || fail "the bucket reports ${expected:-no} objects older than $RUN_START — refusing to call that a verified pull"
+        [ "${matched:-0}" -eq "$expected" ] \
+            || fail "the check covered ${matched:-0} objects but the bucket held $expected at $RUN_START — the verification did not cover the Archive"
+
+        log "verified: all $matched objects the bucket held at $RUN_START are here and match by checksum"
         break
     fi
 
     [ "$attempt" -lt "$attempts" ] \
-        || fail "verification failed after $attempts attempts — the second copy does not hold every object in the bucket"
+        || fail "verification failed after $attempts attempts — the second copy does not hold every object the bucket held at $RUN_START"
 
-    # Capture syncs continuously, so an object can grow between the copy and the
-    # check. Fetch the grown version and re-verify rather than calling a moving
-    # target a corrupt one.
-    log "capture is still syncing, so pulling again (attempt $((attempt + 1)))"
+    # Not a moving target this time — the scope is pinned to RUN_START, so a
+    # difference here is an object that was in the bucket before this run
+    # started and did not arrive intact. A failed transfer is the likely cause
+    # and re-copying is the cure; three of those failing says something real is
+    # wrong and the switch should hear about it.
+    log "verification found real differences, so pulling again (attempt $((attempt + 1)))"
 done
 
 log "the second copy holds $(object_count "$DEST" "${ARCHIVE_FILTERS[@]}") objects"

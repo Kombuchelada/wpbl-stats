@@ -124,10 +124,25 @@ object_count() {
 # `copy` that never deletes leaves Homelab holding more than the bucket.
 #
 # $3 is a scratch file the caller owns; its contents are rclone's report.
+#
+# $4, when given, is a cutoff timestamp (RFC3339, e.g. 2026-08-05T11:30:00Z):
+# only objects modified before it are checked. A caller copying from a bucket
+# that is still being written to needs this, because "everything that is in the
+# bucket" is not a set that holds still long enough to be verified — see
+# archive-pull.sh, which learned it the hard way. Callers verifying a source
+# that cannot change (archive-migrate.sh's frozen copy) pass nothing.
+#
+# rclone stamps a downloaded file with the source object's own modtime, so the
+# cutoff partitions both sides identically and nothing lands in scope on one
+# side but not the other. Absolute times need the trailing Z to be read as UTC;
+# without it rclone reads them in the box's local zone, which on Homelab is
+# seven hours of silently wrong scope.
 verify_holds() {
-    local src="$1" dest="$2" out="$3"
+    local src="$1" dest="$2" out="$3" cutoff="${4:-}"
+    local age=()
+    [ -z "$cutoff" ] || age=(--min-age "$cutoff")
     if rclone check "$src" "$dest" --one-way --checksum \
-            "${ARCHIVE_FILTERS[@]}" --fast-list >"$out" 2>&1; then
+            "${ARCHIVE_FILTERS[@]}" ${age[@]+"${age[@]}"} --fast-list >"$out" 2>&1; then
         return 0
     fi
     log "verification found differences:"

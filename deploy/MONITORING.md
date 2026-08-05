@@ -110,6 +110,57 @@ nothing else — not a kill, not a box that came back from a reboot without capt
 container someone stopped and forgot. Every one of those is silence, and silence is what
 the switch is for.
 
+## The archive-pull switch, proved by firing for real
+
+The other two were proved by inducing the failure. This one went off on its own, on its
+very first cron run (2026-08-05, 04:30 PT), and what it caught was worth catching — just
+not what it appeared to be.
+
+The alert was real and the copy was fine. `archive-pull.sh` verified by asking that
+Homelab hold **every object in the bucket**, checked after the copy finished. But capture
+appends a `rest/games` object every 60 seconds, permanently, and a copy-and-verify pass
+over 5,000-odd objects takes longer than 60 seconds. So the bucket always grew between the
+copy and the check, all three attempts failed on objects minutes old, and the job pinged
+`/fail` over a copy with nothing wrong with it. The retry loop was chasing a target moving
+faster than it could run.
+
+The fix was to the *claim*, not the copy: a run now verifies that everything the bucket
+held **when the run began** is present and matches by checksum, with the cutoff pinned
+before the first attempt so retries re-verify the same promise instead of a fresh one.
+Objects born mid-run are the next night's; the Archive is append-only, so deferring them
+loses nothing.
+
+Two things that fix had to get right, both of which nearly bit:
+
+- **A check with nothing in scope passes.** rclone reports `0 differences found`, prints no
+  matching-files line, and exits 0 — identical, to the caller, to a verified copy. A cutoff
+  that excluded the whole Archive would therefore verify nothing and ping success. So the
+  run now counts what the check actually covered and fails unless it covers the whole
+  bucket-as-of-start.
+- **Absolute times need the trailing `Z`.** Without it rclone reads them in the box's local
+  zone, and on Homelab that is seven hours of silently wrong scope — which would land in
+  the vacuous-pass trap above rather than erroring.
+
+The scoped check is sound because rclone stamps a downloaded file with the source object's
+own modtime, so the cutoff partitions both sides identically; verified against the live
+bucket rather than assumed.
+
+Worth knowing for later: the verification is the slow half, it scales with the *number* of
+objects rather than their bytes, and it is on course to outgrow this check's grace within
+the season. The checksum pass re-hashes every local file, and off Homelab's cold spinning
+disk that measured **~15 minutes for 5,862 objects** — about 155 ms each, seek-bound — on
+an otherwise idle machine (2026-08-05). Extrapolated linearly, the 2-hour grace is reached
+somewhere near 45,000 objects, which at capture's steady 1,440 objects a day is roughly a
+month away.
+
+The failure that arrives with it is not a broken backup but a healthy pull that finishes
+*after* the switch has already paged, which is the kind of alert people learn to ignore.
+Watch the elapsed time in `pull.log` as the season fills the bucket, and re-measure on an
+idle disk rather than trusting this extrapolation — the first two timings taken while
+other work touched the same disk were both wrong, in both directions. Shrinking what gets
+archived is the lever with the better payoff, since it cuts the object count and the bytes
+together: #57.
+
 ## The uptime monitor, proved by stopping the origin
 
 Same rule as the capture switch: an alert nobody has seen fire is a belief. The drill, at
