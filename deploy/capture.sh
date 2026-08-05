@@ -25,6 +25,9 @@
 #   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
 #   ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
 #
+#   Any revision git can resolve — a short sha is fine, and is expanded before it
+#   reaches an image tag.
+#
 #   The token, if any, is read from stdin exactly as deploy.sh reads it: this box
 #   holds no registry credential of its own (deploy/README.md). Without one the
 #   image must already be in the local cache — and `-n` matters there, because
@@ -95,18 +98,22 @@ git_repo() {
 
 log "fetching $SHA"
 git_repo fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
-git_repo rev-parse --quiet --verify "$SHA^{commit}" >/dev/null \
+# Expanded, not just validated. Everything below addresses the commit by its full hash,
+# because CI tags images with the full `github.sha` while git resolves a short one
+# happily: an abbreviated argument would otherwise pass every check here and then fail at
+# the pull, which is halfway through and the least useful place to find out.
+FULL_SHA="$(git_repo rev-parse --quiet --verify "$SHA^{commit}")" \
     || fail "$SHA is not a commit in this repository"
 
 mkdir -p "$STATE_DIR" "$WORKING_COPY"
 # Through a temporary file: a redirect truncates its target before git runs, so
 # a bad commit would leave the box holding an empty stack file describing the
 # capture that is currently running.
-git_repo show "$SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE.part" \
+git_repo show "$FULL_SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE.part" \
     || fail "$SHA has no deploy/docker-compose.capture.yml"
 mv "$COMPOSE_FILE.part" "$COMPOSE_FILE"
 
-export WPBL_CAPTURE_IMAGE="$IMAGE_REPO:sha-$SHA"
+export WPBL_CAPTURE_IMAGE="$IMAGE_REPO:sha-$FULL_SHA"
 log "deploying $WPBL_CAPTURE_IMAGE"
 
 compose() { docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
@@ -153,8 +160,8 @@ STATE="$(docker inspect -f '{{.State.Status}}' "$ID")"
 # Written last, and only here. deploy/README.md tells an operator this file says
 # what capture is actually running; a stamp written before the pull would say it
 # about a deploy that failed at the pull.
-printf '%s\n' "$SHA" > "$STATE_DIR/commit"
+printf '%s\n' "$FULL_SHA" > "$STATE_DIR/commit"
 
-log "capture is running $WPBL_CAPTURE_IMAGE from $SHA"
+log "capture is running $WPBL_CAPTURE_IMAGE from $FULL_SHA"
 log "watch it with: docker compose -p wpbl-capture logs -f"
 log "the dead-man's switch confirms it within a few minutes (deploy/MONITORING.md)"

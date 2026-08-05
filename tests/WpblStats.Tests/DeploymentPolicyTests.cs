@@ -43,6 +43,21 @@ public sealed class DeploymentPolicyTests
         Assert.DoesNotContain("ports:", File.ReadAllText(Path.Combine(Deploy, "docker-compose.capture.yml")));
     }
 
+    [Fact]
+    public void CaptureDeploy_TagsTheImageWithAnExpandedSha_NotTheArgumentAsTyped()
+    {
+        // CI tags images with the full `github.sha`, while `git rev-parse --verify`
+        // resolves an abbreviated one without complaint. Interpolating the argument
+        // straight into the tag therefore builds a script that validates a short sha,
+        // materialises its stack file, and only then fails at the pull — halfway
+        // through a deliberate act taken at an hour with no game on.
+        var script = File.ReadAllText(Path.Combine(Deploy, "capture.sh"));
+
+        Assert.Contains("FULL_SHA=\"$(git_repo rev-parse", script);
+        Assert.Contains("WPBL_CAPTURE_IMAGE=\"$IMAGE_REPO:sha-$FULL_SHA\"", script);
+        Assert.DoesNotContain("sha-$SHA", script);
+    }
+
     /// <summary>The service names a stack file defines, ignoring the prose around them.</summary>
     private static IReadOnlyList<string> Services(string file)
     {
