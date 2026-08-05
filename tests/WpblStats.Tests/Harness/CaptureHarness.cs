@@ -16,10 +16,17 @@ public sealed class CaptureHarness : IAsyncDisposable
 {
     private readonly IHost _host;
 
-    private CaptureHarness(IHost host, string workingCopy, string bucket)
+    /// <summary>
+    /// Whether this harness created the working copy, and so may delete it. A harness
+    /// handed someone else's is borrowing it while that owner is still capturing into it.
+    /// </summary>
+    private readonly bool _ownsWorkingCopy;
+
+    private CaptureHarness(IHost host, string workingCopy, bool ownsWorkingCopy, string bucket)
     {
         _host = host;
         WorkingCopy = workingCopy;
+        _ownsWorkingCopy = ownsWorkingCopy;
         Bucket = bucket;
     }
 
@@ -49,6 +56,7 @@ public sealed class CaptureHarness : IAsyncDisposable
         Action<IServiceCollection>? configureServices = null,
         string? workingCopy = null)
     {
+        var ownsWorkingCopy = workingCopy is null;
         workingCopy ??= Directory.CreateTempSubdirectory("wpbl-capture-").FullName;
         var bucket = Directory.CreateTempSubdirectory("wpbl-bucket-").FullName;
 
@@ -76,7 +84,7 @@ public sealed class CaptureHarness : IAsyncDisposable
         configureServices?.Invoke(builder.Services);
         builder.Services.AddFeedCapture(builder.Configuration);
 
-        return new CaptureHarness(builder.Build(), workingCopy, bucket);
+        return new CaptureHarness(builder.Build(), workingCopy, ownsWorkingCopy, bucket);
     }
 
     public Task StartAsync() => _host.StartAsync();
@@ -137,9 +145,15 @@ public sealed class CaptureHarness : IAsyncDisposable
     {
         await _host.StopAsync();
         _host.Dispose();
+
         // Two harnesses can share a working copy — that is how a duplicate capture is
-        // arranged — so the second one to leave finds it already gone.
-        foreach (var directory in new[] { WorkingCopy, Bucket })
+        // arranged — and `await using` disposes the borrower first, while the owner is
+        // still capturing into it. Deleting it here raced those writes: a recursive
+        // delete enumerates the tree and then removes the root, so a snapshot landing in
+        // between failed the teardown with "Directory not empty". Only the owner deletes,
+        // and it leaves last.
+        var directories = _ownsWorkingCopy ? new[] { WorkingCopy, Bucket } : [Bucket];
+        foreach (var directory in directories)
             if (Directory.Exists(directory))
                 Directory.Delete(directory, recursive: true);
     }
