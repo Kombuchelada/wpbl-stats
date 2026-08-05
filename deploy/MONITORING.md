@@ -102,6 +102,26 @@ to wait.
    Ping URLs are capability URLs — anyone holding one can ping or fail the check. They
    live in the 0600 env files with the other secrets, never in the repository.
 
+   **A check that has never been pinged never alerts.** It sits in `new` indefinitely and
+   looks untroubled, because healthchecks.io has no idea yet what its normal looks like.
+   So "the check isn't red" is not evidence a newly wired job is watched — only the first
+   successful ping moves a check into a state where silence means something. That is the
+   trap waiting for #45 when it wires capture.
+
+   Checks can be inspected without the dashboard: `HEALTHCHECKSIO_RW_API_KEY` in Homelab's
+   `.env` reaches the management API, which is the quickest way to audit that each check's
+   schedule and timezone still match the crontab on the box it watches.
+
+   ```
+   set -a; . .env; set +a
+   curl -fsS -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" https://healthchecks.io/api/v3/checks/
+   ```
+
+   The key is read-**write**, and the verb to be careful with is not delete but **pause**:
+   a paused check goes quiet exactly the way a healthy one does, so pausing one silently
+   removes a watcher without turning anything red. If a check is ever found paused, that
+   is a finding, not a state to resume past.
+
 ### At cutover — the uptime monitor (#46)
 
 2. **An uptime monitor** (UptimeRobot free tier, or equivalent) on
