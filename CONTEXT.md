@@ -76,5 +76,7 @@ The Archive key of the Snapshot a derived row came from — the answer to "which
 response produced this number". It is recorded per game rather than per row, because one
 Snapshot rewrites a game's rows wholesale, and it names the Snapshot whose values the row
 is actually holding, never a superseded one that changed nothing. Bio fields that are not
-game-scoped (a player's uniform, a team's name) have none yet (#64).
+game-scoped (a player's uniform, a team's name) have none yet (#64) — and neither does
+anything from the league's player directory, which is a second provider whose records
+decorate a player rather than rewriting a game's rows, so there is no game to stamp.
 _Avoid_: source, lineage, audit trail

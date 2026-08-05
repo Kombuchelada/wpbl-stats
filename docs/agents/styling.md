@@ -46,6 +46,18 @@ specificity or reaching for `!important`, the rule is in the wrong layer.
 Blazor CSS isolation is not used. The one exception is `MainLayout.razor.css`, which holds
 `#blazor-error-ui` and nothing else. Don't add `.razor.css` files.
 
+## The one script
+
+`wwwroot/js/portrait.js` is the only hand-authored script on the site. It exists because a
+player portrait is hotlinked from the league's CDN (#33) and a failed `<img>` is the one
+state CSS cannot reach — the broken-image chrome is the browser's, drawn inside our own
+reserved square — so it swaps that image for the empty-state tile the server already
+renders for a player with no portrait.
+
+Treat this as a closed set too. A second script wants the same justification: the page must
+be complete and correct without it, it must not block rendering, and there must be no way
+to express it in CSS. ADR-0001 rejected a theme toggle for failing the second of those.
+
 ## `class` is for styling, `data-*` is for tests
 
 **No CSS selector may reference a `data-*` attribute. No test may assert on a `class`.**
