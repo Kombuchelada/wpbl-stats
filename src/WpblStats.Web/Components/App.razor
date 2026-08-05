@@ -4,30 +4,35 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    @* Blazor's routing wants the base tag, but assets may not depend on it: crawlers that
+       ignore it resolve a relative URL against the current directory, so on /leaders/batting
+       every stylesheet is fetched from /leaders/css/ and 404s (#58). Hence the leading slash
+       outside the lookup — inside it, Assets["/css/base.css"] misses and quietly hands back
+       the key with no fingerprint. *@
     <base href="/" />
-    <link rel="icon" href="@Assets["favicon.svg"]" type="image/svg+xml" />
-    <link rel="icon" href="@Assets["favicon.ico"]" sizes="32x32" />
-    <link rel="apple-touch-icon" href="@Assets["apple-touch-icon.png"]" />
+    <link rel="icon" href="/@Assets["favicon.svg"]" type="image/svg+xml" />
+    <link rel="icon" href="/@Assets["favicon.ico"]" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/@Assets["apple-touch-icon.png"]" />
     <ResourcePreloader />
-    <link rel="stylesheet" href="@Assets["css/tokens.css"]" />
-    <link rel="stylesheet" href="@Assets["css/reset.css"]" />
-    <link rel="stylesheet" href="@Assets["css/base.css"]" />
-    <link rel="stylesheet" href="@Assets["css/layout.css"]" />
-    <link rel="stylesheet" href="@Assets["css/components.css"]" />
-    <link rel="stylesheet" href="@Assets["css/utilities.css"]" />
-    <link rel="stylesheet" href="@Assets["WpblStats.Web.styles.css"]" />
+    <link rel="stylesheet" href="/@Assets["css/tokens.css"]" />
+    <link rel="stylesheet" href="/@Assets["css/reset.css"]" />
+    <link rel="stylesheet" href="/@Assets["css/base.css"]" />
+    <link rel="stylesheet" href="/@Assets["css/layout.css"]" />
+    <link rel="stylesheet" href="/@Assets["css/components.css"]" />
+    <link rel="stylesheet" href="/@Assets["css/utilities.css"]" />
+    <link rel="stylesheet" href="/@Assets["WpblStats.Web.styles.css"]" />
     <ImportMap />
     <HeadOutlet />
 </head>
 
 <body>
     <Routes />
-    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="/@Assets["_framework/blazor.web.js"]"></script>
     @* Both deferred, and nothing on the page waits for either: one restyles a hotlinked
        portrait that failed to load (issue #33), the other restates the UTC game times the
        server rendered in the visitor's own zone (issue #63). *@
-    <script defer src="@Assets["js/portrait.js"]"></script>
-    <script defer src="@Assets["js/localtime.js"]"></script>
+    <script defer src="/@Assets["js/portrait.js"]"></script>
+    <script defer src="/@Assets["js/localtime.js"]"></script>
 </body>
 
 </html>

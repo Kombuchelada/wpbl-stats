@@ -123,6 +123,48 @@ public sealed class SeoTests(PostgresFixture postgres)
         Assert.Equal(1, portraits);
     }
 
+    /// <summary>
+    /// Crawlers that ignore <c>&lt;base href="/"&gt;</c> resolve a path-relative asset URL
+    /// against the current directory, so on a nested route like <c>/leaders/batting</c> a
+    /// stylesheet emitted as <c>css/base.css</c> is fetched from <c>/leaders/css/base.css</c>
+    /// and 404s — which is what GPTBot and ClaudeBot were doing to every reference page
+    /// (#58). A browser can't show the bug, so this asserts on the emitted HTML. The
+    /// fingerprint check rides along because the obvious fix, asking the asset collection
+    /// for <c>"/css/base.css"</c>, is a silent miss: it hands back the key unfingerprinted.
+    /// </summary>
+    [Fact]
+    public async Task EveryPageType_EmitsRootRelativeAssetUrls_ThatKeepTheirFingerprint()
+    {
+        await using var site = await StartFullyIngestedAsync(postgres);
+
+        var fingerprinted = 0;
+        foreach (var path in PageTypes)
+        {
+            var html = await site.GetPageAsync(path);
+            foreach (var (tag, url) in ResourceUrls(html))
+            {
+                if (IsPortrait(tag) || url.StartsWith("data:", StringComparison.Ordinal))
+                    continue;
+
+                Assert.StartsWith("/", url, StringComparison.Ordinal);
+
+                // css/base.a1b2c3d4e5.css, and WpblStats.Web.a1b2c3d4e5.styles.css for the
+                // scoped bundle — the pipeline's 10-character content hash, one segment in
+                // from the extension in the first case and two in the second.
+                if (url.EndsWith(".css", StringComparison.Ordinal) || url.EndsWith(".js", StringComparison.Ordinal))
+                {
+                    Assert.Matches(@"\.[a-z0-9]{10}\.", url);
+                    fingerprinted++;
+                }
+            }
+        }
+
+        // Every page carries the six global stylesheets, the scoped-CSS bundle, the Blazor
+        // script and the two deferred ones, so a page that stopped emitting its assets
+        // altogether cannot pass by asserting over nothing.
+        Assert.Equal(10 * PageTypes.Length, fingerprinted);
+    }
+
     private static bool IsPortrait(string tag) =>
         tag.StartsWith("<img", StringComparison.Ordinal) && tag.Contains("class=\"portrait\"");
 
