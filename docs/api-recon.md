@@ -24,7 +24,7 @@ verbatim, alongside normalized fields the proxy derives.
 | `GET /v1/games/<id>/boxscore` | full boxscore, ~82 KB | The substantive payload — see below |
 | `GET /v1/teams` | `{count, teams[]}` — 4 teams | Mostly empty (see caveats) |
 | `GET /v1/teams/<id>` | single team | Richer than the collection entry — has `logo_url`, `rpi_id`, `rpi_value` |
-| `GET /v1/players` | 307 → `/v1/players/` → **404** | No player collection endpoint exists |
+| `GET /v1/players` | 307 → `/v1/players/` → **404** | No player collection endpoint exists — bios and portraits come from the league's WordPress site instead, see below |
 
 Season id for 2026 is `c9sgab9f9yx00z75` ("Womens Pro Baseball League 2026",
 `startDate` 2026-03-01, `endDate` 2026-11-15). Presto classifies the league under
@@ -274,6 +274,82 @@ turns up a new one, record it here — code comments cite these items by name.
     does) therefore holds a websocket open on a finished game indefinitely; `Schedule.ShouldCapture`
     checks finality first for that reason. Match on `final`/`complete` before anything else,
     and never assume the status vocabulary is closed.
+17. **The feed misspells names the league spells correctly.** Beyond the mojibake of
+    caveat 7, the stats feed and the league's own WordPress records disagree on ordinary
+    spelling: `8alsgvzc90ypwphl` has "Maggie Fox" where the league has "Maggie Foxx",
+    same `stats_player_id`. So the corruption is not confined to diacritics, and a
+    name-correction table sourced by hand will always trail. The league's
+    `wpbl_player` records are the better naming authority and join on player id exactly
+    (see below) — prefer them over the feed for display names, and keep the feed's bytes
+    in the archive and the database as always.
+
+## Player bios and portraits: a second source, the league's WordPress site
+
+Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
+`uniform`, `bats`, `throws` — everything biographical lives on the league's marketing
+site, `www.womensprobaseballleague.com`, which is WordPress with an open REST API.
+
+```
+GET /wp-json/wp/v2/wpbl_player?per_page=100&page=1   # 130 players over two pages
+```
+
+`X-WP-Total: 130`. No auth. ACF fields arrive inline on each record, each as
+`{value, simple_value_formatted, field: {...}}` — `simple_value_formatted` is
+**rendered HTML** for several fields (`bats` and `throws` come wrapped in
+`<span class="value-item">`, `team_post` as an `<a>`), so strip tags before use; for
+the `headshot` image field it is a full `<img>` tag and the bare attachment id is in
+`value`. Fields present: `headshot`, `bio`, `first_name`, `last_name`,
+`jersey_number`, `primary_position`, `bats`, `throws`, `birthdate`, `country`,
+`state`, `city`, `team_post`, `player_status`, `draft_selection_rank`, `sort_order`,
+`instagram_account`, `twitter_account`, `tiktok_account`, `youtube_account`,
+`player_news_tag`, and `stats_player_id`. A `player_position` taxonomy is attached
+separately as term ids.
+
+**`stats_player_id` is the Presto player id.** This is the find: an exact join key to
+`boxscore.teams[].players[].id`, published by the league itself. Verified against
+`8alsgvzc90ypwphl` — 29 of 29 boxscore player ids matched a WordPress record. No name
+matching, and therefore none of the fragility that joining on names carries (caveat 7).
+
+Coverage, of all 130 records / of the 60 with `player_status: signed`:
+
+| Field | All 130 | Signed 60 |
+| --- | --- | --- |
+| `stats_player_id` | 66 | **60** |
+| `headshot` | 128 | **60** |
+| `birthdate` | 128 | 60 |
+| `bats` / `throws` | 129 | 60 |
+| `city` / `country` | 125 / 130 | 60 |
+| `bio` (prose paragraph) | 70 | **30** |
+| `instagram_account` | 93 | 42 |
+| `height`, `weight_lb`, `school`, `scouting_report` | **0** | **0** |
+
+The 70 records without a `stats_player_id` are drafted-but-unsigned, undrafted, and
+`drafted_not_signed` players — outside our universe. Every rostered player has both an
+id and a portrait; **bios are the only real gap, and it is upstream** — half the signed
+roster has no bio written, which no amount of care on our side fixes. `height`,
+`weight_lb`, `school` and `scouting_report` are declared ACF fields that are empty for
+every single player, so treat them as nonexistent rather than as data to wait for.
+(`docs/PLAN.md` recorded the league's player explorer as carrying height and hometown;
+hometown yes, height no longer.)
+
+The post type is `wpbl_player` — note that `wp/v2/players` and `wp/v2/player` both 404,
+and the public URLs are `/players/<slug>/` while `guid` still points at the
+`/draft-picks/<slug>/` path the records were created under in November 2025.
+
+**Portrait URLs** are Jetpack CDN links (`i0.wp.com/…/wp-content/uploads/2026/08/<team>-<slug>.webp`)
+with `resize=` variants from 50px to 360px in the `srcset`. Photos are the league's
+copyright; hotlinking leaves the copy on their infrastructure, mirroring to Spaces makes
+one of our own. See issue #33 for that decision.
+
+**Robots and terms.** `robots.txt` is `Allow: /` for generic agents with
+`Content-Signal: search=yes, ai-train=no, use=reference` — "reference" is precisely our
+use, and we are not training on it. But `ClaudeBot`, `GPTBot`, `CCBot`, `Amazonbot`,
+`Google-Extended`, `Bytespider`, `meta-externalagent` and
+`CloudflareBrowserRenderingCrawler` are each `Disallow: /`. Our fetcher is none of
+those; send an honest descriptive user-agent that identifies the project and does not
+impersonate a browser or read as an AI crawler. There is no published terms-of-use page
+(`/terms-of-use/` 404s). This is roster metadata, not live data: fetch it daily at most,
+not per-game.
 
 ## Implications for ingestion
 
@@ -285,8 +361,12 @@ turns up a new one, record it here — code comments cite these items by name.
   `batter_id` without paying 82 KB per poll.
 - Dedupe on `game_id`, but detect ghosts by matchup + start-time proximity, and treat
   `Not Started` with a nonempty sibling as suspect.
-- No player collection endpoint exists, so the player universe has to be accumulated from
-  boxscore `players[]` across games.
+- No player collection endpoint exists **on the proxy**, so the player universe has to be
+  accumulated from boxscore `players[]` across games. Biographical detail — portraits,
+  bios, birthdate, hometown, jersey — comes from the league's WordPress
+  `wpbl_player` records instead, joined on `stats_player_id`. That is a separate source
+  on a separate host with a separate cadence (daily, not per-game); a failure there must
+  not block stats ingestion, and a player with no WordPress record still gets a page.
 
 ## Open questions
 
