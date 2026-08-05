@@ -1,0 +1,200 @@
+{
+ "outdir": "cards",
+ "concurrency": 4,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 136,
+   "height": 188
+  },
+  "no_background": false,
+  "outline": "selective outline",
+  "shading": "detailed shading",
+  "detail": "highly detailed",
+  "view": "side",
+  "text_guidance_scale": 9,
+  "negative_description": "logos, text, letters, words, numbers, team badges, men, male players, watermark"
+ },
+ "specs": [
+  {
+   "name": "card-action-swing-s31",
+   "description": "a baseball trading card, a woman baseball batter mid swing, bat blurred, dirt kicking up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-swing-s77",
+   "description": "a baseball trading card, a woman baseball batter mid swing, bat blurred, dirt kicking up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-pitch-s31",
+   "description": "a baseball trading card, a woman pitcher at the top of her windup, leg raised, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-pitch-s77",
+   "description": "a baseball trading card, a woman pitcher at the top of her windup, leg raised, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-throw-s31",
+   "description": "a baseball trading card, a woman infielder throwing sidearm across the diamond, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-throw-s77",
+   "description": "a baseball trading card, a woman infielder throwing sidearm across the diamond, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-dive-s31",
+   "description": "a baseball trading card, a woman outfielder diving full stretch for a catch, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-dive-s77",
+   "description": "a baseball trading card, a woman outfielder diving full stretch for a catch, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-slide-s31",
+   "description": "a baseball trading card, a woman baserunner sliding into a base in a dust cloud, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-slide-s77",
+   "description": "a baseball trading card, a woman baserunner sliding into a base in a dust cloud, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-catch-high-s31",
+   "description": "a baseball trading card, a woman fielder leaping to catch a ball above the wall, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-catch-high-s77",
+   "description": "a baseball trading card, a woman fielder leaping to catch a ball above the wall, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-bunt-s31",
+   "description": "a baseball trading card, a woman batter squaring around to bunt, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-bunt-s77",
+   "description": "a baseball trading card, a woman batter squaring around to bunt, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-run-s31",
+   "description": "a baseball trading card, a woman baserunner sprinting head down between bases, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-run-s77",
+   "description": "a baseball trading card, a woman baserunner sprinting head down between bases, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-tag-s31",
+   "description": "a baseball trading card, a woman infielder applying a tag at second base, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-tag-s77",
+   "description": "a baseball trading card, a woman infielder applying a tag at second base, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-action-follow-s31",
+   "description": "a baseball trading card, a woman batter watching a home run, bat dropping, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card-action-follow-s77",
+   "description": "a baseball trading card, a woman batter watching a home run, bat dropping, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-bust-cap-s31",
+   "description": "a baseball trading card, a confident woman baseball player, head and shoulders portrait, wearing a cap, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-bust-cap-s77",
+   "description": "a baseball trading card, a confident woman baseball player, head and shoulders portrait, wearing a cap, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-arms-crossed-s31",
+   "description": "a baseball trading card, a woman baseball player standing with arms crossed, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-arms-crossed-s77",
+   "description": "a baseball trading card, a woman baseball player standing with arms crossed, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-bat-shoulder-s31",
+   "description": "a baseball trading card, a woman baseball player with a bat resting on her shoulder, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-bat-shoulder-s77",
+   "description": "a baseball trading card, a woman baseball player with a bat resting on her shoulder, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-glove-up-s31",
+   "description": "a baseball trading card, a woman pitcher holding her glove at her chest, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-glove-up-s77",
+   "description": "a baseball trading card, a woman pitcher holding her glove at her chest, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-helmet-s31",
+   "description": "a baseball trading card, a woman batter in a batting helmet, head and shoulders portrait, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-helmet-s77",
+   "description": "a baseball trading card, a woman batter in a batting helmet, head and shoulders portrait, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-catcher-gear-s31",
+   "description": "a baseball trading card, a woman catcher in full gear holding her mask, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-catcher-gear-s77",
+   "description": "a baseball trading card, a woman catcher in full gear holding her mask, waist up, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-smiling-s31",
+   "description": "a baseball trading card, a smiling woman baseball player, head and shoulders portrait, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-smiling-s77",
+   "description": "a baseball trading card, a smiling woman baseball player, head and shoulders portrait, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card-portrait-serious-s31",
+   "description": "a baseball trading card, a determined woman baseball player staring ahead, head and shoulders portrait, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card-portrait-serious-s77",
+   "description": "a baseball trading card, a determined woman baseball player staring ahead, head and shoulders portrait, plain unmarked uniform, no logos, no lettering, no text, no team insignia, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  }
+ ]
+}

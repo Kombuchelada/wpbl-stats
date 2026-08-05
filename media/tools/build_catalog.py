@@ -37,6 +37,8 @@ icon_rows = "".join(
 scenes = tiles("scenes", listing("scenes"), "scene")
 sprites = tiles("sprites", listing("sprites"), "sprite")
 gifs = tiles("animations", listing("animations", (".gif",)), "gif")
+cards_action = tiles("cards/action", listing("cards/action"), "card")
+cards_portrait = tiles("cards/portrait", listing("cards/portrait"), "card")
 favs = tiles("favicon", [f for f in listing("favicon") if not f.startswith("alt-")], "fav")
 
 html = f"""<!doctype html>
@@ -70,6 +72,8 @@ html = f"""<!doctype html>
   .gif {{ width:136px; }}
   .scene img {{ max-width:100%; border-radius:6px; }}
   .scene {{ width:264px; }}
+  .card img {{ width:136px; border-radius:4px; }}
+  .card {{ width:144px; }}
   .scene img[src*="banner"] {{ width:100%; }}
   code {{ background:#f4f4f5; padding:.1rem .3rem; border-radius:3px;
           font-size:.85em; }}
@@ -100,6 +104,16 @@ logo-free uniforms.</p>
 <h2>Character sprites &mdash; 64&times;64</h2>
 <p class="sub">Animation reference frames, also usable as standalone art.</p>
 <div class="grid">{sprites}</div>
+
+<h2>Trading cards &mdash; portraits</h2>
+<p class="sub">Blank nameplates on purpose: that is where a real player name would be
+composited. Caps are deliberately blank too &mdash; the first pass put letter monograms on
+them that read as real club marks, and those cards were not kept.</p>
+<div class="grid">{cards_portrait}</div>
+
+<h2>Trading cards &mdash; action</h2>
+<p class="sub">Swinging, pitching, diving, sliding, tagging.</p>
+<div class="grid">{cards_action}</div>
 
 <h2>Animations</h2>
 <p class="sub">The spinning ball came from <code>/rotate</code> (8 directions)

@@ -1,0 +1,120 @@
+{
+ "outdir": "cards2",
+ "concurrency": 4,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 136,
+   "height": 188
+  },
+  "no_background": false,
+  "outline": "selective outline",
+  "shading": "detailed shading",
+  "detail": "highly detailed",
+  "view": "side",
+  "text_guidance_scale": 10,
+  "negative_description": "cap logo, letter on cap, monogram, initials, logos, text, letters, words, numbers, team badges, men, male players, watermark"
+ },
+ "specs": [
+  {
+   "name": "card2-black-bust-s31",
+   "description": "a baseball trading card, a Black woman baseball player, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-black-bust-s77",
+   "description": "a baseball trading card, a Black woman baseball player, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-latina-bat-s31",
+   "description": "a baseball trading card, a Latina woman baseball player with a bat on her shoulder, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-latina-bat-s77",
+   "description": "a baseball trading card, a Latina woman baseball player with a bat on her shoulder, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-asian-glove-s31",
+   "description": "a baseball trading card, an East Asian woman pitcher holding her glove, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-asian-glove-s77",
+   "description": "a baseball trading card, an East Asian woman pitcher holding her glove, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-southasian-arms-s31",
+   "description": "a baseball trading card, a South Asian woman baseball player with arms crossed, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-southasian-arms-s77",
+   "description": "a baseball trading card, a South Asian woman baseball player with arms crossed, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-short-hair-s31",
+   "description": "a baseball trading card, a woman baseball player with short cropped hair, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-short-hair-s77",
+   "description": "a baseball trading card, a woman baseball player with short cropped hair, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-older-s31",
+   "description": "a baseball trading card, a veteran woman baseball player in her late thirties, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-older-s77",
+   "description": "a baseball trading card, a veteran woman baseball player in her late thirties, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-braids-s31",
+   "description": "a baseball trading card, a Black woman baseball player with braided hair, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-braids-s77",
+   "description": "a baseball trading card, a Black woman baseball player with braided hair, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-freckles-s31",
+   "description": "a baseball trading card, a red haired woman baseball player with freckles, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-freckles-s77",
+   "description": "a baseball trading card, a red haired woman baseball player with freckles, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-catcher-s31",
+   "description": "a baseball trading card, a woman catcher in chest protector holding her mask, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-catcher-s77",
+   "description": "a baseball trading card, a woman catcher in chest protector holding her mask, waist up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  },
+  {
+   "name": "card2-helmet-s31",
+   "description": "a baseball trading card, a woman batter in a plain batting helmet, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 31
+  },
+  {
+   "name": "card2-helmet-s77",
+   "description": "a baseball trading card, a woman batter in a plain batting helmet, head and shoulders portrait, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, soft studio background",
+   "seed": 77
+  }
+ ]
+}

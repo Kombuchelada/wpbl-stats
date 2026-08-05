@@ -67,6 +67,10 @@ set look like a set.
 **Generate at the size you intend to use.** 32×32 art is legible at 32×32; the same design
 rendered at 64 and scaled down is mush.
 
+**Both canvas dimensions must be divisible by 4.** A 136×190 card is rejected with a 422
+naming the nearest legal height. Nothing is billed for the rejection, so this costs a round
+trip rather than generations.
+
 **Prompt the subject to fill the frame.** Coverage below ~90% of the canvas is the single
 biggest cause of an icon fading out at 16px, and it is invisible until you look at it small.
 
@@ -103,6 +107,16 @@ animation the site actually needs.
   close enough to real MLB clubs to be a problem for a site whose footer says it is
   unaffiliated. Ask for plain uniforms explicitly and put logos and text in
   `negative_description`; then look at the result, because it still slips numbers in.
+- **Name the cap separately.** Asking for plain uniforms is not enough on a portrait — the
+  first card run put an NY, a B and a P on the caps anyway. `plain solid colour cap with a
+  completely blank front, no letter on the cap` in the prompt, plus `cap logo, letter on
+  cap, monogram, initials` in `negative_description`, is what actually cleared them.
+- **Ask for the players you want.** Left alone the model draws one face over and over. The
+  portrait set names skin tone, hair and age per prompt, which is both more representative
+  of a real league and more useful as placeholder art.
+- **Leave nameplates blank.** Card frames come back with an empty plate when asked, which is
+  the useful form: real names get composited on later. Any text the model writes itself is
+  gibberish at this resolution.
 - Prefer `hero2-*` over any superseded `hero-*` scene. The three that failed both rules
   were deleted rather than kept.
 
@@ -112,6 +126,7 @@ animation the site actually needs.
 favicon/     11 candidate marks, PNG + losslessly vectorised SVG
              (alt-fill-green.png is the highest-contrast option at 16px, unpicked)
 icons/       42 section symbols x 2 seeds — nav, stat sections, empty/error states
+cards/       136x188 trading cards, blank nameplates — action/ and portrait/
 scenes/      hero art, banners, and two seamless textures
 sprites/     64x64 characters, also the animation reference frames
 animations/  GIFs, with every source frame under frames/
@@ -120,4 +135,5 @@ tools/       the batch runner, the favicon builder, and every prompt used
 
 ## Cost
 
-237 generations. 42 of them were the Bitforge dead end.
+293 generations. 42 of them were the Bitforge dead end, and 16 were the first card
+portraits, which were dropped for the cap monograms described above.
