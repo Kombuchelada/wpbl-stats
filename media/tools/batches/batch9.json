@@ -1,0 +1,189 @@
+{
+ "outdir": "hero",
+ "concurrency": 3,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "outline": "selective outline",
+  "view": "side",
+  "text_guidance_scale": 8,
+  "seed": 12
+ },
+ "specs": [
+  {
+   "name": "hero-stadium-night",
+   "description": "a baseball stadium at night, floodlight towers, glowing green field, crowd in the stands",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-field-above",
+   "description": "a full baseball field seen from high above, green outfield, tan infield diamond",
+   "image_size": {
+    "width": 160,
+    "height": 160
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-dugout",
+   "description": "a baseball dugout interior, bench, bats on a rack, players sitting",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-plate",
+   "description": "a catcher crouching behind home plate with an umpire, side view",
+   "image_size": {
+    "width": 160,
+    "height": 120
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-crowd",
+   "description": "a stadium crowd in the stands cheering, rows of colourful seats",
+   "image_size": {
+    "width": 200,
+    "height": 100
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-ball-sky",
+   "description": "a white baseball flying through a blue sky with clouds",
+   "image_size": {
+    "width": 128,
+    "height": 128
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-scoreboard",
+   "description": "a large retro stadium scoreboard with amber digits and a clock",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-sunset",
+   "description": "a baseball field at golden hour, long shadows, empty bleachers",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-pennants",
+   "description": "a row of four coloured triangular pennant flags on a wire",
+   "image_size": {
+    "width": 200,
+    "height": 80
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-mound",
+   "description": "a pitchers mound with a rosin bag, close up, tan dirt",
+   "image_size": {
+    "width": 128,
+    "height": 128
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-glove-ball",
+   "description": "a worn leather baseball glove with a ball resting in it, on grass",
+   "image_size": {
+    "width": 128,
+    "height": 128
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-bats-rack",
+   "description": "a wooden rack holding a row of baseball bats",
+   "image_size": {
+    "width": 128,
+    "height": 128
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "tile-grass",
+   "description": "a seamless top down green grass texture with mowing stripes",
+   "image_size": {
+    "width": 64,
+    "height": 64
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "tile-dirt",
+   "description": "a seamless top down brown infield dirt texture",
+   "image_size": {
+    "width": 64,
+    "height": 64
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "banner-wide",
+   "description": "a wide panoramic baseball field skyline at dusk, pixel art banner",
+   "image_size": {
+    "width": 320,
+    "height": 80
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  },
+  {
+   "name": "hero-trophy-case",
+   "description": "a championship trophy on a pedestal with spotlights",
+   "image_size": {
+    "width": 128,
+    "height": 128
+   },
+   "no_background": false,
+   "shading": "detailed shading",
+   "detail": "highly detailed"
+  }
+ ]
+}

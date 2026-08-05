@@ -1,0 +1,45 @@
+{
+ "outdir": "wave5",
+ "concurrency": 3,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 64,
+   "height": 64
+  },
+  "no_background": true,
+  "outline": "single color black outline",
+  "shading": "basic shading",
+  "detail": "medium detail",
+  "view": "side",
+  "direction": "east",
+  "text_guidance_scale": 9,
+  "seed": 4
+ },
+ "specs": [
+  {
+   "name": "ref-batter",
+   "description": "a woman baseball batter in a white uniform holding a bat, side view, full body"
+  },
+  {
+   "name": "ref-pitcher",
+   "description": "a woman baseball pitcher in a blue uniform standing on a mound, side view, full body"
+  },
+  {
+   "name": "ref-runner",
+   "description": "a woman baseball player in a white uniform running, side view, full body"
+  },
+  {
+   "name": "ref-fielder",
+   "description": "a woman baseball fielder with a glove raised, side view, full body"
+  },
+  {
+   "name": "ref-ball",
+   "description": "a white baseball with bold red stitching, centered"
+  },
+  {
+   "name": "ref-pennant",
+   "description": "a blue triangular pennant flag on a tall pole"
+  }
+ ]
+}

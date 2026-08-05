@@ -1,5 +1,9 @@
 .git/
 archive/
+# Source art for assets that have already been built into wwwroot. The build
+# never reads it, and leaving it in would rebuild every layer whenever a new
+# icon is generated.
+media/
 **/bin/
 **/obj/
 docker-compose.yml

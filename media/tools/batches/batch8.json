@@ -1,0 +1,70 @@
+{
+ "outdir": "rot",
+ "concurrency": 3,
+ "defaults": {
+  "endpoint": "/rotate",
+  "image_size": {
+   "width": 64,
+   "height": 64
+  },
+  "image_guidance_scale": 3
+ },
+ "specs": [
+  {
+   "name": "rot-ball-0-south",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "south",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-1-south-west",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "south-west",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-2-west",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "west",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-3-north-west",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "north-west",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-4-north",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "north",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-5-north-east",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "north-east",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-6-east",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "east",
+   "seed": 4
+  },
+  {
+   "name": "rot-ball-7-south-east",
+   "from_image_file": "wave5/ref-ball.png",
+   "from_direction": "south",
+   "to_direction": "south-east",
+   "seed": 4
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "outdir": "anim",
+ "concurrency": 2,
+ "defaults": {
+  "endpoint": "/animate-with-text",
+  "image_size": {
+   "width": 64,
+   "height": 64
+  },
+  "n_frames": 8,
+  "view": "side",
+  "direction": "east",
+  "text_guidance_scale": 8,
+  "seed": 4
+ },
+ "specs": [
+  {
+   "name": "anim-swing",
+   "description": "a woman baseball batter in a white uniform",
+   "action": "swinging a baseball bat",
+   "reference_image_file": "wave5/ref-batter.png"
+  },
+  {
+   "name": "anim-pitch",
+   "description": "a woman baseball pitcher in a blue uniform",
+   "action": "throwing a pitch overhand",
+   "reference_image_file": "wave5/ref-pitcher.png"
+  },
+  {
+   "name": "anim-run",
+   "description": "a woman baseball player in a white uniform",
+   "action": "running",
+   "reference_image_file": "wave5/ref-runner.png"
+  },
+  {
+   "name": "anim-catch",
+   "description": "a woman baseball fielder with a glove",
+   "action": "catching a ball above her head",
+   "reference_image_file": "wave5/ref-fielder.png"
+  },
+  {
+   "name": "anim-wave",
+   "description": "a blue triangular pennant flag on a pole",
+   "action": "waving in the wind",
+   "reference_image_file": "wave5/ref-pennant.png"
+  },
+  {
+   "name": "anim-spin",
+   "description": "a white baseball with red stitching",
+   "action": "spinning around",
+   "reference_image_file": "wave5/ref-ball.png"
+  }
+ ]
+}

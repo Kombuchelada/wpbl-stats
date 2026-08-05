@@ -1,0 +1,187 @@
+{
+ "outdir": "wave2",
+ "concurrency": 5,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 32,
+   "height": 32
+  },
+  "no_background": true,
+  "outline": "single color black outline",
+  "shading": "flat shading",
+  "detail": "low detail",
+  "view": "side",
+  "text_guidance_scale": 9
+ },
+ "specs": [
+  {
+   "name": "batball-s11",
+   "description": "a wooden baseball bat and a white baseball crossed in an X, bold simple emblem",
+   "seed": 11
+  },
+  {
+   "name": "batball-s23",
+   "description": "a wooden baseball bat and a white baseball crossed in an X, bold simple emblem",
+   "seed": 23
+  },
+  {
+   "name": "batball-s42",
+   "description": "a wooden baseball bat and a white baseball crossed in an X, bold simple emblem",
+   "seed": 42
+  },
+  {
+   "name": "batball-s88",
+   "description": "a wooden baseball bat and a white baseball crossed in an X, bold simple emblem",
+   "seed": 88
+  },
+  {
+   "name": "bats-s11",
+   "description": "two wooden baseball bats crossed in an X, bold simple emblem",
+   "seed": 11
+  },
+  {
+   "name": "bats-s23",
+   "description": "two wooden baseball bats crossed in an X, bold simple emblem",
+   "seed": 23
+  },
+  {
+   "name": "bats-s42",
+   "description": "two wooden baseball bats crossed in an X, bold simple emblem",
+   "seed": 42
+  },
+  {
+   "name": "bats-s88",
+   "description": "two wooden baseball bats crossed in an X, bold simple emblem",
+   "seed": 88
+  },
+  {
+   "name": "diamond-s11",
+   "description": "a baseball diamond infield seen from above, green grass brown dirt, white baselines",
+   "seed": 11,
+   "view": "high top-down"
+  },
+  {
+   "name": "diamond-s23",
+   "description": "a baseball diamond infield seen from above, green grass brown dirt, white baselines",
+   "seed": 23,
+   "view": "high top-down"
+  },
+  {
+   "name": "diamond-s42",
+   "description": "a baseball diamond infield seen from above, green grass brown dirt, white baselines",
+   "seed": 42,
+   "view": "high top-down"
+  },
+  {
+   "name": "diamond-s88",
+   "description": "a baseball diamond infield seen from above, green grass brown dirt, white baselines",
+   "seed": 88,
+   "view": "high top-down"
+  },
+  {
+   "name": "scoreboard-s11",
+   "description": "a retro baseball scoreboard, dark panel with glowing amber numbers",
+   "seed": 11
+  },
+  {
+   "name": "scoreboard-s23",
+   "description": "a retro baseball scoreboard, dark panel with glowing amber numbers",
+   "seed": 23
+  },
+  {
+   "name": "scoreboard-s42",
+   "description": "a retro baseball scoreboard, dark panel with glowing amber numbers",
+   "seed": 42
+  },
+  {
+   "name": "scoreboard-s88",
+   "description": "a retro baseball scoreboard, dark panel with glowing amber numbers",
+   "seed": 88
+  },
+  {
+   "name": "batbars-s11",
+   "description": "three wooden baseball bats standing upright in a row like a rising bar chart",
+   "seed": 11
+  },
+  {
+   "name": "batbars-s23",
+   "description": "three wooden baseball bats standing upright in a row like a rising bar chart",
+   "seed": 23
+  },
+  {
+   "name": "batbars-s42",
+   "description": "three wooden baseball bats standing upright in a row like a rising bar chart",
+   "seed": 42
+  },
+  {
+   "name": "batbars-s88",
+   "description": "three wooden baseball bats standing upright in a row like a rising bar chart",
+   "seed": 88
+  },
+  {
+   "name": "ballbars-s11",
+   "description": "a white baseball resting on top of three rising blue bar chart columns, minimal",
+   "seed": 11,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "ballbars-s23",
+   "description": "a white baseball resting on top of three rising blue bar chart columns, minimal",
+   "seed": 23,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "ballbars-s42",
+   "description": "a white baseball resting on top of three rising blue bar chart columns, minimal",
+   "seed": 42,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "ballbars-s88",
+   "description": "a white baseball resting on top of three rising blue bar chart columns, minimal",
+   "seed": 88,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "ball-s11",
+   "description": "a white baseball with bold red stitching, centered, simple and iconic",
+   "seed": 11
+  },
+  {
+   "name": "ball-s23",
+   "description": "a white baseball with bold red stitching, centered, simple and iconic",
+   "seed": 23
+  },
+  {
+   "name": "ball-s42",
+   "description": "a white baseball with bold red stitching, centered, simple and iconic",
+   "seed": 42
+  },
+  {
+   "name": "ball-s88",
+   "description": "a white baseball with bold red stitching, centered, simple and iconic",
+   "seed": 88
+  },
+  {
+   "name": "wmono-s11",
+   "description": "a bold letter W on a white baseball with red stitching, emblem",
+   "seed": 11
+  },
+  {
+   "name": "wmono-s23",
+   "description": "a bold letter W on a white baseball with red stitching, emblem",
+   "seed": 23
+  },
+  {
+   "name": "wmono-s42",
+   "description": "a bold letter W on a white baseball with red stitching, emblem",
+   "seed": 42
+  },
+  {
+   "name": "wmono-s88",
+   "description": "a bold letter W on a white baseball with red stitching, emblem",
+   "seed": 88
+  }
+ ]
+}

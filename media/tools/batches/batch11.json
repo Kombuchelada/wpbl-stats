@@ -1,0 +1,106 @@
+{
+ "outdir": "hero2",
+ "concurrency": 3,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "no_background": false,
+  "outline": "selective outline",
+  "shading": "detailed shading",
+  "detail": "highly detailed",
+  "view": "side",
+  "text_guidance_scale": 9,
+  "seed": 21
+ },
+ "specs": [
+  {
+   "name": "hero2-dugout",
+   "description": "a dugout interior with women baseball players in plain unmarked uniforms, no logos, no lettering, no team insignia, no text sitting on a bench, bats on a rack",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-plate",
+   "description": "a woman catcher crouching behind home plate with a woman umpire, plain unmarked uniforms, no logos, no lettering, no team insignia, no text, side view",
+   "image_size": {
+    "width": 160,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-sunset",
+   "description": "a woman baseball player alone on a field at golden hour, long shadows, plain unmarked uniforms, no logos, no lettering, no team insignia, no text",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-batter",
+   "description": "a woman baseball batter at the plate mid swing, plain unmarked uniforms, no logos, no lettering, no team insignia, no text, side view",
+   "image_size": {
+    "width": 160,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-pitcher",
+   "description": "a woman pitcher on the mound in windup, plain unmarked uniforms, no logos, no lettering, no team insignia, no text, side view",
+   "image_size": {
+    "width": 160,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-celebrate",
+   "description": "women baseball players celebrating together on the field, plain unmarked uniforms, no logos, no lettering, no team insignia, no text",
+   "image_size": {
+    "width": 200,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-infield",
+   "description": "four women infielders in position on a diamond, plain unmarked uniforms, no logos, no lettering, no team insignia, no text, seen from above",
+   "image_size": {
+    "width": 160,
+    "height": 160
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-slide",
+   "description": "a woman baserunner sliding into a base in a dust cloud, plain unmarked uniforms, no logos, no lettering, no team insignia, no text, side view",
+   "image_size": {
+    "width": 160,
+    "height": 120
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-highfive",
+   "description": "two women baseball players high fiving, plain unmarked uniforms, no logos, no lettering, no team insignia, no text",
+   "image_size": {
+    "width": 128,
+    "height": 128
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  },
+  {
+   "name": "hero2-bench",
+   "description": "women baseball players watching from the dugout rail, plain unmarked uniforms, no logos, no lettering, no team insignia, no text",
+   "image_size": {
+    "width": 200,
+    "height": 100
+   },
+   "negative_description": "logos, text, letters, numbers, team badges, men, male players"
+  }
+ ]
+}

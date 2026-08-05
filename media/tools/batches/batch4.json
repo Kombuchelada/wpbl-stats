@@ -1,0 +1,66 @@
+{
+ "outdir": "wave4",
+ "concurrency": 4,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 32,
+   "height": 32
+  },
+  "no_background": true,
+  "outline": "single color black outline",
+  "shading": "flat shading",
+  "detail": "low detail",
+  "text_guidance_scale": 9
+ },
+ "specs": [
+  {
+   "name": "fill-s3",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 3,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s17",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 17,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s29",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 29,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s44",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 44,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s58",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 58,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s71",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 71,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s90",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 90,
+   "view": "high top-down"
+  },
+  {
+   "name": "fill-s102",
+   "description": "a baseball diamond infield seen from above, tan dirt and white baselines, filling the entire frame edge to edge, bold and simple",
+   "seed": 102,
+   "view": "high top-down"
+  }
+ ]
+}

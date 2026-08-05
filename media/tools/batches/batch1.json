@@ -1,0 +1,42 @@
+{
+  "outdir": "wave1",
+  "concurrency": 5,
+  "defaults": {
+    "endpoint": "/generate-image-pixflux",
+    "image_size": { "width": 32, "height": 32 },
+    "no_background": true,
+    "outline": "single color black outline",
+    "shading": "flat shading",
+    "detail": "low detail",
+    "view": "side",
+    "text_guidance_scale": 9,
+    "seed": 7
+  },
+  "specs": [
+    { "name": "01-ball",          "description": "a white baseball with red stitching, centered, filling the frame" },
+    { "name": "02-stitch-macro",  "description": "extreme close up of red baseball stitching on white leather, bold curved seam" },
+    { "name": "03-glove",         "description": "a brown leather baseball catchers mitt, front view" },
+    { "name": "04-bat-ball",      "description": "a wooden baseball bat crossed with a white baseball" },
+    { "name": "05-crossed-bats",  "description": "two wooden baseball bats crossed in an X" },
+    { "name": "06-home-plate",    "description": "a white home plate pentagon on dirt, bold silhouette" },
+    { "name": "07-batter",        "description": "silhouette of a woman baseball batter swinging a bat" },
+    { "name": "08-pitcher",       "description": "silhouette of a woman baseball pitcher in windup" },
+    { "name": "09-diamond",       "description": "a baseball diamond infield seen from above, green grass and brown dirt", "view": "high top-down" },
+    { "name": "10-scoreboard",    "description": "a retro baseball scoreboard with glowing numbers" },
+    { "name": "11-scorecard",     "description": "a paper baseball scorecard grid with pencil marks" },
+    { "name": "12-bat-bars",      "description": "a bar chart where the bars are wooden baseball bats standing upright" },
+    { "name": "13-ball-chart",    "description": "a white baseball with a rising blue line graph trailing behind it" },
+    { "name": "14-cap",           "description": "a blue baseball cap, side view" },
+    { "name": "15-mask",          "description": "a baseball catchers mask, front view" },
+    { "name": "16-trophy",        "description": "a golden championship trophy cup" },
+    { "name": "17-pennant",       "description": "a blue triangular baseball pennant flag on a pole" },
+    { "name": "18-w-monogram",    "description": "the bold letter W on a white baseball with red stitching" },
+    { "name": "19-base",          "description": "a white square baseball base bag on brown dirt" },
+    { "name": "20-jersey",        "description": "back of a white baseball jersey with a large number" },
+
+    { "name": "21-ball-blue",     "description": "a baseball with blue stitching on white leather, minimal", "color_image_file": "palette.png" },
+    { "name": "22-diamond-blue",  "description": "a baseball diamond infield from above, blue and white, minimal geometric", "view": "high top-down", "color_image_file": "palette.png" },
+    { "name": "23-ball-bars-blue","description": "a white baseball above three blue bar chart columns, minimal", "color_image_file": "palette.png" },
+    { "name": "24-plate-blue",    "description": "a white home plate pentagon outlined in blue, flat geometric, minimal", "color_image_file": "palette.png" }
+  ]
+}

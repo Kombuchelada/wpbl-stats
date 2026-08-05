@@ -1,0 +1,453 @@
+{
+ "outdir": "wave3",
+ "concurrency": 5,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 32,
+   "height": 32
+  },
+  "no_background": true,
+  "outline": "single color black outline",
+  "shading": "flat shading",
+  "detail": "low detail",
+  "view": "side",
+  "text_guidance_scale": 9
+ },
+ "specs": [
+  {
+   "name": "hitting-s5",
+   "description": "a wooden baseball bat mid-swing striking a white ball, motion lines",
+   "seed": 5
+  },
+  {
+   "name": "hitting-s61",
+   "description": "a wooden baseball bat mid-swing striking a white ball, motion lines",
+   "seed": 61
+  },
+  {
+   "name": "pitching-s5",
+   "description": "a white baseball flying with a motion trail behind it",
+   "seed": 5
+  },
+  {
+   "name": "pitching-s61",
+   "description": "a white baseball flying with a motion trail behind it",
+   "seed": 61
+  },
+  {
+   "name": "fielding-s5",
+   "description": "a brown leather baseball glove catching a white ball",
+   "seed": 5
+  },
+  {
+   "name": "fielding-s61",
+   "description": "a brown leather baseball glove catching a white ball",
+   "seed": 61
+  },
+  {
+   "name": "baserunning-s5",
+   "description": "a running shoe cleat sliding into a white base bag, dust cloud",
+   "seed": 5
+  },
+  {
+   "name": "baserunning-s61",
+   "description": "a running shoe cleat sliding into a white base bag, dust cloud",
+   "seed": 61
+  },
+  {
+   "name": "catching-s5",
+   "description": "a baseball catchers mask, front view, bold simple",
+   "seed": 5
+  },
+  {
+   "name": "catching-s61",
+   "description": "a baseball catchers mask, front view, bold simple",
+   "seed": 61
+  },
+  {
+   "name": "batting-order-s5",
+   "description": "a paper lineup card with a list of names, clipboard",
+   "seed": 5
+  },
+  {
+   "name": "batting-order-s61",
+   "description": "a paper lineup card with a list of names, clipboard",
+   "seed": 61
+  },
+  {
+   "name": "strike-zone-s5",
+   "description": "a rectangular strike zone grid outline above a white home plate",
+   "seed": 5
+  },
+  {
+   "name": "strike-zone-s61",
+   "description": "a rectangular strike zone grid outline above a white home plate",
+   "seed": 61
+  },
+  {
+   "name": "spray-chart-s5",
+   "description": "a baseball field from above with scattered dots",
+   "seed": 5,
+   "view": "high top-down"
+  },
+  {
+   "name": "spray-chart-s61",
+   "description": "a baseball field from above with scattered dots",
+   "seed": 61,
+   "view": "high top-down"
+  },
+  {
+   "name": "velocity-s5",
+   "description": "a radar speed gun pointing right, showing a number",
+   "seed": 5
+  },
+  {
+   "name": "velocity-s61",
+   "description": "a radar speed gun pointing right, showing a number",
+   "seed": 61
+  },
+  {
+   "name": "splits-s5",
+   "description": "a round pie chart split into blue and grey wedges",
+   "seed": 5,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "splits-s61",
+   "description": "a round pie chart split into blue and grey wedges",
+   "seed": 61,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "home-diamond-s5",
+   "description": "a baseball diamond infield from above, green and tan",
+   "seed": 5,
+   "view": "high top-down"
+  },
+  {
+   "name": "home-diamond-s61",
+   "description": "a baseball diamond infield from above, green and tan",
+   "seed": 61,
+   "view": "high top-down"
+  },
+  {
+   "name": "leaders-s5",
+   "description": "a golden laurel wreath around a white baseball",
+   "seed": 5
+  },
+  {
+   "name": "leaders-s61",
+   "description": "a golden laurel wreath around a white baseball",
+   "seed": 61
+  },
+  {
+   "name": "standings-s5",
+   "description": "a three step winners podium, blue and grey",
+   "seed": 5,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "standings-s61",
+   "description": "a three step winners podium, blue and grey",
+   "seed": 61,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "teams-s5",
+   "description": "a blue triangular pennant flag on a wooden pole",
+   "seed": 5
+  },
+  {
+   "name": "teams-s61",
+   "description": "a blue triangular pennant flag on a wooden pole",
+   "seed": 61
+  },
+  {
+   "name": "player-bio-s5",
+   "description": "a baseball trading card with a player portrait",
+   "seed": 5
+  },
+  {
+   "name": "player-bio-s61",
+   "description": "a baseball trading card with a player portrait",
+   "seed": 61
+  },
+  {
+   "name": "roster-s5",
+   "description": "three baseball jerseys hanging in a row",
+   "seed": 5
+  },
+  {
+   "name": "roster-s61",
+   "description": "three baseball jerseys hanging in a row",
+   "seed": 61
+  },
+  {
+   "name": "schedule-s5",
+   "description": "a paper wall calendar page with a circled date",
+   "seed": 5
+  },
+  {
+   "name": "schedule-s61",
+   "description": "a paper wall calendar page with a circled date",
+   "seed": 61
+  },
+  {
+   "name": "boxscore-s5",
+   "description": "a printed box score grid of rows and numbers",
+   "seed": 5
+  },
+  {
+   "name": "boxscore-s61",
+   "description": "a printed box score grid of rows and numbers",
+   "seed": 61
+  },
+  {
+   "name": "game-log-s5",
+   "description": "a stack of paper game sheets, a ledger",
+   "seed": 5
+  },
+  {
+   "name": "game-log-s61",
+   "description": "a stack of paper game sheets, a ledger",
+   "seed": 61
+  },
+  {
+   "name": "glossary-s5",
+   "description": "an open book with visible text lines",
+   "seed": 5
+  },
+  {
+   "name": "glossary-s61",
+   "description": "an open book with visible text lines",
+   "seed": 61
+  },
+  {
+   "name": "search-s5",
+   "description": "a magnifying glass over a white baseball",
+   "seed": 5
+  },
+  {
+   "name": "search-s61",
+   "description": "a magnifying glass over a white baseball",
+   "seed": 61
+  },
+  {
+   "name": "stats-table-s5",
+   "description": "a spreadsheet grid of blue and grey cells",
+   "seed": 5,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "stats-table-s61",
+   "description": "a spreadsheet grid of blue and grey cells",
+   "seed": 61,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "career-s5",
+   "description": "a rising arrow chart over a timeline, blue",
+   "seed": 5,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "career-s61",
+   "description": "a rising arrow chart over a timeline, blue",
+   "seed": 61,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "season-s5",
+   "description": "a calendar year page with a baseball on it",
+   "seed": 5
+  },
+  {
+   "name": "season-s61",
+   "description": "a calendar year page with a baseball on it",
+   "seed": 61
+  },
+  {
+   "name": "awards-s5",
+   "description": "a gold medal on a blue ribbon",
+   "seed": 5
+  },
+  {
+   "name": "awards-s61",
+   "description": "a gold medal on a blue ribbon",
+   "seed": 61
+  },
+  {
+   "name": "rookie-s5",
+   "description": "a gold star badge with a small sprout",
+   "seed": 5
+  },
+  {
+   "name": "rookie-s61",
+   "description": "a gold star badge with a small sprout",
+   "seed": 61
+  },
+  {
+   "name": "about-s5",
+   "description": "an information card with a letter i, blue and white",
+   "seed": 5,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "about-s61",
+   "description": "an information card with a letter i, blue and white",
+   "seed": 61,
+   "color_image_file": "palette.png"
+  },
+  {
+   "name": "sources-s5",
+   "description": "a wooden filing cabinet drawer full of folders",
+   "seed": 5
+  },
+  {
+   "name": "sources-s61",
+   "description": "a wooden filing cabinet drawer full of folders",
+   "seed": 61
+  },
+  {
+   "name": "stadium-s5",
+   "description": "a baseball stadium grandstand with floodlight towers",
+   "seed": 5
+  },
+  {
+   "name": "stadium-s61",
+   "description": "a baseball stadium grandstand with floodlight towers",
+   "seed": 61
+  },
+  {
+   "name": "dugout-s5",
+   "description": "a dugout bench with bats leaning against a rail",
+   "seed": 5
+  },
+  {
+   "name": "dugout-s61",
+   "description": "a dugout bench with bats leaning against a rail",
+   "seed": 61
+  },
+  {
+   "name": "bullpen-s5",
+   "description": "a pitchers mound with a rosin bag and a ball",
+   "seed": 5
+  },
+  {
+   "name": "bullpen-s61",
+   "description": "a pitchers mound with a rosin bag and a ball",
+   "seed": 61
+  },
+  {
+   "name": "umpire-s5",
+   "description": "an umpire chest protector and mask, front view",
+   "seed": 5
+  },
+  {
+   "name": "umpire-s61",
+   "description": "an umpire chest protector and mask, front view",
+   "seed": 61
+  },
+  {
+   "name": "floodlight-s5",
+   "description": "a tall stadium floodlight tower glowing at night",
+   "seed": 5
+  },
+  {
+   "name": "floodlight-s61",
+   "description": "a tall stadium floodlight tower glowing at night",
+   "seed": 61
+  },
+  {
+   "name": "scoreboard-ico-s5",
+   "description": "a small dark scoreboard panel with amber digits",
+   "seed": 5
+  },
+  {
+   "name": "scoreboard-ico-s61",
+   "description": "a small dark scoreboard panel with amber digits",
+   "seed": 61
+  },
+  {
+   "name": "clock-live-s5",
+   "description": "a red glowing live dot beside a game clock",
+   "seed": 5
+  },
+  {
+   "name": "clock-live-s61",
+   "description": "a red glowing live dot beside a game clock",
+   "seed": 61
+  },
+  {
+   "name": "empty-state-s5",
+   "description": "a lonely white base bag on empty brown dirt, nothing else",
+   "seed": 5
+  },
+  {
+   "name": "empty-state-s61",
+   "description": "a lonely white base bag on empty brown dirt, nothing else",
+   "seed": 61
+  },
+  {
+   "name": "not-found-s5",
+   "description": "a snapped broken wooden baseball bat in two pieces",
+   "seed": 5
+  },
+  {
+   "name": "not-found-s61",
+   "description": "a snapped broken wooden baseball bat in two pieces",
+   "seed": 61
+  },
+  {
+   "name": "error-s5",
+   "description": "a white baseball dropped on the ground beside an open glove",
+   "seed": 5
+  },
+  {
+   "name": "error-s61",
+   "description": "a white baseball dropped on the ground beside an open glove",
+   "seed": 61
+  },
+  {
+   "name": "loading-s5",
+   "description": "a white baseball spinning with curved motion lines around it",
+   "seed": 5
+  },
+  {
+   "name": "loading-s61",
+   "description": "a white baseball spinning with curved motion lines around it",
+   "seed": 61
+  },
+  {
+   "name": "quarantine-s5",
+   "description": "an orange traffic cone beside yellow caution tape",
+   "seed": 5
+  },
+  {
+   "name": "quarantine-s61",
+   "description": "an orange traffic cone beside yellow caution tape",
+   "seed": 61
+  },
+  {
+   "name": "no-data-s5",
+   "description": "a blank empty paper scorecard grid, all cells empty",
+   "seed": 5
+  },
+  {
+   "name": "no-data-s61",
+   "description": "a blank empty paper scorecard grid, all cells empty",
+   "seed": 61
+  },
+  {
+   "name": "rain-delay-s5",
+   "description": "a rolled tarp over an infield under rain drops",
+   "seed": 5
+  },
+  {
+   "name": "rain-delay-s61",
+   "description": "a rolled tarp over an infield under rain drops",
+   "seed": 61
+  }
+ ]
+}
