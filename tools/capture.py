@@ -357,6 +357,10 @@ def main() -> int:
 
     global BASE, WS_BASE
     if args.base_url:
+        # With no scheme there is nothing to turn into ws:// either, and the run
+        # fails later, mid-connect, looking like a feed problem.
+        if not args.base_url.startswith(("http://", "https://")):
+            parser.error("--base-url needs a scheme, e.g. http://127.0.0.1:8799")
         BASE = args.base_url.rstrip("/")
         WS_BASE = BASE.replace("https://", "wss://").replace("http://", "ws://") + "/v1/ws"
     if args.ws_url:

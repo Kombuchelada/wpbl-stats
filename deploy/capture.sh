@@ -22,12 +22,14 @@
 #   silently drag the other along.
 #
 # USAGE
-#   ssh root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
 #   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
+#   ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
 #
 #   The token, if any, is read from stdin exactly as deploy.sh reads it: this box
 #   holds no registry credential of its own (deploy/README.md). Without one the
-#   image must already be in the local cache.
+#   image must already be in the local cache — and `-n` matters there, because
+#   without it ssh hands your terminal to the script as the stdin it reads that
+#   token from, and the next line you type is what it tries to log in with.
 #
 #   Stopping capture is the same act in reverse, and just as deliberate:
 #     docker compose -p wpbl-capture stop
@@ -64,7 +66,10 @@ grep -q '^Capture__HeartbeatUrl=.\+' "$ENV_FILE" \
 # need to restart capture, and a script that refuses then is a script that gets
 # worked around with `docker` directly.
 if LIVE="$(curl -fsS --max-time 10 "$FEED_URL" 2>/dev/null)"; then
-    if printf '%s' "$LIVE" | grep -qi 'in progress'; then
+    # Only the status fields. A team called "In Progress" is not the concern; a
+    # guard that matches anywhere in an 80 KB body is one that eventually refuses
+    # for a reason nobody can find, and gets worked around with `docker` directly.
+    if printf '%s' "$LIVE" | grep -o '"status":"[^"]*"' | grep -qi 'in progress'; then
         [ "${FORCE:-0}" = 1 ] || fail "a game is in progress right now. Restarting capture
        loses the frames that arrive while it is down, and they exist nowhere
        else. Wait for the game to end, or FORCE=1 if you mean it."
@@ -94,9 +99,12 @@ git_repo rev-parse --quiet --verify "$SHA^{commit}" >/dev/null \
     || fail "$SHA is not a commit in this repository"
 
 mkdir -p "$STATE_DIR" "$WORKING_COPY"
-git_repo show "$SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE" \
+# Through a temporary file: a redirect truncates its target before git runs, so
+# a bad commit would leave the box holding an empty stack file describing the
+# capture that is currently running.
+git_repo show "$SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE.part" \
     || fail "$SHA has no deploy/docker-compose.capture.yml"
-printf '%s\n' "$SHA" > "$STATE_DIR/commit"
+mv "$COMPOSE_FILE.part" "$COMPOSE_FILE"
 
 export WPBL_CAPTURE_IMAGE="$IMAGE_REPO:sha-$SHA"
 log "deploying $WPBL_CAPTURE_IMAGE"
@@ -141,6 +149,11 @@ ID="$(compose ps -q capture)"
 [ -n "$ID" ] || fail "no capture container after compose up"
 STATE="$(docker inspect -f '{{.State.Status}}' "$ID")"
 [ "$STATE" = running ] || { compose logs --tail=50 capture; fail "capture is $STATE, not running"; }
+
+# Written last, and only here. deploy/README.md tells an operator this file says
+# what capture is actually running; a stamp written before the pull would say it
+# about a deploy that failed at the pull.
+printf '%s\n' "$SHA" > "$STATE_DIR/commit"
 
 log "capture is running $WPBL_CAPTURE_IMAGE from $SHA"
 log "watch it with: docker compose -p wpbl-capture logs -f"

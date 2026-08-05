@@ -85,7 +85,7 @@ Things worth knowing before you touch it:
 
 A push to `main` runs the tests, builds the web and capture images, pushes them to GHCR, and deploys web onto the droplet over the tailnet — no human step ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`deploy/README.md`](deploy/README.md)). The runner joins the tailnet as an ephemeral tagged node and authenticates to the box as the `deploy` user, so GitHub holds no credential that reaches the droplet outside a workflow run, and the box holds no credential that reaches GitHub's registry outside a deploy.
 
-Capture is built and published but never deployed automatically: restarting it drops websocket frames that exist nowhere else ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so it is installed by hand, as root, at an hour with no game on — `gh auth token | ssh root@wpbl-stats-1 'deploy/capture.sh <commit-sha>'`, in a compose project a web deploy cannot reach ([`deploy/README.md`](deploy/README.md)). A rollback is re-running the last good deploy from the Actions UI, or `deploy/deploy.sh <previous-commit-sha>` on the box.
+Capture is built and published but never deployed automatically: restarting it drops websocket frames that exist nowhere else ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so it is installed by hand, as root, at an hour with no game on — `gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <commit-sha>'`, in a compose project a web deploy cannot reach ([`deploy/README.md`](deploy/README.md)). A rollback is re-running the last good deploy from the Actions UI, or `deploy/deploy.sh <previous-commit-sha>` on the box.
 
 ## The Archive's second copy
 

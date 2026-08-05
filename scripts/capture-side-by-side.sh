@@ -16,7 +16,8 @@
 #   moments, so every diff would be noise. One replay server serving both means
 #   a difference is a difference in the recorders. What replay cannot settle is
 #   a real game's timing, drops and late corrections — that is #52's job, and it
-#   runs this same script with --live.
+#   uses tools/archive-diff.py directly on two archives recorded apart (see
+#   below).
 #
 # WHAT IT PROVES, AND WHY BOTH DIRECTIONS
 #   A diff tool that says "identical" is worthless until it has been seen to say
@@ -33,11 +34,19 @@
 #   that finished days ago, and those look exactly like healthy quiet ones to
 #   the dead-man's switch.
 #
+# IT DOES NOT RUN AGAINST THE LIVE FEED
+#   Deliberately: a live comparison is #52's, and its shape is different — the
+#   two recorders run on *different machines*, `capture.py` on Homelab and the
+#   capture service on the droplet, and their archives are diffed afterwards
+#   (docs/capture-side-by-side.md). Two live recorders started from one script
+#   on one box would double the load on the league's feed and would not be the
+#   experiment #52 asks for, so the flag that would invite it does not exist.
+#
 # USAGE
 #   ./scripts/capture-side-by-side.sh                  # replayed traffic, ~30s
 #   ./scripts/capture-side-by-side.sh --seconds 120    # record for longer
 #   ./scripts/capture-side-by-side.sh --keep           # leave the archives behind
-#   ./scripts/capture-side-by-side.sh --live           # the real feed (#52)
+#   ./scripts/capture-side-by-side.sh --work-dir DIR   # record into DIR, and keep it
 #
 #   To compare two archives that already exist — the day after a live run, or a
 #   pair pulled out of the bucket:
@@ -45,25 +54,27 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_NAME=side-by-side
+# shellcheck source=archive-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
+
+REPO_DIR="$REPO_ROOT"
 SECONDS_TO_RECORD=30
 KEEP=0
-LIVE=0
 PORT="${PORT:-8799}"
 SCHEDULE="$REPO_DIR/tests/WpblStats.Tests/Fixtures/presto-schedule-live.json"
 FRAMES="$REPO_DIR/tests/WpblStats.Tests/Fixtures/presto-ws-frames.jsonl"
 ARCHIVE="$REPO_DIR/archive"
 
-log() { printf '[side-by-side %s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
-fail() { printf '[side-by-side] ERROR: %s\n' "$*" >&2; exit 1; }
-
 while [ $# -gt 0 ]; do
     case "$1" in
         --seconds) SECONDS_TO_RECORD="${2:?--seconds needs a value}"; shift 2 ;;
         --keep) KEEP=1; shift ;;
-        --live) LIVE=1; shift ;;
-        --work-dir) WORK="${2:?--work-dir needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,50p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        # A directory the caller named is a directory the caller keeps: this
+        # script's cleanup deletes what it created and nothing else.
+        --work-dir) WORK="${2:?--work-dir needs a value}"; KEEP=1; shift 2 ;;
+        # The header block, however long it grows, and nothing past it.
+        -h|--help) awk 'NR==1 {next} /^#/ {print; next} {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) fail "unknown argument: $1" ;;
     esac
 done
@@ -89,7 +100,7 @@ cleanup() {
     for pid in "${PIDS[@]:-}"; do
         [ -n "$pid" ] && wait "$pid" 2>/dev/null || true
     done
-    if [ "$KEEP" = 0 ] && [ -z "${WORK_KEPT:-}" ]; then
+    if [ "$KEEP" = 0 ]; then
         rm -rf "$WORK"
     else
         log "archives left in $WORK"
@@ -98,26 +109,20 @@ cleanup() {
 trap cleanup EXIT
 
 # --- The feed both recorders read ------------------------------------------
-if [ "$LIVE" = 1 ]; then
-    BASE_URL="https://stats.womensprobaseballleague.com"
-    WS_URL="wss://stats.womensprobaseballleague.com/v1/ws"
-    log "recording the REAL feed for ${SECONDS_TO_RECORD}s"
-else
-    BASE_URL="http://127.0.0.1:$PORT"
-    WS_URL="ws://127.0.0.1:$PORT/v1/ws"
-    log "starting the replay server on $BASE_URL"
-    python3 "$REPO_DIR/tools/replay-presto.py" --port "$PORT" \
-        --schedule "$SCHEDULE" --frames "$FRAMES" --archive "$ARCHIVE" \
-        > "$WORK/replay.log" 2>&1 &
-    PIDS+=($!)
+BASE_URL="http://127.0.0.1:$PORT"
+WS_URL="ws://127.0.0.1:$PORT/v1/ws"
+log "starting the replay server on $BASE_URL"
+python3 "$REPO_DIR/tools/replay-presto.py" --port "$PORT" \
+    --schedule "$SCHEDULE" --frames "$FRAMES" --archive "$ARCHIVE" \
+    > "$WORK/replay.log" 2>&1 &
+PIDS+=($!)
 
-    for _ in $(seq 50); do
-        curl -fsS "$BASE_URL/v1/games" -o /dev/null 2>/dev/null && break
-        sleep 0.2
-    done
-    curl -fsS "$BASE_URL/v1/games" -o /dev/null 2>/dev/null \
-        || { cat "$WORK/replay.log"; fail "the replay server never answered on $BASE_URL"; }
-fi
+for _ in $(seq 50); do
+    curl -fsS "$BASE_URL/v1/games" -o /dev/null 2>/dev/null && break
+    sleep 0.2
+done
+curl -fsS "$BASE_URL/v1/games" -o /dev/null 2>/dev/null \
+    || { cat "$WORK/replay.log"; fail "the replay server never answered on $BASE_URL"; }
 
 # --- Recorder one: capture.py ----------------------------------------------
 log "starting capture.py"

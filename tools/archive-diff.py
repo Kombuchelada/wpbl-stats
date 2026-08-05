@@ -66,9 +66,14 @@ def rest_lines(root: Path, games: set[str]) -> tuple[list[str], list[str]]:
     for path in sorted((root / "rest").rglob("*")):
         if not path.is_file() or path.name.startswith(".") or path.suffix == ".part":
             continue
-        prefix = path.parent.relative_to(root).as_posix()
-        if games and not prefix.endswith(tuple(games)):
+        parts = path.parent.relative_to(root).parts
+        # Scoped to games means those games' own snapshots and nothing else:
+        # rest/games is the whole schedule, which belongs to no one game. Matched on
+        # the path component rather than on how a key ends — game ids are opaque
+        # strings, and one can perfectly well be the tail of another.
+        if games and not (len(parts) == 3 and parts[1] == "boxscore" and parts[2] in games):
             continue
+        prefix = "/".join(parts)
         payload.add(f"{prefix} body {sha(path.read_bytes())}")
         counts[prefix] += 1
 
