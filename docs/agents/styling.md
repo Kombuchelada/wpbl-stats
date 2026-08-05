@@ -14,8 +14,12 @@ CSS is hand-authored and shipped as-is. There is no Node toolchain, no Tailwind,
 Sass/PostCSS, no stylelint — and adding one is an ADR-level decision, not a convenience.
 
 Fingerprinting, brotli/gzip precompression, and immutable cache headers are handled by
-`MapStaticAssets()`. Reference stylesheets through `@Assets["..."]` so they get that
-treatment.
+`MapStaticAssets()`. Reference stylesheets through `/@Assets["..."]` so they get that
+treatment. The leading slash is load-bearing and belongs *outside* the lookup: crawlers
+that ignore `<base href="/">` resolve a relative URL against the current directory, so
+`/leaders/batting` fetches `/leaders/css/…` and 404s (#58), while moving the slash inside
+— `@Assets["/css/base.css"]` — misses the manifest and quietly returns the key with no
+fingerprint. Both shapes are pinned by a test in `SeoTests`.
 
 The only vendored CSS is the reset. It is owned in-repo, credited in a comment, and not
 updated from upstream.
