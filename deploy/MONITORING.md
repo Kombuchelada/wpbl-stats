@@ -6,7 +6,7 @@ exactly one watcher, and every watcher is outside the thing it watches.
 
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
-| The site is down | External uptime monitor on `https://wpblstats.com/health` | Email/push from the monitor |
+| The site is down | UptimeRobot, probing `https://wpblstats.com/health` every 5 minutes | Email from UptimeRobot |
 | Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | healthchecks.io, on silence |
 | The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | healthchecks.io, on silence |
 | The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
@@ -66,6 +66,18 @@ Deliberately shallow: it says this process is up and serving, and nothing about 
 behind it. Depth here would tie "restart the container" to "the Archive is quiet", and the
 Archive being quiet at 4am is normal, not broken.
 
+**Today that reasoning is insurance rather than load-bearing, and it is worth knowing
+which.** The zone caches static assets but not HTML — `/` comes back `cf-cache-status:
+DYNAMIC`, `always_online` is off — so with the origin stopped, `/` returns 502 just as
+`/health` does, and a monitor on the front page would currently have caught the outage
+too. What the drill did show is that the edge genuinely outlives the origin: with web
+stopped, `/css/tokens.*.css` still answered `200` with `cf-cache-status: HIT` while both
+`/` and `/health` were 502. The moment anyone adds a cache rule for HTML or turns on
+Always Online, that same mechanism covers the front page and a monitor on `/` goes blind.
+So `/health` costs nothing and stops a future caching change from silently disabling the
+watcher — but do not read a green front page today as evidence the edge is masking
+anything.
+
 ## The capture switch, proved by killing it
 
 An alert nobody has seen fire is a belief, not a watcher, so this one was proved by
@@ -98,6 +110,44 @@ nothing else — not a kill, not a box that came back from a reboot without capt
 container someone stopped and forgot. Every one of those is silence, and silence is what
 the switch is for.
 
+## The uptime monitor, proved by stopping the origin
+
+Same rule as the capture switch: an alert nobody has seen fire is a belief. The drill, at
+cutover (#46, 2026-08-05), and re-runnable at any hour with no game on:
+
+```sh
+ssh -n root@wpbl-stats-1 'cd /opt/wpbl-stats && docker compose --env-file /etc/wpbl/wpbl.env \
+  -f deploy/docker-compose.prod.yml stop web'
+# watch, then bring it back with `up -d web`
+curl -sS -X POST https://api.uptimerobot.com/v2/getMonitors \
+  -d "api_key=$UPTIMEROBOT_API_KEY" -d format=json -d monitors=<id> -d logs=1
+```
+
+Web was stopped at 05:52:32 UTC; UptimeRobot logged **down at 05:57:56 with `502 Bad
+Gateway`** — 5m24s, which is a 5-minute interval plus the check that had just passed. Web
+was restarted at 05:58:10 and the monitor logged **up at 06:03:00 with `200 OK`**, 4m50s
+later. **Both emails arrived.** Both halves matter: an alert that never clears is one
+people learn to ignore.
+
+Delivery is the half only an inbox can confirm, and it is worth confirming rather than
+inferring, because the API is misleading here: the alert contact reports `status: 1`,
+which in UptimeRobot's own documentation for alert contacts means *paused*. It is not —
+it alerted twice. Do not go fixing that field.
+
+So the site's honest alert latency is **up to about 10 minutes** — one interval to miss a
+check, plus however long ago the last passing check was. That is the floor for a 5-minute
+interval, and it is a deliberate trade: this site's outages cost a stale page, not money,
+and a shorter interval buys minutes at the cost of alarms on every transient blip.
+
+Two things the drill also established, both worth keeping:
+
+- **A web outage does not touch capture.** `wpbl-capture-capture-1` kept running and kept
+  pinging its own check straight through (last ping 05:53:47, mid-outage). That is
+  ADR-0003's separation working rather than being asserted.
+- **Nothing else went red.** The database and Caddy stayed healthy, so the origin's
+  failure was scoped to the container that failed — which is why `/health` being shallow is
+  the right depth. It answered the only question anyone needed at 05:57.
+
 ## Capture's wedged socket heals itself instead of alerting
 
 There is one failure a dead-man's switch structurally cannot see: a socket that is **open
@@ -114,18 +164,20 @@ No alert fires for it, on purpose: a reconnect fixes the problem, and paging a h
 9pm during a rain delay does not. Both numbers are guesses against a feed with limited
 observed quiet stretches — the real game days in #52 are the evidence that should tune them.
 
-## Still to be set up by a human
+## The two accounts a human had to create
 
-Three of the six watchers above exist in code and are inert until an account exists.
-Neither service can be signed up for unattended, so this is the checklist:
+Four of the six watchers needed an account before they were anything but code — three
+dead-man's switches on healthchecks.io and the uptime monitor on UptimeRobot — and neither
+service can be signed up for unattended. Both accounts now exist; what follows is what each
+one holds, and how to check it is still what it should be.
 
-### Now — the three dead-man's switches (#44)
+### The three dead-man's switches (#44)
 
 Nothing here waits on the site being public. A dead-man's switch is an **outbound** ping
 from the machine doing the work, so it needs no public DNS, no open port and no reachable
 origin — which is why Homelab, behind a home router with no public address, can be watched
-at all. The uptime monitor below is the opposite direction, and that is the one that has
-to wait.
+at all. The uptime monitor below is the opposite direction, which is why it could not be
+created until the site was public.
 
 1. **healthchecks.io** — the account exists, and so do three checks. All three are wired
    and reporting.
@@ -136,7 +188,8 @@ to wait.
    - *wpbl pg-backup* — ✅ wired, cron `0 3 * * *` **UTC**, grace 2 hours.
      `PG_BACKUP_HEALTHCHECK_URL` in `/etc/wpbl/backup.env` on the droplet.
    - *wpbl archive-pull* — ✅ wired, cron `30 4 * * *` **America/Los_Angeles**, grace 2
-     hours (a verified 4,400-object pull takes about a minute today, but it grows all
+     hours (a verified pull took about a minute at 4,400 objects; the bucket held 5,246 on
+     2026-08-05 and grows all
      season). `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it.
 
@@ -177,15 +230,26 @@ to wait.
    removes a watcher without turning anything red. If a check is ever found paused, that
    is a finding, not a state to resume past.
 
-### At cutover — the uptime monitor (#46)
+### The uptime monitor (#46)
 
-2. **An uptime monitor** (UptimeRobot free tier, or equivalent) on
-   `https://wpblstats.com/health`, 5-minute interval, alerting to email. It belongs to the
-   cutover ticket rather than this checklist, because it probes the site from outside:
-   before the nameservers move that hostname resolves to nothing at all, and a monitor on
-   it would page continuously about a site that was never supposed to be up yet. Creating
-   it paused, to be un-paused later, is worse — a paused alert is one nobody misses.
+2. **UptimeRobot**, free tier, one HTTP monitor named *wpblstats.com origin health* on
+   `https://wpblstats.com/health` at a 5-minute interval, alerting to email. It could not
+   be created before cutover: it probes the site from outside, and before the nameservers
+   moved that hostname resolved to nothing at all, so the monitor would have paged
+   continuously about a site that was never supposed to be up yet. Creating it paused, to
+   be un-paused later, would have been worse — a paused alert is one nobody misses.
 
-   Set it up once the origin is answering publicly, and prove it the way #46 asks: stop the
-   web container and watch the monitor alert while Cloudflare is still happily serving the
-   cached front page.
+   Inspect it without the dashboard using `UPTIMEROBOT_API_KEY` in Homelab's `.env` (the
+   account's **main** key; monitor-specific keys cannot create or edit monitors):
+
+   ```
+   set -a; . .env; set +a
+   curl -sS -X POST https://api.uptimerobot.com/v2/getMonitors \
+     -d "api_key=$UPTIMEROBOT_API_KEY" -d format=json -d alert_contacts=1
+   ```
+
+   Two fields are worth auditing rather than assuming. `url` must still end in `/health` —
+   a monitor on `/` is the one this file argues against, and it is also the default anyone
+   creating it in the UI will get. And `alert_contacts` must be non-empty: a monitor with
+   no contact attached goes red on the dashboard and tells nobody, which is the same
+   failure as a paused healthchecks.io check wearing different clothes.

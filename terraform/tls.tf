@@ -19,6 +19,23 @@ locals {
     cloudflare_zone.wpblstats.name,
     "*.${cloudflare_zone.wpblstats.name}",
   ]
+
+  # The same two names, in the order Cloudflare's API returns them -- wildcard first.
+  #
+  # This is not tidiness. `hostnames` on the certificate resource is a list, not a set, so
+  # the provider compares it positionally against what the API reports. Declared in any
+  # other order, every `terraform plan` reads as `hostnames # forces replacement` and
+  # every `apply` destroys and reissues a perfectly good certificate -- including a
+  # routine apply during unrelated work. The reissue also revokes the certificate
+  # installed on the droplet, so the site serves 526 from that moment until someone
+  # notices and copies the new one across by hand.
+  #
+  # Verify with `terraform plan` after touching either list: the right answer is
+  # "No changes", and anything mentioning the certificate is this bug coming back.
+  origin_hostnames_api_order = [
+    "*.${cloudflare_zone.wpblstats.name}",
+    cloudflare_zone.wpblstats.name,
+  ]
 }
 
 resource "tls_private_key" "origin" {
@@ -36,10 +53,12 @@ resource "tls_cert_request" "origin" {
   dns_names = local.origin_hostnames
 }
 
-# This resource cannot apply until the nameservers move (#46). Cloudflare will not issue
-# an origin certificate for a zone it has never activated, and the zone stays `pending`
-# until it is authoritative for the domain -- so this is the one piece of the stack that
-# is genuinely impossible to build ahead of cutover, rather than merely awkward.
+# Applied 2026-08-05, immediately after the zone went active (#46); valid until 2041, so
+# it should not need touching again. It could not have been applied any earlier, and that
+# is the thing to remember if this zone is ever rebuilt: Cloudflare will not issue an
+# origin certificate for a zone it has never activated, and the zone stays `pending` until
+# it is authoritative for the domain -- so this is the one piece of the stack that is
+# genuinely impossible to build ahead of cutover, rather than merely awkward.
 #
 # It fails as `1010: Failed to validate requested hostname ...: This zone is either not
 # part of your account, or you do not have access to it`, which is an activation state
@@ -55,7 +74,7 @@ resource "cloudflare_origin_ca_certificate" "origin" {
   csr          = tls_cert_request.origin.cert_request_pem
   request_type = "origin-ecc"
 
-  hostnames = local.origin_hostnames
+  hostnames = local.origin_hostnames_api_order
 
   # 5475 days, the API's longest option: fifteen years. Certificate rotation is not a
   # thing this project should be reminded about, and a compromised origin key is
@@ -63,8 +82,10 @@ resource "cloudflare_origin_ca_certificate" "origin" {
   requested_validity = 5475
 }
 
-# Full (strict). The zone is inert until the nameserver switch (#46), so setting it now
-# costs nothing and means the mode is right before the first request rather than after.
+# Full (strict), set while the zone was still inert so the mode was right before the first
+# request rather than after. It is now live and load-bearing: it is what makes the edge
+# actually verify the origin certificate, and dropping it to Full-not-strict would turn
+# origin-to-edge TLS into decoration without anything going red.
 resource "cloudflare_zone_setting" "ssl" {
   zone_id    = cloudflare_zone.wpblstats.id
   setting_id = "ssl"

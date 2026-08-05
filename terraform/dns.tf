@@ -1,6 +1,7 @@
-# The zone is created here but the registrar's nameservers are NOT switched
-# yet — that is the cutover step. Until then this zone is inert: it holds the
-# right records, and nothing on the internet resolves through it.
+# The registrar was switched to this zone's nameservers on 2026-08-05 (#46) and the zone
+# is active, so these records are live and every request to wpblstats.com resolves
+# through them. Editing one changes what the public sees on the next TTL, not at the next
+# cutover.
 resource "cloudflare_zone" "wpblstats" {
   account = {
     id = var.cloudflare_account_id

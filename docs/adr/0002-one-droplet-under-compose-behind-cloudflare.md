@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted — 2026-08-03
+Accepted — 2026-08-03. **Built and live since 2026-08-05** (#46): the nameservers moved,
+the zone is active, the Origin CA certificate is issued and installed, and the topology
+below is what actually serves `wpblstats.com`. The decision is unchanged; the passages
+written in anticipation of cutover are marked where they have become history.
 
 ## Context
 
@@ -40,15 +43,17 @@ the DDoS story for the origin.
 on the box. The origin is never plaintext, and the certificate never needs renewing on a
 box whose port 443 isn't reachable from the public internet.
 
-That certificate cannot exist until the nameservers move, which makes it the one part of
-this topology that cannot be built ahead of cutover. Cloudflare refuses to issue an Origin
+That certificate could not exist until the nameservers moved, which made it the one part
+of this topology that could not be built ahead of cutover. Cloudflare refuses to issue an Origin
 CA certificate for a zone it has never activated, and a zone stays `pending` until it is
 authoritative for the domain — reported as `1010: this zone is either not part of your
 account`, which reads as an authorization failure convincingly enough to have cost two
 sessions chasing token scopes. Until then the box serves a labelled self-signed stand-in,
 and Full (strict) is left set against it deliberately: that makes the gap between the
 switch and the real certificate a window where the site is *down* rather than one where it
-is quietly served over TLS nobody verifies. #46 owns the ordering.
+is quietly served over TLS nobody verifies. #46 owned the ordering and executed it; the
+window cost about thirteen minutes, most of it Cloudflare rather than the certificate
+(`deploy/README.md`).
 
 **Exactly one public port.** Caddy is the only container that publishes; web, capture, and
 Postgres exist only on the compose network. The DO firewall admits 443 from Cloudflare's
@@ -123,9 +128,11 @@ here so that day isn't a surprise.
 so a Cloudflare outage is a site outage, and the edge sees plaintext of every response.
 Both are accepted: the content is public statistics, and the alternative is a bare origin.
 
-**The cutover is a nameserver switch, and the zone is inert until then.** Terraform holds
-proxied apex and `www` records against a zone the registrar doesn't yet point at, so `plan`
-and `apply` are safe well before go-live.
+**The cutover was a nameserver switch, and the zone was inert until then.** Terraform held
+proxied apex and `www` records against a zone the registrar did not yet point at, so `plan`
+and `apply` were safe well before go-live. Since 2026-08-05 that safety is gone in the
+ordinary way: the records are live, and an `apply` that changes one changes what the public
+resolves.
 
 **`user_data` is a one-shot.** Cloud-init reads it once at first boot, and DigitalOcean can
 only "change" it by recreating the droplet — which would drop capture's live websocket. So

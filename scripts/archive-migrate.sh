@@ -26,6 +26,12 @@
 #   duty, and by a final run of this script at cutover (#46). Re-running is
 #   cheap and safe — `rclone copy` transfers only what is missing.
 #
+#   BOTH OF THOSE RUNS HAVE HAPPENED. The cutover run was 2026-08-05: it verified
+#   5,123 of 5,123 frozen objects against the bucket by checksum, after which the
+#   bucket held 5,246. The droplet's capture has been the writer since, so this
+#   script no longer has a routine job — what remains is the bucket-loss path in
+#   deploy/RECOVERY.md, where it pushes Homelab's copy back up.
+#
 # VERIFICATION IS THE POINT
 #   `rclone check --one-way --checksum` compares every object against the bucket
 #   by MD5, not by size or timestamp. Objects are uploaded single-part (see

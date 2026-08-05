@@ -19,10 +19,11 @@ cd "$(dirname "$0")/.."
 # #43 first, not #42: the droplet is live but serving an empty archive, and every
 # remaining ticket is easier to judge against a site with real data in it.
 #
-# #46 is deliberately absent. Cutover moves the nameservers and puts the site in
+# #46 is deliberately absent. Cutover moved the nameservers and put the site in
 # front of the public — the one step in this epic that should not happen while
 # nobody is watching, and the one whose acceptance criteria a headless run cannot
-# honestly evaluate.
+# honestly evaluate. It was done attended on 2026-08-05, which is how it should be
+# done again if this epic is ever replayed against a new zone.
 #
 # #39, #40 and #41 are closed; pass them explicitly if you ever need to redo one.
 ISSUES=("$@")

@@ -11,9 +11,31 @@ play-by-play is gone and no procedure in this file brings it back
 ([ADR-0003](../docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)).
 
 **The database can be.** Every row in Postgres was derived from an archived payload by
-ingest, so the database is reproducible from the Archive by replaying it. That replay is
-hours with the site serving a half-built database throughout — which is why nightly dumps
-exist. They do not protect anything; they make recovery *minutes*.
+ingest, so the database is reproducible from the Archive by replaying it. The site serves
+a half-built database throughout, which is why nightly dumps exist: they do not protect
+anything, they just make recovery faster than a rebuild.
+
+**That claim is no longer theory.** It was proved end to end at cutover (#46, 2026-08-05)
+by doing the destructive thing on purpose: dump first, stop web, `DROP SCHEMA public
+CASCADE`, start web so EF re-migrates and ingest drains the whole bucket prefix. There is
+no replay flag and no ingest CLI — an empty `IngestedSnapshots` ledger *is* the trigger.
+
+It took **about four minutes for 5,246 objects**, not the hours this file used to predict.
+Take that number as a rate rather than a duration: the Archive grows every game day, and
+capture writes a schedule snapshot every 60 seconds whether or not anyone is playing.
+
+What came back was checked against the provider rather than against our own prior state:
+
+- row counts identical to before the wipe — 32 games, 55 players, 55 batting lines, 13
+  pitching lines;
+- **all 55 batting and all 13 pitching lines** matching the Presto boxscore field for
+  field (AB/R/H/RBI/BB/SO, IP/H/R/ER/BB/SO);
+- **all 4 team-game derived totals** matching the provider's own team totals across 14
+  categories each — which exercises the play-by-play-derived layer, where 2B/3B/HR/HBP/SB/SF
+  come from and where a replay bug would actually hide.
+
+So the honest cost of a lost database is minutes and a spot-check, and the dumps are a
+convenience. A lost Archive remains the incident this project is shaped around avoiding.
 
 So: a lost database is an inconvenience with a procedure. A lost Archive is the incident
 this project is shaped around avoiding.
@@ -109,7 +131,8 @@ different key: `$WPBL_DATA_ROOT/backups/wpbl-archive/archive`
 dumps — it deliberately copies Archive objects only — so recovery here is: recreate the
 bucket, push the copy back up with
 [`scripts/archive-migrate.sh`](../scripts/archive-migrate.sh), and let ingest rebuild the
-database by replay. Slow, but complete.
+database by replay — the same replay measured above, and the remaining reason that script
+still exists.
 
 **Both are gone.** Then this file is not the document you need.
 

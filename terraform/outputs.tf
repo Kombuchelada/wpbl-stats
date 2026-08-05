@@ -1,5 +1,5 @@
 output "droplet_ipv4" {
-  description = "Public IPv4 of the droplet. Only Cloudflare's ranges can reach 443 on it; use it for the pre-cutover hosts override."
+  description = "Public IPv4 of the droplet. Only Cloudflare's ranges can reach 443 on it, so a request straight to this address should time out — which is the point, and is one of the edge checks in deploy/README.md."
   value       = digitalocean_droplet.web.ipv4_address
 }
 
@@ -72,7 +72,7 @@ output "origin_private_key" {
 }
 
 output "cloudflare_nameservers" {
-  description = "Nameservers to point the registrar at during cutover. Nothing resolves through this zone until that switch happens."
+  description = "Nameservers the registrar points at. Switched by hand at Namecheap on 2026-08-05 (#46); kept as an output because rebuilding the zone mints new ones."
   value       = cloudflare_zone.wpblstats.name_servers
 }
 

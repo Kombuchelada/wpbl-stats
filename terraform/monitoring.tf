@@ -10,8 +10,9 @@
 resource "digitalocean_monitor_alert" "disk" {
   # Capture's working copy grows all season and only ever shrinks by a sync that
   # deletes nothing. 80% is early enough to be a chore rather than an incident:
-  # at 4,400 objects and a few gigabytes the box has weeks of headroom left at
-  # this point, not hours.
+  # at 5,246 objects and a few gigabytes -- the bucket on 2026-08-05, with the
+  # droplet at 8% of 77G -- the box has weeks of headroom left at this point,
+  # not hours.
   description = "wpbl-stats: droplet disk above 80%"
   type        = "v1/insights/droplet/disk_utilization_percent"
   compare     = "GreaterThan"

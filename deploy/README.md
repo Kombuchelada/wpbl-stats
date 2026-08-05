@@ -88,11 +88,14 @@ terraform -chdir=terraform output -raw origin_private_key  # → /etc/wpbl/tls/o
 chmod 0600 /etc/wpbl/tls/origin.key
 ```
 
-**Before cutover there is no such certificate to install.** Cloudflare will not issue one
-for a zone it has never activated, so `origin_certificate` does not exist as an output
-until the nameservers move (#46) — see the README. Caddy will not start without a
-certificate at all, so until then the box runs a self-signed stand-in, generated on the
-droplet and labelled as one:
+That certificate exists as of cutover (#46, 2026-08-05) and is good until 2041, so
+rebuilding a box is now a copy of two outputs rather than a sequencing problem. It was
+not always so, and the reason is worth keeping: Cloudflare will not issue an origin
+certificate for a zone it has never activated, so `origin_certificate` did not exist as
+an output until the nameservers moved. Caddy will not start without a certificate at all,
+so until then the box ran a self-signed stand-in, generated on the droplet and labelled
+as one. If you ever need that stand-in again — a new zone, a rebuilt box before its
+zone is active — it is:
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
@@ -102,13 +105,34 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
 chmod 0600 /etc/wpbl/tls/origin.key
 ```
 
-The zone is already set to Full (strict), which will reject that stand-in — deliberately.
-It means the window between the nameservers moving and the real certificate landing is a
-window where the site is down rather than one where it is quietly served over
-unverified TLS, and there is no traffic yet for that window to cost anything. Issuing
-the certificate is the first thing that happens after activation, not an afterthought;
-#46 sequences it. `/etc/wpbl/tls/STANDIN.README` on the box says the same thing to
-whoever finds it there.
+The zone is at Full (strict), which rejects that stand-in — deliberately. It meant the
+window between the nameservers moving and the real certificate landing was a window where
+the site was down rather than one where it was quietly served over unverified TLS.
+
+**That window was about thirteen minutes on 2026-08-05, and almost none of it was the
+certificate.** Measured from the first observation after the switch (05:33:53 UTC) to the
+first public `200` (05:47:03 UTC). Every time in this file is **UTC**, which is what the
+droplet runs on; Homelab runs `America/Los_Angeles`, so the same evening is the 4th there,
+and a date that looks a day out between two documents is usually this and not an error:
+
+| | |
+| --- | --- |
+| Cloudflare had not yet noticed the delegation | ~11.5 min, ended by `activation_check` |
+| Issuing, staging, verifying and installing the certificate, and restarting Caddy | ~1 min |
+| Cloudflare's own Universal SSL at `pending_validation` | ~2 min |
+
+The lesson for the next cutover is that the origin certificate — the part that looks like
+the risk, and the part this ticket was sequenced around — was the fastest step of the
+three. The two slow parts both belonged to Cloudflare, and only one of them can be
+hurried. There was no traffic yet for any of it to cost anything.
+
+**Verify the pair before restarting Caddy**, because a mismatched key and certificate is a
+site that does not come back rather than a site that warns:
+
+```sh
+openssl x509 -in /etc/wpbl/tls/origin.crt -noout -pubkey | openssl sha256
+openssl pkey  -in /etc/wpbl/tls/origin.key -pubout | openssl sha256   # same digest
+```
 
 ## Every deploy
 
@@ -306,23 +330,21 @@ ssh root@wpbl-stats-1 'docker compose -p wpbl-capture stop'
 Whether the port records what `capture.py` records is a separate question with its own
 apparatus: [docs/capture-side-by-side.md](../docs/capture-side-by-side.md).
 
-## Verifying it, before the nameservers move
+## Verifying the edge
 
-The zone is inert until cutover (#46), so the edge is tested with a hosts override rather
-than with DNS. On your own machine, resolve the public hostname to Cloudflare rather than
-to the origin — `dig wpblstats.com @alberto.ns.cloudflare.com` gives the edge addresses
-the zone would hand out:
+The zone is live, so this is plain DNS now — no hosts override. Run it after anything that
+touches Caddy, the certificate, the firewall or the zone:
 
 ```sh
 # the schedule page, which is the site's front page, through the edge
-curl -sSi --resolve wpblstats.com:443:<cloudflare-edge-ip> https://wpblstats.com/ | head -20
+curl -sSi https://wpblstats.com/ | head -20
 
 # a WebSocket upgrade over the same path. NOT YET MEANINGFUL: the site registers
 # AddRazorComponents() with no interactive server components, so /_blazor is not
 # mapped and the honest answer is 404 -- which still proves Caddy proxied to web and
 # web replied, but proves nothing about upgrades. Expect 101 only once interactive
 # components land; until then a 404 is a pass and a 502 is the failure to watch for.
-curl -sSi --http1.1 --resolve wpblstats.com:443:<cloudflare-edge-ip> \
+curl -sSi --http1.1 \
   -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
   -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" https://wpblstats.com/_blazor
 
@@ -338,11 +360,67 @@ What those prove, and nothing less counts:
   that it is an *upgrade* is not yet what makes it pass, because there is nothing to upgrade to);
 - the direct-to-origin request times out, because the firewall admits Cloudflare's ranges alone.
 
+**Two certificates terminate this site and they fail differently.** The Origin CA one is
+ours, lives on the box, and is what Full (strict) verifies; a problem with it shows up as
+a **526** from the edge. The visitor-facing one is Cloudflare's Universal SSL, which we
+neither hold nor renew; a problem with it shows up earlier than HTTP, as a **TLS handshake
+failure** with no status code at all. At cutover the second one sat at
+`pending_validation` for about two minutes after the zone went active, which looks exactly
+like a broken origin and is not:
+
+```sh
+curl -sS -H "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
+  "https://api.cloudflare.com/client/v4/zones/<zone-id>/ssl/certificate_packs?status=all"
+```
+
+Also worth knowing for the next zone: Cloudflare does not re-check delegation promptly on
+its own. `.com` was handing out Cloudflare's nameservers, and public resolvers agreed, for
+a good ten minutes while the zone still read `pending`. `PUT /zones/<zone-id>/activation_check`
+takes it to `active` in about a minute.
+
+## A live game day
+
+The site went public on 2026-08-05, between the second game of the season and the third
+(Boston at Los Angeles, first pitch 23:30 UTC). What to know before sitting through one.
+
+**Two recorders are running, and that is the arrangement, not a leftover.** `capture.py`
+on Homelab and .NET capture on the droplet both hold the websocket for a live game. They
+write to different places — Homelab's local disk, and the canonical bucket — so they
+cannot collide, and only the droplet's copy reaches the site. Frames exist nowhere but
+the recorder that caught them, so while the port is unproven across real games the second
+recorder is what makes a bug in it cost a wrong page for an afternoon instead of a game
+that is simply gone. Retiring `capture.py` is #54, and it waits on #52's evidence.
+
+**The site trails the game by up to two minutes, by design.** Capture syncs to the bucket
+every 60 seconds and ingest polls it every 60 seconds (`Archive:PollSeconds`), so a play
+reaches a page after both. Pages are cached until an ingest actually changes data, so a
+quiet minute costs nothing and a scoring minute invalidates everything at once.
+
+**Do not deploy capture during a game.** `capture.sh` refuses, and the refusal is the
+feature — a restart loses whatever arrives while it is down. A *web* deploy is safe at any
+time: capture is in a compose project of its own and nothing in the web path can name it.
+Also do not run a full replay during a game; it pegs both vCPUs, which is why the CPU
+alert sits at 30 minutes rather than 5.
+
+**What to watch, and what not to.** The capture dead-man's switch is the fastest alert in
+the system and still has an honest latency of up to 15 minutes; the uptime monitor's is up
+to about 10. Neither will tell you about a socket that is open but silent, which capture
+handles by reconnecting itself rather than by paging anyone. All three latencies and the
+reasoning behind them are in [MONITORING.md](MONITORING.md) — read it before the game, not
+during.
+
+**If something is wrong with the site itself**, roll back rather than debug forward — re-run
+the last good deploy from the Actions UI. The database is not in the blast radius of a web
+deploy, and if it ever is, the Archive is canonical and a replay rebuilds it: about four
+minutes for the 5,246 objects the bucket held on 2026-08-05, and the bucket grows every
+day of the season, so treat that as a rate rather than a promise
+([RECOVERY.md](RECOVERY.md)).
+
 ## Backups, and the alarms
 
 The database is dumped to the bucket nightly and the box watches itself for the two
 resource failures that kill capture silently. The whole picture — including the dead-man's
-switches and the two accounts still to be created — is [MONITORING.md](MONITORING.md);
+switches and the uptime monitor — is [MONITORING.md](MONITORING.md);
 restoring is [RECOVERY.md](RECOVERY.md). What is on the box:
 
 ```sh
