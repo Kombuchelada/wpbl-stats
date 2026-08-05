@@ -24,6 +24,14 @@ docker compose --profile capture up -d capture
 
 It records into `archive/` and syncs from there to the Archive bucket. Point it at the bucket with a root-owned `capture.env` (`Archive__Store=s3` plus the read-write Spaces key, and `Capture__HeartbeatUrl` for the dead-man's switch); with no such file it syncs into `archive-bucket/` locally, which is the same shape with nothing at stake. Aim it somewhere other than the real feed with `Capture__BaseUrl` / `Capture__WebSocketUrl` — **two captures against one feed both write every frame**, so never point a second one at the real feed casually.
 
+Whether the .NET recorder writes what `capture.py` writes is checked, not argued about — one command runs both against a replay of real recorded traffic and diffs what each archived, and it proves the diff can fail before believing one that passes:
+
+```sh
+./scripts/capture-side-by-side.sh
+```
+
+That, the digest it compares, and how to run it on a live game day are [docs/capture-side-by-side.md](docs/capture-side-by-side.md).
+
 The one deliberate exception is the side-by-side validation (#52), where both recorders run against the real feed on purpose: that is the whole experiment, and it is safe because they are on **different machines writing to different places** — `capture.py` on Homelab into its own `archive/`, syncing nowhere, and the .NET capture on the droplet into the bucket. What it costs is a doubled load on the league's feed for the duration, which is the reason it is a bounded experiment rather than a standing arrangement. Two captures on *one* machine still stomp each other in one `archive/`, and that has no exception.
 
 `archive/` is not in git — it's a local working copy of the Archive, whose canonical home is the Spaces bucket ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)). On a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
@@ -77,7 +85,7 @@ Things worth knowing before you touch it:
 
 A push to `main` runs the tests, builds the web and capture images, pushes them to GHCR, and deploys web onto the droplet over the tailnet — no human step ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`deploy/README.md`](deploy/README.md)). The runner joins the tailnet as an ephemeral tagged node and authenticates to the box as the `deploy` user, so GitHub holds no credential that reaches the droplet outside a workflow run, and the box holds no credential that reaches GitHub's registry outside a deploy.
 
-Capture is built and published but never deployed automatically: restarting it drops websocket frames that exist nowhere else ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so it is installed by hand at an hour with no game on. A rollback is re-running the last good deploy from the Actions UI, or `deploy/deploy.sh <previous-commit-sha>` on the box.
+Capture is built and published but never deployed automatically: restarting it drops websocket frames that exist nowhere else ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so it is installed by hand, as root, at an hour with no game on — `gh auth token | ssh root@wpbl-stats-1 'deploy/capture.sh <commit-sha>'`, in a compose project a web deploy cannot reach ([`deploy/README.md`](deploy/README.md)). A rollback is re-running the last good deploy from the Actions UI, or `deploy/deploy.sh <previous-commit-sha>` on the box.
 
 ## The Archive's second copy
 

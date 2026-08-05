@@ -108,8 +108,8 @@ services:
 # writes the guarantee down as "enforced by a compose profile". The guarantee is that a
 # routine web deploy can never restart the one process that cannot lose a minute; a
 # service that is not in the file at all keeps that guarantee more strictly than a profile
-# does. It arrives with the side-by-side validation in #45, which is when the box first
-# has a capture to run and the volumes and credentials to describe it with.
+# does. It lives in docker-compose.capture.yml, in a compose project of its own, brought
+# up by deploy/capture.sh as a deliberate human act (#45).
 
 volumes:
   pgdata:

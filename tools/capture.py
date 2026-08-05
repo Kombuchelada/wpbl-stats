@@ -15,6 +15,7 @@ Usage:
     python3 tools/capture.py                    # watch the schedule, capture live games
     python3 tools/capture.py --game <id> ...    # force specific games
     python3 tools/capture.py --all              # every game on the schedule
+    python3 tools/capture.py --base-url URL     # a stand-in feed, for the side-by-side
 
 Layout under --archive-dir (default ./archive, gitignored):
 
@@ -41,6 +42,10 @@ import aiohttp
 import websockets
 
 HOST = "stats.womensprobaseballleague.com"
+# Rebound by --base-url, and by nothing else. The port to .NET has to be proved to lose
+# nothing, and that proof is both recorders reading the same replayed traffic (#45) — so
+# this one tool that predates the abstraction gets to be pointed somewhere else too. The
+# default is the real feed, so an ordinary run is unchanged.
 BASE = f"https://{HOST}"
 WS_BASE = f"wss://{HOST}/v1/ws"
 USER_AGENT = "wpbl-stats-capture/0.1 (archival; contact via github.com/Kombuchelada/wpbl-stats)"
@@ -342,8 +347,20 @@ def main() -> int:
                         help="capture this game id regardless of status; repeatable")
     parser.add_argument("--all", action="store_true",
                         help="capture every game on the schedule")
+    parser.add_argument("--base-url", metavar="URL",
+                        help="feed to record instead of the real one (side-by-side only); "
+                             "the websocket URL is derived from it unless --ws-url says otherwise")
+    parser.add_argument("--ws-url", metavar="URL",
+                        help="websocket endpoint, when it is not <base-url>/v1/ws")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
+
+    global BASE, WS_BASE
+    if args.base_url:
+        BASE = args.base_url.rstrip("/")
+        WS_BASE = BASE.replace("https://", "wss://").replace("http://", "ws://") + "/v1/ws"
+    if args.ws_url:
+        WS_BASE = args.ws_url.rstrip("/")
 
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,

@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# capture: put one commit's capture service on the droplet, on purpose
+#
+# WHY THIS IS NOT deploy.sh
+#   Capture is the irreplaceable half of the pipeline: while a game is on, the
+#   frames it is holding a socket for exist nowhere else, and a restart loses
+#   the ones that arrive while it is down (ADR-0003). So it is not deployed by
+#   CI, not deployed by pushing to main, and not in the web stack file at all.
+#   Bringing it up is a human act at an hour with no game on, and this script is
+#   what that act looks like — versioned, reviewable, and the same at 2am.
+#
+# RUN IT AS ROOT
+#   /etc/wpbl/capture.env is 0600 root-only because it holds the read-write
+#   Spaces key, and compose reads env_file: as the calling user. The deploy user
+#   — CI's identity — deliberately cannot read it.
+#
+# IT DOES NOT MOVE THE CHECKOUT
+#   deploy.sh checks out the commit it deploys; this materialises its stack file
+#   from the commit instead, leaving the working tree alone. Capture's deployed
+#   commit and the web stack's are allowed to differ by days, and neither should
+#   silently drag the other along.
+#
+# USAGE
+#   ssh root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
+#   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
+#
+#   The token, if any, is read from stdin exactly as deploy.sh reads it: this box
+#   holds no registry credential of its own (deploy/README.md). Without one the
+#   image must already be in the local cache.
+#
+#   Stopping capture is the same act in reverse, and just as deliberate:
+#     docker compose -p wpbl-capture stop
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+REGISTRY=ghcr.io
+REGISTRY_USER=Kombuchelada
+# Must match .github/workflows/ci.yml's CAPTURE_IMAGE and its `sha-` tag.
+IMAGE_REPO="$REGISTRY/kombuchelada/wpbl-stats/capture"
+ENV_FILE=/etc/wpbl/capture.env
+WORKING_COPY=/var/lib/wpbl/archive
+FEED_URL=https://stats.womensprobaseballleague.com/v1/games
+
+log() { printf '[capture %s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
+fail() { printf '[capture] ERROR: %s\n' "$*" >&2; exit 1; }
+
+SHA="${1:-}"
+[ -n "$SHA" ] || fail "usage: capture.sh <commit-sha>"
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE_DIR=/var/lib/wpbl/capture-deploy
+COMPOSE_FILE="$STATE_DIR/docker-compose.capture.yml"
+
+[ -r "$ENV_FILE" ] || fail "cannot read $ENV_FILE — run this as root (deploy/capture.env.example)"
+grep -q '^Capture__HeartbeatUrl=.\+' "$ENV_FILE" \
+    || log "WARNING: no Capture__HeartbeatUrl in $ENV_FILE — nothing will be watching this capture"
+
+# --- Is a game on right now? -------------------------------------------------
+# The one check worth making before restarting this process. Advisory, not a
+# gate: the feed being unreachable is also a moment someone might legitimately
+# need to restart capture, and a script that refuses then is a script that gets
+# worked around with `docker` directly.
+if LIVE="$(curl -fsS --max-time 10 "$FEED_URL" 2>/dev/null)"; then
+    if printf '%s' "$LIVE" | grep -qi 'in progress'; then
+        [ "${FORCE:-0}" = 1 ] || fail "a game is in progress right now. Restarting capture
+       loses the frames that arrive while it is down, and they exist nowhere
+       else. Wait for the game to end, or FORCE=1 if you mean it."
+        log "WARNING: a game is in progress and FORCE=1 was set — frames will be lost"
+    fi
+else
+    log "WARNING: could not read the schedule; cannot tell whether a game is on"
+fi
+
+# --- Half one: the stack file, from the commit -------------------------------
+cd "$REPO_DIR"
+log "fetching $SHA"
+git fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
+git rev-parse --quiet --verify "$SHA^{commit}" >/dev/null \
+    || fail "$SHA is not a commit in this repository"
+
+mkdir -p "$STATE_DIR" "$WORKING_COPY"
+git show "$SHA:deploy/docker-compose.capture.yml" > "$COMPOSE_FILE" \
+    || fail "$SHA has no deploy/docker-compose.capture.yml"
+printf '%s\n' "$SHA" > "$STATE_DIR/commit"
+
+export WPBL_CAPTURE_IMAGE="$IMAGE_REPO:sha-$SHA"
+log "deploying $WPBL_CAPTURE_IMAGE"
+
+compose() { docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
+
+# --- Half two: the image -----------------------------------------------------
+TOKEN=""
+if [ ! -t 0 ]; then
+    read -r -t 10 TOKEN || true
+fi
+
+if [ -n "$TOKEN" ]; then
+    trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true' EXIT
+    printf '%s' "$TOKEN" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin >/dev/null \
+        || fail "docker login to $REGISTRY failed"
+    TOKEN=""
+    log "pulling capture"
+    compose pull capture || fail "pull of $WPBL_CAPTURE_IMAGE failed"
+elif compose pull capture; then
+    log "pulled with credentials already on the box"
+elif docker image inspect "$WPBL_CAPTURE_IMAGE" >/dev/null 2>&1; then
+    log "cannot pull, but $WPBL_CAPTURE_IMAGE is in the local cache; using that"
+else
+    fail "no registry token on stdin, and $WPBL_CAPTURE_IMAGE can neither be pulled
+       nor found in the local cache. From a machine with credentials:
+         gh auth token | ssh root@wpbl-stats-1 '$0 $SHA'"
+fi
+
+# --- Bring it up -------------------------------------------------------------
+log "up"
+compose up -d || fail "compose up failed"
+
+# --- Did it stay up? ---------------------------------------------------------
+# There is no healthcheck to wait on — capture serves nothing (see the stack
+# file) — so what is checked here is the one thing a container can be asked
+# locally: that it is still running a moment later, rather than crash-looping on
+# a bad key or a working copy it cannot write to. Whether it is *recording* is
+# the dead-man's switch's question, and the answer takes minutes.
+sleep 10
+ID="$(compose ps -q capture)"
+[ -n "$ID" ] || fail "no capture container after compose up"
+STATE="$(docker inspect -f '{{.State.Status}}' "$ID")"
+[ "$STATE" = running ] || { compose logs --tail=50 capture; fail "capture is $STATE, not running"; }
+
+log "capture is running $WPBL_CAPTURE_IMAGE from $SHA"
+log "watch it with: docker compose -p wpbl-capture logs -f"
+log "the dead-man's switch confirms it within a few minutes (deploy/MONITORING.md)"

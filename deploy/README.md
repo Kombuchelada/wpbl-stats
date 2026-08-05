@@ -12,6 +12,9 @@ what follows is the procedure.
 | `wpbl.env.example` | Template for `/etc/wpbl/wpbl.env` — the box's secrets, filled in by hand. |
 | `backup.env.example` | Template for `/etc/wpbl/backup.env` — the nightly dump's read-write Spaces key, root-only. |
 | `deploy.sh` | One commit onto the box: checkout, pull, up, reload, health. What CI runs, and what you run by hand. |
+| `docker-compose.capture.yml` | Capture, alone, in a compose project of its own. Never deployed by CI. |
+| `capture.env.example` | Template for `/etc/wpbl/capture.env` — capture's read-write Spaces key and its dead-man's-switch URL, root-only. |
+| `capture.sh` | One commit's capture onto the box, by hand, as root, at an hour with no game on. |
 | [`RECOVERY.md`](RECOVERY.md) | Where the dumps are and how to restore one. Read it before an emergency, not during. |
 | [`MONITORING.md`](MONITORING.md) | What watches what, and the two accounts a human still has to create. |
 
@@ -252,9 +255,56 @@ login for CI, and no access to the origin key — not a boundary that contains a
 compromised deploy. Closing that gap means a sudo-scoped wrapper around the exact compose
 commands, tracked in #50.
 
-Capture is not in this stack file. It is restarted deliberately, at an hour with no game
-on ([ADR-0003](../docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), and
-it arrives with the side-by-side validation in #45.
+## Capture, which is not in that stack file and is not deployed by any of the above
+
+Capture holds the websocket a live game's frames arrive on, and those frames exist nowhere
+else — a restart loses whatever arrives while it is down
+([ADR-0003](../docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)). So it is
+kept out of every automatic path: not in `docker-compose.prod.yml`, not in a profile of it,
+but in `docker-compose.capture.yml` under a compose project of its own, `wpbl-capture`. A
+web deploy cannot name it, and `--remove-orphans` — the flag that would reach out and stop
+it mid-game — cannot see it.
+
+Once, per box:
+
+```sh
+ssh root@wpbl-stats-1
+install -m 0600 /dev/null /etc/wpbl/capture.env    # then fill it in from capture.env.example
+mkdir -p /var/lib/wpbl/archive                     # the working copy; the bucket is canonical
+```
+
+Then, at an hour with no game on, from a machine with `gh` credentials:
+
+```sh
+gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <commit-sha>'
+```
+
+As **root**, not the `deploy` user: `/etc/wpbl/capture.env` is 0600 and holds the
+read-write Spaces key, which is exactly the credential CI's identity should not be able to
+read. The script refuses to restart capture while the schedule says a game is in progress
+(`FORCE=1` overrides, and says what it costs), materialises the stack file from the commit
+without moving the shared checkout, pulls with the piped token, and brings it up.
+
+Three things follow from this arrangement, and all three are the point:
+
+- **"Deployed" and "on main" are different claims for capture, and only for capture.** Its
+  image is built by every push and installed by a human, so it can lag main by days. Check
+  what is actually running: `cat /var/lib/wpbl/capture-deploy/commit`.
+- **Nothing brings capture back on its own after a box reboot.** `restart: unless-stopped`
+  covers a crash and a daemon restart, but a container that was never started is not one
+  Docker restores. The dead-man's switch is what makes that forgetting survivable.
+- **The switch is the only thing watching it.** There is no healthcheck, because from
+  inside the container a capture recording nothing looks exactly like a healthy one. See
+  [MONITORING.md](MONITORING.md).
+
+Stopping it is equally deliberate — and equally a thing to do between games:
+
+```sh
+ssh root@wpbl-stats-1 'docker compose -p wpbl-capture stop'
+```
+
+Whether the port records what `capture.py` records is a separate question with its own
+apparatus: [docs/capture-side-by-side.md](../docs/capture-side-by-side.md).
 
 ## Verifying it, before the nameservers move
 

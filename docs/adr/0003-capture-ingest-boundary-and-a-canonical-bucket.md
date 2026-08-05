@@ -97,7 +97,9 @@ internet-facing process; it should not be able to corrupt the Archive.
 **Cutting over to .NET capture on a chosen date.** Rejected in favour of running both
 side-by-side across real game days and diffing the archives, because "the port lost nothing"
 is a claim about bytes that only real games can settle. `capture.py` retires after the diff,
-not before.
+not before. The apparatus that diff needs — a replay server, a digest that normalises what
+differs by construction, and a command that runs both recorders — is
+`docs/capture-side-by-side.md` (#45); the real game days are #52.
 
 **A single-runner guard for the in-process ingest job** (advisory lock or similar).
 Rejected as premature: single-instance topology (ADR-0002) guarantees one runner today. It
@@ -120,6 +122,13 @@ is what makes that forgetting survivable.
 > name it. The profile in the local `docker-compose.yml` still holds for development. The
 > consequence above is unchanged and, if anything, sharper: nothing on the box brings
 > capture back on its own.
+>
+> Amended by #45, which deployed it: capture's own stack file also declares a compose
+> **project** of its own, `wpbl-capture`. A separate file keeps a deploy from naming the
+> service; a separate project keeps `down` and `--remove-orphans` — which act on a project,
+> not a file — from reaching it either. `deploy/capture.sh` is the deliberate act, run as
+> root because capture's env file holds the read-write key the deploy user must not read,
+> and it refuses while the schedule says a game is in progress.
 
 **Continuous sync is continuous only up to a point.** A live game's frame log is one growing
 object and every sync rewrites it whole, so re-uploading it every cycle would cost gigabytes

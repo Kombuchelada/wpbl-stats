@@ -1,0 +1,52 @@
+# Capture's stack, and it is a stack of one — deliberately a separate file *and* a
+# separate compose project (`name:` below) from deploy/docker-compose.prod.yml.
+#
+# The guarantee is that a routine web deploy can never restart the one process that
+# cannot lose a minute (ADR-0003). A compose profile expresses that as a flag someone
+# can forget to leave off; a service the web stack file has never heard of expresses it
+# as an impossibility. `docker compose -f docker-compose.prod.yml down --remove-orphans`
+# — the command that flag was protecting against — cannot see a container belonging to
+# another project.
+#
+# Nothing runs this by hand in the normal course of things. deploy/capture.sh does, as
+# root, at an hour with no game on:
+#
+#     ssh root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
+#
+# CI never runs it. Capture is built and published by every push to main and installed
+# by a human, so "deployed" and "on main" are not the same claim here, and the gap is
+# meant to be visible rather than closed (ADR-0003).
+#
+# Every secret comes from /etc/wpbl/capture.env, root-owned and 0600 — a stricter mode
+# than wpbl.env, because this file holds the *read-write* Spaces key (deploy/capture.env.example).
+name: wpbl-capture
+
+services:
+  capture:
+    # No default. An image tag is the one thing this file must not guess: capture is
+    # restarted so rarely that a stale fallback would be the version running for months.
+    image: ${WPBL_CAPTURE_IMAGE:?set WPBL_CAPTURE_IMAGE, or run deploy/capture.sh <commit-sha>}
+    environment:
+      # Bytes land here first; the sync pushes them to the canonical bucket. The
+      # host side of this mount is the only state capture keeps.
+      Capture__WorkingCopy: /archive
+      Archive__Store: s3
+    env_file:
+      - /etc/wpbl/capture.env
+    volumes:
+      - /var/lib/wpbl/archive:/archive
+    restart: unless-stopped
+    # No healthcheck, and no ports. Capture serves nothing, so there is nothing to ask
+    # from inside the container: a process that is up but recording nothing looks
+    # identical to a healthy one from in here. What watches it is the dead-man's switch
+    # it pings after every clean sync cycle, from outside the box entirely
+    # (deploy/MONITORING.md).
+    logging:
+      driver: json-file
+      options:
+        # Capture logs a line a minute and is expected to run for a season without being
+        # touched. Unbounded, that is the container most likely to be the reason the disk
+        # alert fires — and a full disk stops capture, which is the failure this whole
+        # arrangement exists to avoid.
+        max-size: "10m"
+        max-file: "5"
