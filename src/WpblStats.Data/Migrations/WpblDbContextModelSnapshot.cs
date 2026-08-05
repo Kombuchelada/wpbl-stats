@@ -243,6 +243,9 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("AwayTeamId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("BoxscoreSnapshotKey")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset?>("BoxscoreUpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -254,6 +257,9 @@ namespace WpblStats.Data.Migrations
 
                     b.Property<string>("GameType")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GamesIndexSnapshotKey")
                         .HasColumnType("text");
 
                     b.Property<int>("HomeScore")

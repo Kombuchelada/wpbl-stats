@@ -31,6 +31,22 @@ public class Game
     /// <summary>The <c>source_updated_at</c> of the newest boxscore snapshot ingested for this game.</summary>
     public DateTimeOffset? BoxscoreUpdatedAt { get; set; }
 
+    /// <summary>
+    /// The Archive key of the games-index snapshot this game's schedule row came from.
+    /// Null only for rows ingested before provenance was recorded; every ingest since
+    /// stamps it (issue #17).
+    /// </summary>
+    public string? GamesIndexSnapshotKey { get; set; }
+
+    /// <summary>
+    /// The Archive key of the boxscore snapshot this game's stat lines came from. The
+    /// newest snapshot wins wholesale — lines, plays, linescores, and the derived lines
+    /// the aggregates are built from are all rewritten from one payload — so this one key
+    /// is the provenance of every number the game contributes to the site. Null until a
+    /// boxscore has been ingested.
+    /// </summary>
+    public string? BoxscoreSnapshotKey { get; set; }
+
     public int HomeScore { get; set; }
     public int AwayScore { get; set; }
 

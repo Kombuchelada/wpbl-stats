@@ -113,20 +113,36 @@ public sealed class SiteHarness : IAsyncDisposable
     }
 
     /// <summary>Ingests an archived games-index payload from Fixtures/ via the real ingestor.</summary>
-    public async Task IngestGamesIndexAsync(string fixtureFileName)
+    /// <param name="snapshotKey">
+    /// The Archive key to record as the payload's provenance. Tests that don't care about
+    /// provenance can leave it out and get <see cref="FixtureKey"/> instead.
+    /// </param>
+    public async Task IngestGamesIndexAsync(string fixtureFileName, string? snapshotKey = null)
     {
         var payload = GamesIndexPayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        await IngestAsync(db => new GamesIndexIngestor(db).IngestAsync(payload));
+        await IngestAsync(db => new GamesIndexIngestor(db)
+            .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
     }
 
     /// <summary>Ingests an archived boxscore payload from Fixtures/ via the real ingestor.</summary>
-    public async Task IngestBoxscoreAsync(string fixtureFileName)
+    /// <param name="snapshotKey">As on <see cref="IngestGamesIndexAsync"/>.</param>
+    public async Task IngestBoxscoreAsync(string fixtureFileName, string? snapshotKey = null)
     {
         var payload = BoxscorePayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        await IngestAsync(db => new BoxscoreIngestor(db).IngestAsync(payload));
+        await IngestAsync(db => new BoxscoreIngestor(db)
+            .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
     }
+
+    /// <summary>
+    /// Provenance for a payload that came from Fixtures/ rather than the Archive.
+    /// Deliberately not archive-shaped: the ingestors require a key so no caller can
+    /// write rows it can't account for, and this shortcut is a caller that genuinely
+    /// has no archive key — saying so beats minting a plausible-looking fake that a
+    /// later test might mistake for the real layout (ADR-0003).
+    /// </summary>
+    private static string FixtureKey(string fixtureFileName) => $"fixture://{fixtureFileName}";
 
     /// <summary>
     /// Runs an ingestor against the running site's own database registration, rather than

@@ -156,7 +156,7 @@ public sealed class ArchiveIngestJob(
 
         await using var scope = services.CreateAsyncScope();
         await new GamesIndexIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
-            .IngestAsync(payload, cancellationToken);
+            .IngestAsync(payload, key, cancellationToken);
 
         return payload.SkippedGhostEntries == 0
             ? $"{payload.Games.Count} games"
@@ -171,7 +171,7 @@ public sealed class ArchiveIngestJob(
         await new BoxscoreIngestor(
                 scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
                 scope.ServiceProvider.GetRequiredService<ILogger<BoxscoreIngestor>>())
-            .IngestAsync(payload, cancellationToken);
+            .IngestAsync(payload, key, cancellationToken);
 
         return $"game {payload.GameId}";
     }

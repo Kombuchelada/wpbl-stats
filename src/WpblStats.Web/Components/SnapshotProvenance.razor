@@ -1,0 +1,29 @@
+@* Collapsed by default like the stat legend — a reader who wants the trace can open it,
+   and one who doesn't never sees an archive key. Renders nothing when neither key is
+   known, which is how games ingested before provenance was recorded look (issue #17). *@
+@if (GamesIndexKey is not null || BoxscoreKey is not null)
+{
+    <details data-snapshot-provenance>
+        <summary>Where these numbers came from</summary>
+        <dl>
+            @if (GamesIndexKey is { } gamesIndexKey)
+            {
+                <dt>Schedule</dt>
+                <dd data-games-index-snapshot="@gamesIndexKey">@gamesIndexKey</dd>
+            }
+            @if (BoxscoreKey is { } boxscoreKey)
+            {
+                <dt>Box score and play-by-play</dt>
+                <dd data-boxscore-snapshot="@boxscoreKey">@boxscoreKey</dd>
+            }
+        </dl>
+    </details>
+}
+
+@code {
+    /// <summary>Archive key of the games-index snapshot the schedule row came from.</summary>
+    [Parameter] public string? GamesIndexKey { get; set; }
+
+    /// <summary>Archive key of the boxscore snapshot the stat lines came from.</summary>
+    [Parameter] public string? BoxscoreKey { get; set; }
+}

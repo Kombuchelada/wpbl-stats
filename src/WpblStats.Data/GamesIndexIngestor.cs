@@ -11,7 +11,13 @@ namespace WpblStats.Data;
 /// </summary>
 public sealed class GamesIndexIngestor(WpblDbContext db)
 {
-    public async Task IngestAsync(GamesIndexPayload payload, CancellationToken cancellationToken = default)
+    /// <param name="snapshotKey">
+    /// The Archive key the payload was read from, stamped onto every game it updates so
+    /// the row traces back to the captured response. Required rather than optional: a
+    /// caller that can't say where the bytes came from shouldn't be writing rows.
+    /// </param>
+    public async Task IngestAsync(
+        GamesIndexPayload payload, string snapshotKey, CancellationToken cancellationToken = default)
     {
         // The whole league fits in memory (32 games/season), so load everything and
         // upsert through the change tracker in one SaveChanges. Everything keys on
@@ -26,7 +32,7 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
             var season = UpsertSeason(seasons, entry);
             var homeTeam = UpsertTeam(teams, season, entry.HomeTeamId, entry.HomeTeamName);
             var awayTeam = UpsertTeam(teams, season, entry.AwayTeamId, entry.AwayTeamName);
-            UpsertGame(games, season, homeTeam, awayTeam, entry);
+            UpsertGame(games, season, homeTeam, awayTeam, entry, snapshotKey);
         }
 
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
@@ -61,7 +67,8 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         return team;
     }
 
-    private void UpsertGame(Dictionary<string, Game> games, Season season, Team homeTeam, Team awayTeam, GamesIndexGame entry)
+    private void UpsertGame(
+        Dictionary<string, Game> games, Season season, Team homeTeam, Team awayTeam, GamesIndexGame entry, string snapshotKey)
     {
         if (!games.TryGetValue(entry.GameId, out var game))
         {
@@ -87,5 +94,9 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         game.SourceUpdatedAt = entry.UpdatedAt ?? game.SourceUpdatedAt;
         game.HomeScore = entry.HomeScore;
         game.AwayScore = entry.AwayScore;
+
+        // Stamped after the staleness guard above, so the key always names the snapshot
+        // whose values the row is actually holding.
+        game.GamesIndexSnapshotKey = snapshotKey;
     }
 }

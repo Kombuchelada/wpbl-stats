@@ -15,7 +15,15 @@ namespace WpblStats.Data;
 /// </summary>
 public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>? logger = null)
 {
-    public async Task IngestAsync(BoxscorePayload payload, CancellationToken cancellationToken = default)
+    /// <param name="snapshotKey">
+    /// The Archive key the payload was read from. Because the newest snapshot wins
+    /// wholesale, stamping it on the game makes it the provenance of every row this
+    /// ingest writes — lines, plays, and the derived lines the aggregates are built from.
+    /// Required rather than optional: a caller that can't say where the bytes came from
+    /// shouldn't be writing rows.
+    /// </param>
+    public async Task IngestAsync(
+        BoxscorePayload payload, string snapshotKey, CancellationToken cancellationToken = default)
     {
         if (payload.IsEmptyShell)
             return; // Pre-game shell: nothing to ingest, and nothing worth stamping.
@@ -54,6 +62,10 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         db.PitchingLines.RemoveRange(pitchingLines.Values);
 
         game.BoxscoreUpdatedAt = payload.SourceUpdatedAt ?? game.BoxscoreUpdatedAt;
+
+        // Past both early returns above, so the key always names the snapshot whose rows
+        // the game is actually holding — never a superseded one that changed nothing.
+        game.BoxscoreSnapshotKey = snapshotKey;
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
