@@ -5,7 +5,15 @@
 @inject WpblDbContext Db
 @inject NavigationManager Navigation
 
-@if (_player is null)
+@* Nothing renders until OnInitializedAsync has finished, not merely until the player has
+   loaded. Blazor renders this component once at the first await inside that method that
+   actually yields, and which await that is is not fixed: on a warm connection pool the
+   early queries can complete synchronously, so the first yield lands after the season
+   lines are set and before _leads is — and the season-batting table below dereferences
+   _leads. Guarding on _player alone held only for as long as the player query was
+   reliably the one that yielded, which is why this surfaced as an intermittent 500 on CI
+   and never once locally. *@
+@if (!_loaded)
 {
     return;
 }
@@ -213,6 +221,9 @@
     /// <summary>The platforms she has an account on, built once — the markup asks twice.</summary>
     private IReadOnlyList<(string Platform, string Url)> _socials = [];
 
+    /// <summary>Set last, and the only thing the markup above is allowed to gate on.</summary>
+    private bool _loaded;
+
     protected override async Task OnInitializedAsync()
     {
         _player = await Db.Players.AsNoTracking().SingleOrDefaultAsync(p => p.ProviderId == PlayerId);
@@ -256,6 +267,10 @@
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
+
+        // Last statement in the method, and it must stay last: it is what tells the
+        // markup every field it dereferences is populated.
+        _loaded = true;
     }
 
     private MarkupString BattingCell(Func<SeasonBattingLine, int> stat) =>
