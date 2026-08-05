@@ -304,3 +304,8 @@ created until the site was public.
    creating it in the UI will get. And `alert_contacts` must be non-empty: a monitor with
    no contact attached goes red on the dashboard and tells nobody, which is the same
    failure as a paused healthchecks.io check wearing different clothes.
+
+   UptimeRobot asks with `HEAD` and falls back to `GET` when that is refused, so a wall of
+   `405`s from the monitor in the zone's error breakdown is not an outage and never was —
+   the monitor stays green through it. `/health` answers both methods since #59, which is
+   what collapses the paired HEAD/GET back into one request per check.

@@ -92,7 +92,11 @@ app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, Cancellati
 // reports that this process is up and serving, and nothing about the data behind it. A
 // depth check here would tie "restart the container" to "the archive is quiet", and the
 // archive being quiet at 4am is normal.
-app.MapGet("/health", () => Results.Text("ok")).ShortCircuit();
+//
+// HEAD is mapped alongside GET because MapGet does not imply it, and the uptime monitor
+// asks with HEAD first: without this it took a 405 and retried, doubling every check and
+// parking a permanent 405 in the zone's error breakdown (issue #59).
+app.MapMethods("/health", ["GET", "HEAD"], () => Results.Text("ok")).ShortCircuit();
 
 app.Run();
 

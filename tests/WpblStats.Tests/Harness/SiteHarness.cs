@@ -221,6 +221,13 @@ public sealed class SiteHarness : IAsyncDisposable
 
     public Task<HttpResponseMessage> GetAsync(string path) => _client.GetAsync(path);
 
+    /// <summary>A bodiless probe of a path: the response to <c>HEAD</c>, headers and all.</summary>
+    public async Task<HttpResponseMessage> HeadAsync(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Head, path);
+        return await _client.SendAsync(request);
+    }
+
     /// <summary>A stylesheet as served: the href the page linked and the resolved CSS text.</summary>
     public sealed record Stylesheet(string Href, string Body);
 
