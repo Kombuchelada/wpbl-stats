@@ -154,6 +154,15 @@
     <StatLegend Keys="LegendKeys" ShowLeagueLead="true" />
 </section>
 
+<section data-styleguide-game-time>
+    <h2>Game time</h2>
+    <p>
+        Rendered as UTC and rewritten in your own zone by <code>js/localtime.js</code>. This
+        is the only place to see which one you are getting: <GameTime Start="SampleStart" />,
+        and a start the provider has not set yet, <GameTime Start="null" />.
+    </p>
+</section>
+
 <section data-styleguide-provenance>
     <h2>Snapshot provenance</h2>
     <SnapshotProvenance GamesIndexKey="@SampleGamesIndexKey" BoxscoreKey="@SampleBoxscoreKey" />
@@ -164,6 +173,8 @@
 
     // Real-shaped archive keys: this block's job is to stay readable at the length keys
     // actually reach, so a shortened sample would hide the only thing worth checking.
+    private static readonly DateTimeOffset SampleStart = new(2026, 8, 1, 21, 0, 0, TimeSpan.Zero);
+
     private const string SampleGamesIndexKey = "rest/games/20260803T031324Z.json";
     private const string SampleBoxscoreKey = "rest/boxscore/qk2oug9ikob2a1hl/20260803T025118Z.json";
 

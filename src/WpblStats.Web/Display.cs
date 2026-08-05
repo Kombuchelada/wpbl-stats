@@ -62,8 +62,18 @@ public static class Display
     /// </summary>
     public static string Prose(string providerText) => PlayerNameCorrections.InText(providerText);
 
+    /// <summary>
+    /// A game's start as UTC, which is the only zone a server render can know: pages are
+    /// output-cached on the data version, so one rendering serves every visitor
+    /// (issue #63). The visitor's own zone is applied in the browser, over the instant
+    /// the <c>GameTime</c> component ships alongside this text.
+    ///
+    /// Normalised rather than formatted as-is: the label says "UTC", so a value that
+    /// arrived on some other offset has to be moved onto that one first.
+    /// </summary>
     public static string StartLabel(DateTimeOffset? scheduledStart) =>
-        scheduledStart?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "TBD";
+        scheduledStart?.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
+            ?? "TBD";
 
     public static string HalfInningLabel(InningHalf half, int inning) =>
         $"{(half == InningHalf.Top ? "Top" : "Bottom")} {Ordinal(inning)}";

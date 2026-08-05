@@ -113,7 +113,7 @@
             @foreach (var game in _games)
             {
                 <tr data-schedule-game-id="@game.ProviderId">
-                    <td><a href="/games/@game.ProviderId">@Display.StartLabel(game.ScheduledStart)</a></td>
+                    <td><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></td>
                     <td>@Display.OpponentLabel(game, _team!.Id)</td>
                     <td>@ResultLabel(game)</td>
                     <td>@game.Status</td>

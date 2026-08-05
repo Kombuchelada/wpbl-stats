@@ -1,0 +1,27 @@
+@* A game's start, rendered once and read two ways. The text is the UTC label — what the
+   server can know, and what the page says with no script at all — and the datetime
+   attribute carries the same instant machine-readably, which is all the localiser needs
+   to rewrite the text into the visitor's own zone (issue #63, wwwroot/js/localtime.js).
+
+   Pages are output-cached on the data version alone, so one HTML answers every visitor:
+   the timezone cannot come from the render, and this is the seam where it doesn't have to.
+
+   A start the provider hasn't set is not an instant, so it gets no <time> — just the
+   "TBD" the label already says. *@
+@if (Start is { } start)
+{
+    <time datetime="@Instant(start)">@Display.StartLabel(start)</time>
+}
+else
+{
+    @Display.StartLabel(Start)
+}
+
+@code {
+    [Parameter, EditorRequired] public required DateTimeOffset? Start { get; set; }
+
+    // Seconds precision, always UTC: Date.parse in every browser reads this, and the
+    // offset the feed happens to carry is noise once the client re-zones it anyway.
+    private static string Instant(DateTimeOffset start) =>
+        start.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+}

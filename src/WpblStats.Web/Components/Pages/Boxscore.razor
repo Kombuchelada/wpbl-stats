@@ -11,6 +11,9 @@
 }
 
 <PageTitle>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</PageTitle>
+@* The description stays UTC where the page body is localised: it is plain attribute text
+   with nowhere to put an instant, and it is read by crawlers and link unfurlers rather
+   than by anyone in a timezone (issue #63). *@
 <PageMetadata Title="@($"{Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)} — box score")"
               Description="@($"Box score, linescore, and play-by-play for {Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)}, {Display.StartLabel(_game.ScheduledStart)}.")"
               Path="@($"/games/{GameId}")" />
@@ -18,7 +21,7 @@
 <h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
 
 <p class="game-status">
-    @Display.StartLabel(_game.ScheduledStart) — @_game.Status
+    <GameTime Start="_game.ScheduledStart" /> — @_game.Status
 </p>
 
 @if (_awayLinescore is null || _homeLinescore is null)

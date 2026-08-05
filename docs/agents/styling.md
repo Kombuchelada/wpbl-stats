@@ -46,17 +46,25 @@ specificity or reaching for `!important`, the rule is in the wrong layer.
 Blazor CSS isolation is not used. The one exception is `MainLayout.razor.css`, which holds
 `#blazor-error-ui` and nothing else. Don't add `.razor.css` files.
 
-## The one script
+## The two scripts
 
-`wwwroot/js/portrait.js` is the only hand-authored script on the site. It exists because a
-player portrait is hotlinked from the league's CDN (#33) and a failed `<img>` is the one
-state CSS cannot reach — the broken-image chrome is the browser's, drawn inside our own
-reserved square — so it swaps that image for the empty-state tile the server already
-renders for a player with no portrait.
+Two hand-authored scripts ship, and this is a closed set. Each is pure enhancement: the
+page is complete and correct without it, it is deferred so nothing waits for it, and there
+is no way to express it in CSS. Anything proposed as a third wants all three of those —
+ADR-0001 rejected a theme toggle for failing the first.
 
-Treat this as a closed set too. A second script wants the same justification: the page must
-be complete and correct without it, it must not block rendering, and there must be no way
-to express it in CSS. ADR-0001 rejected a theme toggle for failing the second of those.
+- `wwwroot/js/portrait.js` — a player portrait is hotlinked from the league's CDN (#33) and
+  a failed `<img>` is the one state CSS cannot reach: the broken-image chrome is the
+  browser's, drawn inside our own reserved square. It swaps that image for the empty-state
+  tile the server already renders for a player with no portrait.
+- `wwwroot/js/localtime.js` — game times are rendered as UTC because output caching keys on
+  the data version, so one rendering serves every visitor and the render cannot know a
+  timezone (#63). The server ships the instant in `<time datetime>` via the `GameTime`
+  component; the script restates it in the visitor's zone, in the same format so the column
+  keeps its width.
+
+A script that mutates rendered text must re-run on Blazor's `enhancedload` event: enhanced
+navigation diffs the new markup against the live DOM and puts the server's text back.
 
 ## `class` is for styling, `data-*` is for tests
 

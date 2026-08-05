@@ -128,7 +128,7 @@
                 @foreach (var line in _battingLog)
                 {
                     <tr data-log-game-id="@line.Game!.ProviderId">
-                        <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
+                        <td><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></td>
                         <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                         <td>@line.AtBats</td>
                         <td>@line.Runs</td>
@@ -186,7 +186,7 @@
                 @foreach (var line in _pitchingLog)
                 {
                     <tr data-log-game-id="@line.Game!.ProviderId">
-                        <td><a href="/games/@line.Game!.ProviderId">@Display.StartLabel(line.Game!.ScheduledStart)</a></td>
+                        <td><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></td>
                         <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                         <td>@Innings.FromOuts(line.Outs)</td>
                         <td>@line.Hits</td>
