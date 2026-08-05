@@ -6,7 +6,7 @@ Think Baseball-Reference / FanGraphs, for the WPBL. Single-game box scores exist
 
 ## Status
 
-Walking skeleton. `tools/capture.py` is still the recorder on duty, archiving the league feed continuously; its .NET replacement now exists as its own container and is being validated side by side before the Python worker retires (#45). The .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
+Walking skeleton. `tools/capture.py` is still the recorder on duty, archiving the league feed continuously; its .NET replacement now exists as its own container and is being validated side by side across real game days (#52) before the Python worker retires (#54). The .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
 
 ## Running it
 
@@ -22,7 +22,9 @@ Capture is not in that `up`. It sits behind a compose profile so a routine deplo
 docker compose --profile capture up -d capture
 ```
 
-It records into `archive/` and syncs from there to the Archive bucket. Point it at the bucket with a root-owned `capture.env` (`Archive__Store=s3` plus the read-write Spaces key, and `Capture__HeartbeatUrl` for the dead-man's switch); with no such file it syncs into `archive-bucket/` locally, which is the same shape with nothing at stake. Aim it somewhere other than the real feed with `Capture__BaseUrl` / `Capture__WebSocketUrl` — **two captures against one feed both write every frame**, so never run it while `capture.py` is recording the same games.
+It records into `archive/` and syncs from there to the Archive bucket. Point it at the bucket with a root-owned `capture.env` (`Archive__Store=s3` plus the read-write Spaces key, and `Capture__HeartbeatUrl` for the dead-man's switch); with no such file it syncs into `archive-bucket/` locally, which is the same shape with nothing at stake. Aim it somewhere other than the real feed with `Capture__BaseUrl` / `Capture__WebSocketUrl` — **two captures against one feed both write every frame**, so never point a second one at the real feed casually.
+
+The one deliberate exception is the side-by-side validation (#52), where both recorders run against the real feed on purpose: that is the whole experiment, and it is safe because they are on **different machines writing to different places** — `capture.py` on Homelab into its own `archive/`, syncing nowhere, and the .NET capture on the droplet into the bucket. What it costs is a doubled load on the league's feed for the duration, which is the reason it is a bounded experiment rather than a standing arrangement. Two captures on *one* machine still stomp each other in one `archive/`, and that has no exception.
 
 `archive/` is not in git — it's a local working copy of the Archive, whose canonical home is the Spaces bucket ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)). On a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
 

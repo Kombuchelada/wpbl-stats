@@ -80,7 +80,7 @@ that reads as live must not be reconnected forever; a single frame buys the boun
 
 No alert fires for it, on purpose: a reconnect fixes the problem, and paging a human at
 9pm during a rain delay does not. Both numbers are guesses against a feed with limited
-observed quiet stretches — #45's real game days are the evidence that should tune them.
+observed quiet stretches — the real game days in #52 are the evidence that should tune them.
 
 ## Still to be set up by a human
 
