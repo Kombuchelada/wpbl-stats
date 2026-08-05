@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Components;
+using WpblStats.Core.Curation;
 using WpblStats.Core.Domain;
 
 namespace WpblStats.Web;
@@ -20,8 +21,19 @@ public static class Display
     public static string TeamLabel(Team? team) =>
         team is null || team.Name.Length == 0 ? team?.ProviderId ?? "(unknown)" : team.Name;
 
+    // Every player name the site renders comes through here, which is what makes the curated
+    // corrections (PlayerNameCorrections) total: headings, tables, page titles and OG tags alike.
     public static string PlayerLabel(Player player) =>
-        player.Name.Length == 0 ? player.ProviderId : player.Name;
+        player.Name.Length == 0
+            ? player.ProviderId
+            : PlayerNameCorrections.Name(player.ProviderId, player.Name);
+
+    /// <summary>
+    /// Prose the provider wrote around player names — play narratives, quarantine reasons.
+    /// Names inside it are corrected too; unlike a player row there is no id to key on, so
+    /// the correction matches the corrupted string itself.
+    /// </summary>
+    public static string Prose(string providerText) => PlayerNameCorrections.InText(providerText);
 
     public static string StartLabel(DateTimeOffset? scheduledStart) =>
         scheduledStart?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "TBD";

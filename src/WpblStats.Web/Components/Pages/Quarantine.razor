@@ -35,7 +35,7 @@ else
             <ul>
                 @foreach (var reason in game.QuarantineReasons)
                 {
-                    <li>@reason</li>
+                    <li>@Display.Prose(reason)</li>
                 }
             </ul>
         </section>

@@ -144,7 +144,7 @@ else
                         @foreach (var play in halfInning)
                         {
                             <li data-play-sequence="@play.Sequence">
-                                <span class="narrative">@play.Narrative</span>
+                                <span class="narrative">@Display.Prose(play.Narrative)</span>
                                 @if (play.Pitches.Count > 0)
                                 {
                                     <span class="pitch-sequence">

@@ -207,6 +207,14 @@ turns up a new one, record it here — code comments cite these items by name.
    websocket frames**, so it is baked in upstream of the proxy, not a transport artifact.
    Capturing more carefully cannot fix it — a reference site needs a curated
    name-correction table, and player identity should key on `players[].id`, never on name.
+   She is currently the only affected player in the whole archive. `PlayerNameCorrections`
+   holds the correction and `Display` applies it at render, to player rows (by
+   `players[].id`) and to the prose the feed composes around names (`plays[].narrative`,
+   by exact string). Nothing upstream of rendering is touched: the archive and the
+   database keep the provider's bytes, so play-by-play derivation still joins
+   `plays[].batter_name`/`pitcher_name` to the roster on the corrupted-but-consistent
+   string the feed uses as its only link between the two. The editable, authenticated
+   curation layer is issue #14; this is the one-entry stopgap ahead of it.
 8. **Zero-valued stat keys are omitted.** Per-player `hitting`/`pitching` objects carry
    only nonzero counting stats (plus precomputed rate stats): a batter who never walked
    has no `bb` key, and a pitcher who faced six batters over two perfect innings has no
