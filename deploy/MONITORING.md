@@ -71,21 +71,36 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, and that is the one that has
 to wait.
 
-1. **healthchecks.io** — create the account, then three checks:
+1. **healthchecks.io** — the account exists, and so do three checks. Two are wired and
+   reporting; the third waits on the container it watches.
    - *wpbl capture* — period 5 minutes, grace 10 minutes. Capture pings after every sync
      cycle (60s), so this is the fastest alert in the system, which is right: it is the
-     irreplaceable half. Its URL goes in `Capture:HeartbeatUrl` for the capture container
-     (it arrives with #45).
-   - *wpbl pg-backup* — period 1 day, grace 2 hours. The URL goes in
+     irreplaceable half. **Not yet wired**: its URL goes in `Capture:HeartbeatUrl` when
+     #45 deploys the capture container. Read it off the dashboard then rather than
+     stashing a copy somewhere in the meantime.
+   - *wpbl pg-backup* — ✅ wired, cron `0 3 * * *` **UTC**, grace 2 hours.
      `PG_BACKUP_HEALTHCHECK_URL` in `/etc/wpbl/backup.env` on the droplet.
-   - *wpbl archive-pull* — period 1 day, grace 2 hours (a verified 4,400-object pull takes
-     about two minutes today, but it grows all season). The URL goes in
-     `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`.
+   - *wpbl archive-pull* — ✅ wired, cron `30 4 * * *` **America/Los_Angeles**, grace 2
+     hours (a verified 4,400-object pull takes about a minute today, but it grows all
+     season). `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync
+     managed block so a `tf-sync.sh` run does not clobber it.
 
-   All three scripts ping `/start` first and `/fail` on failure, so the check will show
-   duration and distinguish "failed" from "never ran" once the URL is filled in. Until
-   then each one logs `no dead-man's switch configured — nothing is watching this job` on
-   every run, which is the honest thing for it to say.
+   **Each check's timezone must match the box its cron runs on**, which is not the same
+   box twice: the droplet is UTC, Homelab is `America/Los_Angeles`. A nightly check set to
+   the wrong zone is off by the offset every single night — comfortably outside a 2-hour
+   grace, so it does not degrade, it just alerts daily about a job that ran fine.
+
+   Prefer a cron expression to a plain period for the two nightly jobs. A period slides to
+   wherever the last ping landed, so re-running a job by hand at noon quietly moves the
+   alarm to noon; a cron expression knows when the job is actually due.
+
+   All three scripts ping `/start` first and `/fail` on failure, so a check shows duration
+   and distinguishes "failed" from "never ran". An unwired one logs `no dead-man's switch
+   configured — nothing is watching this job` on every run, which is the honest thing for
+   it to say.
+
+   Ping URLs are capability URLs — anyone holding one can ping or fail the check. They
+   live in the 0600 env files with the other secrets, never in the repository.
 
 ### At cutover — the uptime monitor (#46)
 
