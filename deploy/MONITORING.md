@@ -63,6 +63,14 @@ observed quiet stretches — #45's real game days are the evidence that should t
 Three of the six watchers above exist in code and are inert until an account exists.
 Neither service can be signed up for unattended, so this is the checklist:
 
+### Now — the three dead-man's switches (#44)
+
+Nothing here waits on the site being public. A dead-man's switch is an **outbound** ping
+from the machine doing the work, so it needs no public DNS, no open port and no reachable
+origin — which is why Homelab, behind a home router with no public address, can be watched
+at all. The uptime monitor below is the opposite direction, and that is the one that has
+to wait.
+
 1. **healthchecks.io** — create the account, then three checks:
    - *wpbl capture* — period 5 minutes, grace 10 minutes. Capture pings after every sync
      cycle (60s), so this is the fastest alert in the system, which is right: it is the
@@ -79,8 +87,15 @@ Neither service can be signed up for unattended, so this is the checklist:
    then each one logs `no dead-man's switch configured — nothing is watching this job` on
    every run, which is the honest thing for it to say.
 
+### At cutover — the uptime monitor (#46)
+
 2. **An uptime monitor** (UptimeRobot free tier, or equivalent) on
-   `https://wpblstats.com/health`, 5-minute interval, alerting to email. It is only
-   meaningful after the nameservers move (#46) — before cutover that hostname resolves to
-   nothing at all, and a monitor on it would page continuously about a site that was never
-   supposed to be up yet.
+   `https://wpblstats.com/health`, 5-minute interval, alerting to email. It belongs to the
+   cutover ticket rather than this checklist, because it probes the site from outside:
+   before the nameservers move that hostname resolves to nothing at all, and a monitor on
+   it would page continuously about a site that was never supposed to be up yet. Creating
+   it paused, to be un-paused later, is worse — a paused alert is one nobody misses.
+
+   Set it up once the origin is answering publicly, and prove it the way #46 asks: stop the
+   web container and watch the monitor alert while Cloudflare is still happily serving the
+   cached front page.
