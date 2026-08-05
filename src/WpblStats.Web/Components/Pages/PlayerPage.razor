@@ -12,8 +12,12 @@
    lines are set and before _leads is — and the season-batting table below dereferences
    _leads. Guarding on _player alone held only for as long as the player query was
    reliably the one that yielded, which is why this surfaced as an intermittent 500 on CI
-   and never once locally. *@
-@if (!_loaded)
+   and never once locally.
+
+   The second half of the condition is redundant at runtime — _loaded is only ever set
+   after _player — and is there for the compiler, whose flow analysis cannot see that
+   relationship through a bool. Deleting it costs two nullable warnings, not safety. *@
+@if (!_loaded || _player is null)
 {
     return;
 }
