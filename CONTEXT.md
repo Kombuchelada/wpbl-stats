@@ -70,3 +70,11 @@ Copying a working copy's objects into the Archive, key for key. Sync moves bytes
 changes none of them — it is not Ingest, which derives something new, and it is never the
 word for that.
 _Avoid_: upload, backup, push (for the Archive→Homelab direction, say _pull_)
+
+**Provenance**:
+The Archive key of the Snapshot a derived row came from — the answer to "which captured
+response produced this number". It is recorded per game rather than per row, because one
+Snapshot rewrites a game's rows wholesale, and it names the Snapshot whose values the row
+is actually holding, never a superseded one that changed nothing. Bio fields that are not
+game-scoped (a player's uniform, a team's name) have none yet (#64).
+_Avoid_: source, lineage, audit trail
