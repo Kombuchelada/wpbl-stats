@@ -39,6 +39,13 @@ sprites = tiles("sprites", listing("sprites"), "sprite")
 gifs = tiles("animations", listing("animations", (".gif",)), "gif")
 cards_action = tiles("cards/action", listing("cards/action"), "card")
 cards_portrait = tiles("cards/portrait", listing("cards/portrait"), "card")
+alt_first = tiles("cards/alternates/first-pass", listing("cards/alternates/first-pass"), "card")
+alt_unpicked = tiles("cards/alternates/unpicked", listing("cards/alternates/unpicked"), "card")
+bitforge = tiles("icons/alternates/bitforge-failed",
+                 listing("icons/alternates/bitforge-failed"), "ico")
+scene_alt = tiles("scenes/alternates", listing("scenes/alternates"), "scene")
+fav_r1 = tiles("favicon/explorations/round-1", listing("favicon/explorations/round-1"), "fav")
+fav_r2 = tiles("favicon/explorations/round-2", listing("favicon/explorations/round-2"), "fav")
 favs = tiles("favicon", [f for f in listing("favicon") if not f.startswith("alt-")], "fav")
 
 html = f"""<!doctype html>
@@ -50,6 +57,7 @@ html = f"""<!doctype html>
          font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }}
   .wrap {{ max-width:1080px; margin:0 auto; }}
   h1 {{ font-size:1.6rem; margin:0 0 .3rem; }}
+  h3 {{ font-size:.95rem; margin:1.8rem 0 .2rem; }}
   h2 {{ font-size:1.15rem; margin:2.5rem 0 .3rem; padding-top:1rem;
         border-top:1px solid #e4e4e7; }}
   p.lede, p.sub {{ color:#52525b; max-width:68ch; }}
@@ -108,11 +116,11 @@ logo-free uniforms.</p>
 <h2>Trading cards &mdash; portraits</h2>
 <p class="sub">Blank nameplates on purpose: that is where a real player name would be
 composited. Caps are deliberately blank too &mdash; the first pass put letter monograms on
-them that read as real club marks, and those cards were not kept.</p>
+them that read as real club marks. Those originals are under <em>Alternates</em>.</p>
 <div class="grid">{cards_portrait}</div>
 
 <h2>Trading cards &mdash; action</h2>
-<p class="sub">Swinging, pitching, diving, sliding, tagging.</p>
+<p class="sub">22 cards &mdash; 8 Black, 6 Asian, 5 white, 3 Latina. The first pass was uniformly white because the prompts described a pose and never a person.</p>
 <div class="grid">{cards_action}</div>
 
 <h2>Animations</h2>
@@ -121,6 +129,36 @@ and is the only one that is genuinely production-ready. The rest came from
 <code>/animate-with-text</code>, which caps at 4 frames per call and handles
 simple motion far better than a human swing.</p>
 <div class="grid">{gifs}</div>
+
+<h2>Alternates &mdash; kept, not picked</h2>
+<p class="sub">Nothing generated in the session was thrown away. Everything below lost on
+one detail while still being usable art, and most of it is fixable by overpainting a few
+pixels &mdash; a monogram off a cap, a nameplate wiped back to blank.</p>
+
+<h3>Cards not picked</h3>
+<p class="sub">Rejected for a cap monogram, stadium signage, gibberish on the nameplate, or
+a pose that came out static. The art itself is fine.</p>
+<div class="grid">{alt_unpicked}</div>
+
+<h3>Cards, first pass</h3>
+<p class="sub">The originals. Uniformly white players, and the portraits carry the cap
+monograms &mdash; an NY, a B, a P &mdash; that prompted the reshoot.</p>
+<div class="grid">{alt_first}</div>
+
+<h3>Scenes, first pass</h3>
+<p class="sub">Male players in MLB-adjacent uniforms. Superseded by the hero2 scenes.</p>
+<div class="grid">{scene_alt}</div>
+
+<h3>Bitforge run</h3>
+<p class="sub">42 generations trying to lock a house style from the favicon as a style
+anchor. It copied the diamond's silhouette instead of its rendering. Kept as the evidence
+for why the README says not to retry it this way.</p>
+<div class="grid">{bitforge}</div>
+
+<h3>Favicon exploration</h3>
+<p class="sub">The 24 opening concepts and the 32 seed refinements the shipped mark
+came out of.</p>
+<div class="grid">{fav_r1}{fav_r2}</div>
 </div></body></html>
 """
 

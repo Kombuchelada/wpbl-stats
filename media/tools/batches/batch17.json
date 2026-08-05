@@ -1,0 +1,100 @@
+{
+ "outdir": "cards5",
+ "concurrency": 4,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 136,
+   "height": 188
+  },
+  "no_background": false,
+  "outline": "selective outline",
+  "shading": "detailed shading",
+  "detail": "highly detailed",
+  "view": "side",
+  "text_guidance_scale": 10,
+  "negative_description": "cap logo, letter on cap, monogram, initials, logos, text, letters, words, numbers, signs, banners, advertising, stadium signage, scoreboard, team badges, men, male players, watermark"
+ },
+ "specs": [
+  {
+   "name": "card5-w-swing-s12",
+   "description": "a baseball trading card, a white woman baseball batter with brown hair in a ponytail, mid swing, bat blurred, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-w-swing-s55",
+   "description": "a baseball trading card, a white woman baseball batter with brown hair in a ponytail, mid swing, bat blurred, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-w-pitch-s12",
+   "description": "a baseball trading card, a white woman pitcher with blonde hair, at the top of her windup, leg raised, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-w-pitch-s55",
+   "description": "a baseball trading card, a white woman pitcher with blonde hair, at the top of her windup, leg raised, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-w-slide-s12",
+   "description": "a baseball trading card, a white woman baserunner with brown hair, sliding into a base in a dust cloud, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-w-slide-s55",
+   "description": "a baseball trading card, a white woman baserunner with brown hair, sliding into a base in a dust cloud, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-w-catch-s12",
+   "description": "a baseball trading card, a white woman outfielder with blonde hair, leaping to catch a ball at the wall, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-w-catch-s55",
+   "description": "a baseball trading card, a white woman outfielder with blonde hair, leaping to catch a ball at the wall, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-l-throw-s12",
+   "description": "a baseball trading card, a Latina woman infielder with brown skin and dark hair, throwing sidearm across the diamond, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-l-throw-s55",
+   "description": "a baseball trading card, a Latina woman infielder with brown skin and dark hair, throwing sidearm across the diamond, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-l-run-s12",
+   "description": "a baseball trading card, a Latina woman baserunner with brown skin, sprinting between bases, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-l-run-s55",
+   "description": "a baseball trading card, a Latina woman baserunner with brown skin, sprinting between bases, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-a-dive-s12",
+   "description": "a baseball trading card, an East Asian woman outfielder with black hair, diving full stretch for a catch, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-a-dive-s55",
+   "description": "a baseball trading card, an East Asian woman outfielder with black hair, diving full stretch for a catch, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  },
+  {
+   "name": "card5-a-tag-s12",
+   "description": "a baseball trading card, an East Asian woman infielder with black hair, lunging low to tag a sliding runner, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 12
+  },
+  {
+   "name": "card5-a-tag-s55",
+   "description": "a baseball trading card, an East Asian woman infielder with black hair, lunging low to tag a sliding runner, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, plain green outfield wall, no signage, no advertising, no scoreboard, blurred crowd, decorative card border frame",
+   "seed": 55
+  }
+ ]
+}

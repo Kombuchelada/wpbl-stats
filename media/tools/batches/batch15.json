@@ -1,0 +1,140 @@
+{
+ "outdir": "cards3",
+ "concurrency": 4,
+ "defaults": {
+  "endpoint": "/generate-image-pixflux",
+  "image_size": {
+   "width": 136,
+   "height": 188
+  },
+  "no_background": false,
+  "outline": "selective outline",
+  "shading": "detailed shading",
+  "detail": "highly detailed",
+  "view": "side",
+  "text_guidance_scale": 10,
+  "negative_description": "cap logo, letter on cap, monogram, initials, logos, text, letters, words, numbers, team badges, men, male players, watermark"
+ },
+ "specs": [
+  {
+   "name": "card3-swing-s31",
+   "description": "a baseball trading card, a Black woman baseball batter with dark brown skin and braided hair, mid swing, bat blurred, dirt kicking up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-swing-s77",
+   "description": "a baseball trading card, a Black woman baseball batter with dark brown skin and braided hair, mid swing, bat blurred, dirt kicking up, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-pitch-s31",
+   "description": "a baseball trading card, an East Asian woman pitcher with black hair in a ponytail, at the top of her windup, leg raised, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-pitch-s77",
+   "description": "a baseball trading card, an East Asian woman pitcher with black hair in a ponytail, at the top of her windup, leg raised, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-throw-s31",
+   "description": "a baseball trading card, a Black woman infielder with dark brown skin and a short afro, throwing sidearm across the diamond, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-throw-s77",
+   "description": "a baseball trading card, a Black woman infielder with dark brown skin and a short afro, throwing sidearm across the diamond, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-dive-s31",
+   "description": "a baseball trading card, a white woman outfielder with blonde hair, diving full stretch for a catch, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-dive-s77",
+   "description": "a baseball trading card, a white woman outfielder with blonde hair, diving full stretch for a catch, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-slide-s31",
+   "description": "a baseball trading card, an East Asian woman baserunner with black hair, sliding into a base in a dust cloud, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-slide-s77",
+   "description": "a baseball trading card, an East Asian woman baserunner with black hair, sliding into a base in a dust cloud, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-catch-high-s31",
+   "description": "a baseball trading card, a Black woman fielder with dark brown skin and long braids, leaping to catch a ball above the wall, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-catch-high-s77",
+   "description": "a baseball trading card, a Black woman fielder with dark brown skin and long braids, leaping to catch a ball above the wall, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-bunt-s31",
+   "description": "a baseball trading card, a South Asian woman batter with dark hair, squaring around to bunt, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-bunt-s77",
+   "description": "a baseball trading card, a South Asian woman batter with dark hair, squaring around to bunt, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-run-s31",
+   "description": "a baseball trading card, a Black woman baserunner with dark brown skin, sprinting head down between bases, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-run-s77",
+   "description": "a baseball trading card, a Black woman baserunner with dark brown skin, sprinting head down between bases, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-tag-s31",
+   "description": "a baseball trading card, a white woman infielder with red hair, applying a tag at second base, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-tag-s77",
+   "description": "a baseball trading card, a white woman infielder with red hair, applying a tag at second base, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-follow-s31",
+   "description": "a baseball trading card, an East Asian woman batter with black hair, watching a home run, bat dropping, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-follow-s77",
+   "description": "a baseball trading card, an East Asian woman batter with black hair, watching a home run, bat dropping, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-field-grounder-s31",
+   "description": "a baseball trading card, a Latina woman infielder with brown skin and dark hair, crouching to field a ground ball, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-field-grounder-s77",
+   "description": "a baseball trading card, a Latina woman infielder with brown skin and dark hair, crouching to field a ground ball, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  },
+  {
+   "name": "card3-celebrate-s31",
+   "description": "a baseball trading card, a Black woman baseball player with dark brown skin, pumping her fist after a play, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 31
+  },
+  {
+   "name": "card3-celebrate-s77",
+   "description": "a baseball trading card, a Black woman baseball player with dark brown skin, pumping her fist after a play, plain solid colour cap with a completely blank front, no letter on the cap, no emblem, no logo, no lettering, no text anywhere, plain unmarked uniform, blank nameplate, decorative card border frame, stadium background",
+   "seed": 77
+  }
+ ]
+}

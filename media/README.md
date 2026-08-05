@@ -81,7 +81,8 @@ home plate — were pure black silhouettes that vanished completely against a da
 to lock one house style across the whole icon set by passing the favicon as `style_image`.
 It does not work with a single-object anchor: at `style_strength: 55` every icon came back
 as a tan ring wearing the diamond's silhouette, and at 10–25 the shapes were still wrong and
-the palette still swamped. 42 generations, nothing usable, not kept. A style anchor needs to
+the palette still swamped. 42 generations, nothing usable — kept under
+`icons/alternates/bitforge-failed/` as the evidence. A style anchor needs to
 show the *rendering* across varied subjects — a sprite sheet — not one finished icon. Until
 such a sheet exists, locked PixFlux parameters are the better tool.
 
@@ -111,29 +112,51 @@ animation the site actually needs.
   first card run put an NY, a B and a P on the caps anyway. `plain solid colour cap with a
   completely blank front, no letter on the cap` in the prompt, plus `cap logo, letter on
   cap, monogram, initials` in `negative_description`, is what actually cleared them.
-- **Ask for the players you want.** Left alone the model draws one face over and over. The
-  portrait set names skin tone, hair and age per prompt, which is both more representative
-  of a real league and more useful as placeholder art.
+- **Ask for the players you want, on every prompt.** Left alone the model draws a white
+  player every time — the first twenty action cards were uniformly white because the prompts
+  described a pose and never described a person. Naming skin tone and hair per prompt is the
+  only thing that changed it.
+- **Then check the balance of the set, not just each prompt.** Correcting the above by
+  naming Black and Asian players on most prompts produced a set that was 15 of one and one
+  of another — an overcorrection, and just as unrepresentative. The mix is a property of the
+  whole set, so it has to be counted across the set. The shipped action set is 8 Black,
+  6 Asian, 5 white, 3 Latina.
+- **Watch the background, not only the player.** Once caps were clean the model started
+  writing on outfield walls instead: gibberish signage, invented sponsor banners, and in one
+  case an actual *Disney* wall logo. `no signage, no advertising, no scoreboard` in the
+  prompt and the negatives cuts most of it. Check every card at 4x before shipping it —
+  a monogram is 3 pixels and invisible in a contact sheet.
 - **Leave nameplates blank.** Card frames come back with an empty plate when asked, which is
   the useful form: real names get composited on later. Any text the model writes itself is
   gibberish at this resolution.
-- Prefer `hero2-*` over any superseded `hero-*` scene. The three that failed both rules
-  were deleted rather than kept.
+- Prefer `hero2-*` over any superseded `hero-*` scene. The originals are kept under
+  `scenes/alternates/`.
 
 ## Layout
 
+Every image generated in the session is here. Each category holds the curated picks, and
+an `alternates/` beside it holds everything else — nothing was deleted. Most alternates
+lost on one small detail (a monogram on a cap, gibberish on a nameplate) while remaining
+perfectly good art, and several are a few pixels of overpainting away from usable.
+
 ```
-favicon/     11 candidate marks, PNG + losslessly vectorised SVG
-             (alt-fill-green.png is the highest-contrast option at 16px, unpicked)
-icons/       42 section symbols x 2 seeds — nav, stat sections, empty/error states
-cards/       136x188 trading cards, blank nameplates — action/ and portrait/
-scenes/      hero art, banners, and two seamless textures
-sprites/     64x64 characters, also the animation reference frames
-animations/  GIFs, with every source frame under frames/
-tools/       the batch runner, the favicon builder, and every prompt used
+favicon/                    11 candidate marks, PNG + losslessly vectorised SVG
+                            (alt-fill-green.png is the most legible at 16px, unpicked)
+  explorations/             the 24 opening concepts, 32 seed refinements, 8 frame-fill tries
+icons/                      42 section symbols x 2 seeds
+  alternates/bitforge-failed/   the 42-generation style-anchor dead end
+cards/action/               22 curated — 8 Black, 6 Asian, 5 white, 3 Latina
+cards/portrait/             20 curated, blank caps and blank nameplates
+  alternates/first-pass/    the all-white action set and the cap-monogram portraits
+  alternates/unpicked/      rejected for a monogram, signage, or a static pose
+scenes/                     hero art, banners, two seamless textures
+  alternates/               the male-players/MLB-adjacent first pass
+sprites/                    64x64 characters, also the animation reference frames
+animations/                 GIFs, with every source frame under frames/
+tools/                      the batch runner, the favicon builder, every prompt used
 ```
 
 ## Cost
 
-293 generations. 42 of them were the Bitforge dead end, and 16 were the first card
-portraits, which were dropped for the cap monograms described above.
+347 generations. 42 were the Bitforge dead end; the rest of the unpicked work is kept
+rather than written off.
