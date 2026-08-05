@@ -66,6 +66,38 @@ Deliberately shallow: it says this process is up and serving, and nothing about 
 behind it. Depth here would tie "restart the container" to "the Archive is quiet", and the
 Archive being quiet at 4am is normal, not broken.
 
+## The capture switch, proved by killing it
+
+An alert nobody has seen fire is a belief, not a watcher, so this one was proved by
+inducing the failure rather than by reasoning about it (#45). The drill, and it is
+re-runnable at any hour with no game on:
+
+```sh
+ssh -n root@wpbl-stats-1 'docker kill wpbl-capture-capture-1'
+# then watch the check; it has 5 minutes of period and 10 of grace to sit through
+curl -fsS -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" https://healthchecks.io/api/v3/checks/
+```
+
+What it established, first time through (2026-08-05): capture pinged on its first sync
+cycle and the check left `new` for `up`; the process was killed at 02:58:55 UTC; the check
+entered `grace` at 03:03:55 and went **`down` at 03:13:55** — 15 minutes, exactly period
+plus grace — and the "is DOWN" email arrived. Capture was restarted at 03:14:50, the check
+was back `up` 9 seconds later on the first sync cycle, and the "is UP" email arrived too.
+Both halves matter: an alert that never clears is one people learn to ignore.
+
+So the alert's honest latency is **up to 15 minutes**, and that is the floor for a check
+pinged every 60 seconds: the grace is what keeps one missed ping — a blip on the box's
+network, a slow sync — from paging a human. Shortening it trades false alarms for minutes.
+
+**The finding worth keeping is what the kill did to the container.** Capture runs
+`restart: unless-stopped`, which reads like "docker will bring it back". It did not:
+the container sat at `Exited (137)` with `RestartCount=0` until a human restarted it,
+because the daemon treats a `docker kill` as an operator's instruction rather than a
+crash. So the restart policy covers a process that falls over on its own and covers
+nothing else — not a kill, not a box that came back from a reboot without capture, not a
+container someone stopped and forgot. Every one of those is silence, and silence is what
+the switch is for.
+
 ## Capture's wedged socket heals itself instead of alerting
 
 There is one failure a dead-man's switch structurally cannot see: a socket that is **open
@@ -95,13 +127,12 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, and that is the one that has
 to wait.
 
-1. **healthchecks.io** — the account exists, and so do three checks. Two are wired and
-   reporting; the third waits on the container it watches.
-   - *wpbl capture* — period 5 minutes, grace 10 minutes. Capture pings after every sync
-     cycle (60s), so this is the fastest alert in the system, which is right: it is the
-     irreplaceable half. **Not yet wired**: its URL goes in `Capture:HeartbeatUrl` when
-     #45 deploys the capture container. Read it off the dashboard then rather than
-     stashing a copy somewhere in the meantime.
+1. **healthchecks.io** — the account exists, and so do three checks. All three are wired
+   and reporting.
+   - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
+     `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
+     after every sync cycle (60s), so this is the fastest alert in the system, which is
+     right: it is the irreplaceable half.
    - *wpbl pg-backup* — ✅ wired, cron `0 3 * * *` **UTC**, grace 2 hours.
      `PG_BACKUP_HEALTHCHECK_URL` in `/etc/wpbl/backup.env` on the droplet.
    - *wpbl archive-pull* — ✅ wired, cron `30 4 * * *` **America/Los_Angeles**, grace 2
@@ -129,8 +160,8 @@ to wait.
    **A check that has never been pinged never alerts.** It sits in `new` indefinitely and
    looks untroubled, because healthchecks.io has no idea yet what its normal looks like.
    So "the check isn't red" is not evidence a newly wired job is watched — only the first
-   successful ping moves a check into a state where silence means something. That is the
-   trap waiting for #45 when it wires capture.
+   successful ping moves a check into a state where silence means something. That trap was
+   #45's to clear, and it is cleared: all three checks have pinged at least once.
 
    Checks can be inspected without the dashboard: `HEALTHCHECKSIO_RW_API_KEY` in Homelab's
    `.env` reaches the management API, which is the quickest way to audit that each check's
