@@ -102,6 +102,11 @@ jobs:
       # the run and the node is gone at the end of it, so GitHub holds no
       # credential that reaches the droplet outside a workflow run. The tailnet
       # policy grants tag:ci → tag:wpbl SSH as `deploy` and nothing else.
+      #
+      # This one stays a major behind the rest of the file on purpose: v3 is a
+      # composite action, so it carries no node runtime of its own and never
+      # appeared in the Node 20 deprecation annotation the others were bumped
+      # for (#53).
       - name: Join the tailnet
         uses: tailscale/github-action@v3
         with:
