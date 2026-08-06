@@ -1,4 +1,10 @@
-﻿<!DOCTYPE html>
+﻿@using System.IO
+@using System.Text.Json
+@using Microsoft.Extensions.Configuration
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -33,6 +39,57 @@
        server rendered in the visitor's own zone (issue #63). *@
     <script defer src="/@Assets["js/portrait.js"]"></script>
     <script defer src="/@Assets["js/localtime.js"]"></script>
+
+    @* TEMPORARY, and never shipped: the design-review switcher, emitted only when the
+       DesignReview flag is on (appsettings.Development.json; the test harness forces it
+       off). The manifest carries the fingerprinted URL of every stylesheet in every
+       variant set and candidate palette, so the script can swap sets without knowing how
+       assets are fingerprinted. Deleted when the design churn ends. *@
+    @if (DesignReview)
+    {
+        <script type="application/json" id="design-review-manifest">@((MarkupString)ManifestJson)</script>
+        <script defer src="/@Assets["js/design-review.js"]"></script>
+    }
 </body>
 
 </html>
+
+@code {
+    private bool DesignReview => Configuration.GetValue<bool>("DesignReview");
+
+    private static readonly string[] VariantNames = ["refined", "dataapp", "editorial"];
+
+    /// <summary>
+    /// The served set carries no fonts.css; every variant set does. Palette candidates
+    /// are enumerated from wwwroot so adding one is dropping a file in css/palettes/.
+    /// </summary>
+    private string ManifestJson
+    {
+        get
+        {
+            var sets = new Dictionary<string, Dictionary<string, string>>
+            {
+                ["served"] = SetUrls("css", withFonts: false),
+            };
+            foreach (var name in VariantNames)
+                sets[name] = SetUrls($"css/variants/{name}", withFonts: true);
+
+            var palettes = Environment.WebRootFileProvider.GetDirectoryContents("css/palettes")
+                .Where(f => !f.IsDirectory && f.Name.EndsWith(".css", StringComparison.Ordinal))
+                .OrderBy(f => f.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    f => Path.GetFileNameWithoutExtension(f.Name),
+                    f => "/" + Assets[$"css/palettes/{f.Name}"]);
+
+            return JsonSerializer.Serialize(new { sets, palettes });
+        }
+    }
+
+    private Dictionary<string, string> SetUrls(string root, bool withFonts)
+    {
+        string[] kinds = withFonts
+            ? ["tokens", "fonts", "base", "layout", "components", "utilities"]
+            : ["tokens", "base", "layout", "components", "utilities"];
+        return kinds.ToDictionary(kind => kind, kind => "/" + Assets[$"{root}/{kind}.css"]);
+    }
+}
