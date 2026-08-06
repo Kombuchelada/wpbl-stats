@@ -23,6 +23,9 @@
             var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
+        /* A card hugs its table: a narrow table (standings) must not drag a
+           page-wide slab of empty surface along with it. */
+        inline-size: fit-content;
         margin-block: var(--space-sm);
         max-inline-size: 100%;
         overflow-x: auto;

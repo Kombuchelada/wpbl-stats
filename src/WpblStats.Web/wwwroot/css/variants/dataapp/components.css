@@ -23,6 +23,9 @@
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-card);
+        /* A card hugs its table: a narrow table (standings) must not drag a
+           page-wide slab of empty surface along with it. */
+        inline-size: fit-content;
         margin-block: var(--space-md);
         max-inline-size: 100%;
         overflow-x: auto;
@@ -53,12 +56,15 @@
     }
 
     /* Family coding: a family table's uppercase header labels take the
-       family's ink. */
-    table.batting thead th {
+       family's ink — including the sortable-column links, which would
+       otherwise keep the base link colour and swamp the coding. */
+    table.batting thead th,
+    table.batting thead th a {
         color: var(--batting-accent);
     }
 
-    table.pitching thead th {
+    table.pitching thead th,
+    table.pitching thead th a {
         color: var(--pitching-accent);
     }
 
