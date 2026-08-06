@@ -29,6 +29,7 @@ updated from upstream.
 ```
 src/WpblStats.Web/wwwroot/css/
 ├── tokens.css       — custom properties only. Nothing else. Ever.
+├── fonts.css        — @font-face for the two self-hosted faces. Nothing else.
 ├── reset.css        — the vendored reset
 ├── base.css         — bare element styles: headings, links, table, dl, details
 ├── layout.css       — page frame: header, nav, main, footer, container widths
@@ -113,6 +114,11 @@ through six. It is enforced by test.
   invent intermediate steps; adjust the scale or use an existing step.
 - **Type** — fluid `clamp()` for headings. **Fixed sizes for tabular data.** Density is the
   design in a stat table; fluid type applied to table text is an active mistake.
+- **Faces** — two, both self-hosted latin-subset woff2 under `wwwroot/fonts/` (credited and
+  licensed in `OFL.txt` there): Inter is the workhorse for body *and* stat tables — chosen
+  for true tabular figures — and Fraunces carries the nameplate and headings. No font may
+  arrive from another origin (SeoTests' one-origin rule). Swapping a face is a
+  `--font-sans`/`--font-display` edit plus a `fonts.css` block, never a rule change.
 - Stat cells carry `font-variant-numeric: tabular-nums` so digits align down a column.
 
 ## Responsive
@@ -168,8 +174,12 @@ Dark mode is a block that reassigns **semantic roles only**. Primitives don't mo
 component rules don't change. If a theme change requires editing anything outside
 `tokens.css`, a raw value has leaked.
 
-Colour is a neutral ramp plus one accent, used sparingly — links, focus rings, league-leader
-emphasis. No team colours: the feed carries none (`color` is an empty string, see
+Colour is a neutral ramp, one interactive accent used sparingly — links, focus rings,
+league-leader emphasis — and the two **family hues**: clay for batting, sky for pitching
+(CONTEXT.md, "Family hue"; ADR-0004 records the amendment from the original one-accent
+posture). Family hues orient, never decorate: they land on section rules, the rule under a
+family table's header, and tile labels — and **never on data cells**, which stay neutral.
+No team colours: the feed carries none (`color` is an empty string, see
 `docs/api-recon.md`), so they would be curated data with eight contrast pairs to maintain.
 
 ## Utilities
@@ -196,10 +206,15 @@ They check that:
   system's own theming and motion mechanisms
 - only declared layer names appear in `@layer` blocks
 - documented foreground/background token pairs clear WCAG AA (4.5:1) — **in both
-  palettes**. The documented pairs (mirrored in `CssPolicyTests.ContrastPairs`; extend
-  both together): `--text`/`--bg`, `--text-muted`/`--bg`, `--link`/`--bg`,
-  `--accent`/`--bg`, `--text`/`--surface`, `--text`/`--surface-alt`,
-  `--text-muted`/`--surface-alt`, `--danger-text`/`--danger-bg`
+  palettes**. The documented pairs (mirrored in `CssPolicyTests.ContrastPairs` and
+  `FamilyContrastPairs`; extend doc and test together): `--text`/`--bg`,
+  `--text-muted`/`--bg`, `--link`/`--bg`, `--accent`/`--bg`, `--text`/`--surface`,
+  `--text`/`--surface-alt`, `--text-muted`/`--surface-alt`,
+  `--danger-text`/`--danger-bg`, `--batting-accent`/`--bg`, `--pitching-accent`/`--bg`,
+  `--batting-accent`/`--surface-alt`, `--pitching-accent`/`--surface-alt`
+- during a design churn, candidate stylesheet sets under `css/variants/` and candidate
+  palettes under `css/palettes/` are swept by the same suite automatically while they
+  exist, so promoting a winner is a file move, not a rework
 
 There is no visual regression testing. The substitute is `/styleguide`, a page rendering
 every pattern at once — tables, sticky column, legend, nav, footer, the full type scale.

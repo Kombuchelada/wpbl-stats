@@ -1,7 +1,9 @@
 /* Bare element styles: headings, links, table, dl, details.
    Element-first — every table on this site is a stat table, so a bare <table>
    simply looks right; a class marks only deliberate deviation.
-   See docs/agents/styling.md. */
+   The register is editorial: Fraunces headings over heavy section rules, agate
+   tables ruled top and bottom like a printed scorecard, no header-row fill —
+   ink, not chrome. See docs/agents/styling.md. */
 
 @layer base {
     body {
@@ -15,7 +17,9 @@
     h1,
     h2,
     h3 {
-        line-height: 1.2;
+        font-family: var(--font-display);
+        font-weight: 700;
+        line-height: 1.15;
         text-wrap: balance;
     }
 
@@ -24,9 +28,12 @@
         margin-block: var(--space-lg) var(--space-md);
     }
 
+    /* Sections open under a heavy rule, the way a broadsheet section does. */
     h2 {
+        border-block-start: 2px solid var(--border-strong);
         font-size: var(--text-h2);
-        margin-block: var(--space-lg) var(--space-sm);
+        margin-block: var(--space-xl) var(--space-sm);
+        padding-block-start: var(--space-xs);
     }
 
     h3 {
@@ -50,46 +57,44 @@
         text-underline-offset: 0.15em;
     }
 
-    /* One focus indicator for every interactive element, sortable column
-       headers included. */
     :focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
     }
 
-    /* FocusOnNavigate moves focus to the h1 for assistive tech on every
-       navigation; a focus ring on a non-interactive heading is noise. */
     h1:focus {
         outline: none;
     }
 
-    /* --- Stat tables --- */
-    /* Fixed type size and tabular digits: density is the design, and equal-width
-       digits align down a column so magnitudes read at a glance. Restrained to
-       borders, padding, and a header background so a genuinely non-tabular table
-       can opt out cheaply. */
+    /* --- Stat tables: the agate scorecard --- */
     table {
-        /* separate, not collapse: collapsed borders detach from position:sticky
-           cells, so the sticky identity column would leave its seam behind. */
         border-collapse: separate;
         border-spacing: 0;
         font-size: var(--text-stat);
         font-variant-numeric: tabular-nums;
-        line-height: 1.25;
+        line-height: 1.2;
         margin-block: var(--space-sm);
     }
 
     th,
     td {
         border-block-end: 1px solid var(--border);
-        padding: var(--space-2xs) var(--space-xs);
+        padding: var(--space-3xs) var(--space-xs);
         text-align: start;
         white-space: nowrap;
     }
 
+    /* No fill — a printed header row is ink and a rule, nothing else. The
+       opaque background the sticky column needs is applied in components.css,
+       where stickiness itself lives. */
     thead th {
-        background: var(--surface-alt);
-        border-block-end: 1px solid var(--border-strong);
+        border-block-end: 3px double var(--border-strong);
+        font-weight: 700;
+    }
+
+    /* The scorecard closes with a firmer rule than it uses between rows. */
+    tbody tr:last-child td {
+        border-block-end: 2px solid var(--border-strong);
     }
 
     /* League-leading values: the accent's one appearance inside a table. */
@@ -108,7 +113,6 @@
         font-size: var(--text-sm);
     }
 
-    /* Legend definitions are prose-shaped, so they get a readable measure. */
     dl {
         display: grid;
         gap: var(--space-3xs) var(--space-sm);

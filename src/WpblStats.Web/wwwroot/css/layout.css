@@ -1,51 +1,69 @@
 /* Page frame: header, nav, main, footer, container widths.
-   Mobile-first in the literal sense: base styles ARE the phone styles. The only
-   queries widen page padding at the two documented breakpoints (40em, 64em —
-   the closed set in docs/agents/styling.md; custom properties are invalid in
-   query conditions, so the values are literal). */
+   A centered nameplate over a double rule; small-caps nav beneath it; the
+   footer closes the paper with the same rule. Mobile-first in the literal
+   sense: base styles ARE the phone styles (see docs/agents/styling.md). */
 
 @layer layout {
-    /* Wide container — a nineteen-column leaderboard wants the screen. Prose
-       (footer disclaimer, legend definitions) is constrained at the element. */
     body {
         margin-inline: auto;
         max-inline-size: 90rem;
         padding-inline: var(--space-md);
     }
 
-    /* Short pages (quarantine when empty) shouldn't leave the footer mid-screen. */
     main {
         min-block-size: 60vh;
         padding-block-end: var(--space-lg);
     }
 
     .site-header {
-        border-block-end: 1px solid var(--border);
+        border-block-end: 6px double var(--border-strong);
     }
 
     .site-header nav {
+        align-items: baseline;
         display: flex;
         flex-wrap: wrap;
         gap: var(--space-2xs) var(--space-md);
+        justify-content: center;
         padding-block: var(--space-sm);
     }
 
-    .site-header a {
+    /* The nameplate takes its own centered line; the nav wraps beneath it. */
+    .site-header .brand {
         color: var(--text);
-        font-size: var(--text-sm);
-        text-decoration: none;
+        flex-basis: 100%;
+        font-family: var(--font-display);
+        font-size: var(--text-h1);
+        font-weight: 700;
+        text-align: center;
     }
 
-    .site-header a:first-child {
-        font-weight: 700;
+    .site-header a {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        letter-spacing: 0.08em;
+        text-decoration: none;
+        text-transform: uppercase;
     }
 
     .site-header a:hover {
         color: var(--link);
     }
 
+    .site-header .brand:hover {
+        color: var(--text);
+    }
+
+    .site-header a.active {
+        color: var(--text);
+        text-decoration: underline;
+        text-decoration-color: var(--accent);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 0.4em;
+    }
+
     .site-footer {
-        border-block-start: 1px solid var(--border);
+        border-block-start: 6px double var(--border-strong);
         color: var(--text-muted);
         font-size: var(--text-sm);
         margin-block-start: var(--space-xl);
@@ -53,7 +71,9 @@
     }
 
     .site-footer p {
+        margin-inline: auto;
         max-inline-size: 65ch;
+        text-align: center;
     }
 
     @media (min-width: 40em) {

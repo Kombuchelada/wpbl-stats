@@ -77,10 +77,6 @@ public sealed class SiteHarness : IAsyncDisposable
             // nothing to ingest; the short poll keeps arrival-to-page latency in seconds.
             builder.UseSetting("Archive:Root", ArchiveRoot);
             builder.UseSetting("Archive:PollSeconds", "1");
-            // WebApplicationFactory runs as Development, which would switch on the
-            // design-review switcher and change what every page emits; tests assert
-            // the production render.
-            builder.UseSetting("DesignReview", "false");
             if (_configureServices is not null)
                 builder.ConfigureServices(_configureServices);
         });

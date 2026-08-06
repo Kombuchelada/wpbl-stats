@@ -160,10 +160,10 @@ public sealed class SeoTests(PostgresFixture postgres)
             }
         }
 
-        // Every page carries the six global stylesheets, the scoped-CSS bundle, the Blazor
-        // script and the two deferred ones, so a page that stopped emitting its assets
-        // altogether cannot pass by asserting over nothing.
-        Assert.Equal(10 * PageTypes.Length, fingerprinted);
+        // Every page carries the seven global stylesheets, the scoped-CSS bundle, the
+        // Blazor script and the two deferred ones, so a page that stopped emitting its
+        // assets altogether cannot pass by asserting over nothing.
+        Assert.Equal(11 * PageTypes.Length, fingerprinted);
     }
 
     private static bool IsPortrait(string tag) =>

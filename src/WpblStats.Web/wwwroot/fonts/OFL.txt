@@ -2,10 +2,6 @@ The font files in this directory are subset builds (latin) of the following
 typefaces, each licensed under the SIL Open Font License, Version 1.1:
 
   Inter — Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
-  Schibsted Grotesk — Copyright 2022 The Schibsted Grotesk Project Authors
-    (https://github.com/schibsted/schibsted-grotesk)
-  Space Grotesk — Copyright 2020 The Space Grotesk Project Authors
-    (https://github.com/floriankarsten/space-grotesk)
   Fraunces — Copyright 2020 The Fraunces Project Authors
     (https://github.com/undercasetype/Fraunces)
 

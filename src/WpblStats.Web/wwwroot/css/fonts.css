@@ -1,6 +1,7 @@
-/* Variant: refined — self-hosted faces (latin subsets, see /fonts/OFL.txt).
-   Inter is the workhorse everywhere including stat tables (true tabular
-   numerals); Schibsted Grotesk carries the masthead and headings. */
+/* Self-hosted faces — latin subsets, credited and licensed in /fonts/OFL.txt.
+   Inter is the workhorse for body and stat tables alike (true tabular figures);
+   Fraunces carries the nameplate and headings. Same-origin only: nothing on
+   this site may fetch a font from elsewhere, and SeoTests enforces that. */
 
 @layer tokens {
     @font-face {
@@ -28,10 +29,10 @@
     }
 
     @font-face {
-        font-family: "Schibsted Grotesk";
+        font-family: "Fraunces";
         font-style: normal;
         font-weight: 700;
         font-display: swap;
-        src: url("/fonts/schibsted-grotesk-700.woff2") format("woff2");
+        src: url("/fonts/fraunces-700.woff2") format("woff2");
     }
 }

@@ -20,7 +20,8 @@ public sealed class StyleguideTests(PostgresFixture postgres)
         Assert.DoesNotContain("rel=\"canonical\"", html);
 
         // Both token tiers, the type scale, and the spacing scale are on the page.
-        Assert.Contains("--gray-900", html);
+        Assert.Contains("--grass-600", html);
+        Assert.Contains("--batting-accent", html);
         Assert.Contains("--text-muted", html);
         Assert.Contains("--text-h1", html);
         Assert.Contains("--text-stat", html);

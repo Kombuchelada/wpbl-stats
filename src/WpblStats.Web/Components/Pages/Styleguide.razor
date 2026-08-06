@@ -103,11 +103,37 @@
     </p>
     <div class="leaders-strip">
         <ul>
-            <li><a href="/styleguide">AVG</a><a href="/styleguide">Example Leader</a><span>.412</span></li>
-            <li><a href="/styleguide">HR</a><a href="/styleguide">Example Slugger</a><span>12</span></li>
-            <li><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><span>1.98</span></li>
+            <li class="batting"><a href="/styleguide">AVG</a><a href="/styleguide">Example Leader</a><span>.412</span></li>
+            <li class="batting"><a href="/styleguide">HR</a><a href="/styleguide">Example Slugger</a><span>12</span></li>
+            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><span>1.98</span></li>
         </ul>
     </div>
+</section>
+
+<section data-styleguide-family>
+    <h2 class="batting">Family coding — batting</h2>
+    <p>
+        The two stat families carry their hues wherever they appear (CONTEXT.md, "Family
+        hue"): clay for batting, sky for pitching. The ink lands on rules and labels —
+        the section rule above a family heading, the double rule under a family table's
+        header, a tile's label — never on the data itself.
+    </p>
+    <h2 class="pitching">Family coding — pitching</h2>
+    <StatTable Label="Sample pitching table">
+        <table class="pitching">
+            <thead>
+                <tr>
+                    <th>Pitcher</th><th>IP</th><th>ERA</th><th>SO</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Example Ace</td><td>24.1</td>
+                    <td><strong title="League leader">1.98</strong></td><td>31</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
 </section>
 
 <section data-styleguide-identity>
@@ -180,15 +206,18 @@
 
     private static readonly string[] Primitives =
     [
-        "--white", "--gray-50", "--gray-100", "--gray-200", "--gray-300", "--gray-400",
-        "--gray-500", "--gray-600", "--gray-700", "--gray-800", "--gray-900", "--gray-950",
-        "--blue-400", "--blue-600", "--blue-700", "--red-700",
+        "--white", "--grass-50", "--grass-100", "--grass-200", "--grass-400", "--grass-600",
+        "--ink", "--night", "--night-surface", "--night-raised", "--night-line",
+        "--night-text", "--night-muted",
+        "--green-300", "--green-800", "--clay-300", "--clay-700", "--sky-300", "--sky-800",
+        "--red-700",
     ];
 
     private static readonly string[] Roles =
     [
         "--bg", "--surface", "--surface-alt", "--text", "--text-muted",
-        "--border", "--border-strong", "--link", "--accent", "--danger-bg", "--danger-text",
+        "--border", "--border-strong", "--link", "--accent",
+        "--batting-accent", "--pitching-accent", "--danger-bg", "--danger-text",
     ];
 
     private static readonly string[] Spaces =

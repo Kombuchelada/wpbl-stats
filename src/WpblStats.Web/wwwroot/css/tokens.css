@@ -5,7 +5,12 @@
    Two tiers: primitives say what a value IS, semantic roles say what it is FOR.
    Rules outside this file consume roles only. Dark mode reassigns roles only —
    primitives never move. The contrast test in CssPolicyTests parses this file, so
-   colour primitives stay 6-digit hex. */
+   colour primitives stay 6-digit hex.
+
+   The identity is the fieldhouse: grass-tinted neutrals, turf-green accent, and
+   the two family hues — clay for batting, sky for pitching (CONTEXT.md, "Family
+   hue") — set in the editorial scorecard's type: Fraunces headlines over an
+   agate-dense Inter. ADR-0004 records how this replaced the one-accent zinc. */
 
 @layer reset, tokens, base, layout, components, utilities;
 
@@ -15,24 +20,30 @@
            scrollbar on the stat-table wrapper. */
         color-scheme: light dark;
 
-        /* --- Primitives: neutral ramp --- */
+        /* --- Primitives: grass-tinted neutrals, and the night edition's --- */
         --white: #ffffff;
-        --gray-50: #fafafa;
-        --gray-100: #f4f4f5;
-        --gray-200: #e4e4e7;
-        --gray-300: #d4d4d8;
-        --gray-400: #a1a1aa;
-        --gray-500: #71717a;
-        --gray-600: #52525b;
-        --gray-700: #3f3f46;
-        --gray-800: #27272a;
-        --gray-900: #18181b;
-        --gray-950: #09090b;
+        --grass-50: #f7f8f4;
+        --grass-100: #edf0e6;
+        --grass-200: #dde3d2;
+        --grass-400: #9aa587;
+        --grass-600: #525a48;
+        --ink: #1a1c16;
+        --night: #0c0e09;
+        --night-surface: #14170f;
+        --night-raised: #1e2317;
+        --night-line: #2c3320;
+        --night-text: #e8ecdf;
+        --night-muted: #a3ab94;
 
-        /* --- Primitives: the one accent --- */
-        --blue-400: #60a5fa;
-        --blue-600: #2563eb;
-        --blue-700: #1d4ed8;
+        /* --- Primitives: the interactive accent (turf green) --- */
+        --green-300: #86efac;
+        --green-800: #166534;
+
+        /* --- Primitives: family hues — clay for batting, sky for pitching --- */
+        --clay-300: #fdba74;
+        --clay-700: #9a3412;
+        --sky-300: #93c5fd;
+        --sky-800: #1e40af;
 
         /* --- Primitives: error surface (Blazor error boundary) --- */
         --red-700: #b32121;
@@ -42,18 +53,20 @@
         --shadow-60: rgb(0 0 0 / 0.6);
 
         /* --- Type — single-tier by design; rules consume these directly --- */
-        /* The system stack lives behind this token so a self-hosted face can be
-           swapped in later without touching a single rule. */
-        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        /* Both faces are self-hosted latin subsets (wwwroot/fonts/, OFL.txt).
+           Inter is the workhorse everywhere including stat tables — chosen for
+           true tabular figures; Fraunces carries the nameplate and headings. */
+        --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-display: "Fraunces", Georgia, "Times New Roman", serif;
 
         /* Fluid for headings; FIXED for tabular data — density is the design in a
            stat table, so --text-stat never goes fluid. */
-        --text-h1: clamp(1.5rem, 1.2rem + 1.5vw, 2rem);
-        --text-h2: clamp(1.25rem, 1.1rem + 0.75vw, 1.5rem);
+        --text-h1: clamp(1.75rem, 1.3rem + 2.25vw, 2.5rem);
+        --text-h2: clamp(1.375rem, 1.2rem + 0.9vw, 1.75rem);
         --text-h3: clamp(1.125rem, 1.05rem + 0.4vw, 1.25rem);
         --text-body: 1rem;
         --text-sm: 0.875rem;
-        --text-stat: 0.8125rem;
+        --text-stat: 0.75rem; /* agate — the scorecard is dense by design */
 
         /* --- Spacing — 4px-anchored rem scale, t-shirt names; single-tier --- */
         --space-3xs: 0.125rem; /*  2px — hairline half-step */
@@ -65,15 +78,17 @@
         --space-xl: 2.5rem;    /* 40px */
 
         /* --- Semantic roles: light palette --- */
-        --bg: var(--white);           /* page canvas */
-        --surface: var(--white);      /* opaque table/sticky-column background */
-        --surface-alt: var(--gray-100); /* header rows, raised strips */
-        --text: var(--gray-900);
-        --text-muted: var(--gray-600);
-        --border: var(--gray-200);
-        --border-strong: var(--gray-400);
-        --link: var(--blue-700);
-        --accent: var(--blue-600);    /* focus rings, league-leader emphasis */
+        --bg: var(--grass-50);
+        --surface: var(--white);
+        --surface-alt: var(--grass-100);
+        --text: var(--ink);
+        --text-muted: var(--grass-600);
+        --border: var(--grass-200);
+        --border-strong: var(--grass-400);
+        --link: var(--green-800);
+        --accent: var(--green-800);
+        --batting-accent: var(--clay-700);
+        --pitching-accent: var(--sky-800);
         --danger-bg: var(--red-700);
         --danger-text: var(--white);
         --scroll-shadow: var(--shadow-25);
@@ -81,16 +96,18 @@
 
     @media (prefers-color-scheme: dark) {
         :root {
-            /* --- Semantic roles: dark palette. Roles only — no primitive moves. --- */
-            --bg: var(--gray-950);
-            --surface: var(--gray-950);
-            --surface-alt: var(--gray-900);
-            --text: var(--gray-100);
-            --text-muted: var(--gray-400);
-            --border: var(--gray-800);
-            --border-strong: var(--gray-600);
-            --link: var(--blue-400);
-            --accent: var(--blue-400);
+            /* --- Semantic roles: the night edition. Roles only — no primitive moves. --- */
+            --bg: var(--night);
+            --surface: var(--night-surface);
+            --surface-alt: var(--night-raised);
+            --text: var(--night-text);
+            --text-muted: var(--night-muted);
+            --border: var(--night-line);
+            --border-strong: var(--grass-600);
+            --link: var(--green-300);
+            --accent: var(--green-300);
+            --batting-accent: var(--clay-300);
+            --pitching-accent: var(--sky-300);
             --scroll-shadow: var(--shadow-60);
         }
     }
