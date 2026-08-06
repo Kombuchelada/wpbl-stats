@@ -1,0 +1,61 @@
+/* Candidate palette: nightgame — floodlit dusk. Slate neutrals, violet accent,
+   magenta batting, floodlight-cyan pitching. Self-contained: defines every
+   colour role in both palettes, and layers over any variant's tokens.css. */
+
+@layer tokens {
+    :root {
+        /* --- Primitives --- */
+        --ng-white: #ffffff;
+        --ng-slate-50: #f8fafc;
+        --ng-slate-100: #eef2f7;
+        --ng-slate-200: #dbe3ec;
+        --ng-slate-400: #94a3b8;
+        --ng-slate-600: #475569;
+        --ng-slate-800: #1e293b;
+        --ng-slate-900: #0f172a;
+        --ng-slate-950: #020617;
+        --ng-slate-text: #e2e8f0;
+        --ng-violet-400: #a78bfa;
+        --ng-violet-700: #6d28d9;
+        --ng-magenta-400: #f472b6;
+        --ng-magenta-700: #be185d;
+        --ng-cyan-400: #22d3ee;
+        --ng-cyan-700: #0e7490;
+        --ng-red-700: #b32121;
+        --ng-shadow-25: rgb(0 0 0 / 0.25);
+        --ng-shadow-60: rgb(0 0 0 / 0.6);
+
+        /* --- Roles: light --- */
+        --bg: var(--ng-slate-50);
+        --surface: var(--ng-white);
+        --surface-alt: var(--ng-slate-100);
+        --text: var(--ng-slate-900);
+        --text-muted: var(--ng-slate-600);
+        --border: var(--ng-slate-200);
+        --border-strong: var(--ng-slate-400);
+        --link: var(--ng-violet-700);
+        --accent: var(--ng-violet-700);
+        --batting-accent: var(--ng-magenta-700);
+        --pitching-accent: var(--ng-cyan-700);
+        --danger-bg: var(--ng-red-700);
+        --danger-text: var(--ng-white);
+        --scroll-shadow: var(--ng-shadow-25);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --bg: var(--ng-slate-950);
+            --surface: var(--ng-slate-900);
+            --surface-alt: var(--ng-slate-800);
+            --text: var(--ng-slate-text);
+            --text-muted: var(--ng-slate-400);
+            --border: var(--ng-slate-800);
+            --border-strong: var(--ng-slate-600);
+            --link: var(--ng-violet-400);
+            --accent: var(--ng-violet-400);
+            --batting-accent: var(--ng-magenta-400);
+            --pitching-accent: var(--ng-cyan-400);
+            --scroll-shadow: var(--ng-shadow-60);
+        }
+    }
+}

@@ -1,0 +1,64 @@
+/* Candidate palette: fieldhouse — the infield itself. Grass-tinted neutrals,
+   turf-green accent, clay batting, sky pitching. Self-contained: defines every
+   colour role in both palettes, and layers over any variant's tokens.css. */
+
+@layer tokens {
+    :root {
+        /* --- Primitives --- */
+        --fh-white: #ffffff;
+        --fh-grass-50: #f7f8f4;
+        --fh-grass-100: #edf0e6;
+        --fh-grass-200: #dde3d2;
+        --fh-grass-400: #9aa587;
+        --fh-grass-600: #525a48;
+        --fh-ink: #1a1c16;
+        --fh-night: #0c0e09;
+        --fh-night-surface: #14170f;
+        --fh-night-raised: #1e2317;
+        --fh-night-line: #2c3320;
+        --fh-night-text: #e8ecdf;
+        --fh-night-muted: #a3ab94;
+        --fh-green-300: #86efac;
+        --fh-green-800: #166534;
+        --fh-clay-300: #fdba74;
+        --fh-clay-700: #9a3412;
+        --fh-sky-300: #93c5fd;
+        --fh-sky-800: #1e40af;
+        --fh-red-700: #b32121;
+        --fh-shadow-25: rgb(0 0 0 / 0.25);
+        --fh-shadow-60: rgb(0 0 0 / 0.6);
+
+        /* --- Roles: light --- */
+        --bg: var(--fh-grass-50);
+        --surface: var(--fh-white);
+        --surface-alt: var(--fh-grass-100);
+        --text: var(--fh-ink);
+        --text-muted: var(--fh-grass-600);
+        --border: var(--fh-grass-200);
+        --border-strong: var(--fh-grass-400);
+        --link: var(--fh-green-800);
+        --accent: var(--fh-green-800);
+        --batting-accent: var(--fh-clay-700);
+        --pitching-accent: var(--fh-sky-800);
+        --danger-bg: var(--fh-red-700);
+        --danger-text: var(--fh-white);
+        --scroll-shadow: var(--fh-shadow-25);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --bg: var(--fh-night);
+            --surface: var(--fh-night-surface);
+            --surface-alt: var(--fh-night-raised);
+            --text: var(--fh-night-text);
+            --text-muted: var(--fh-night-muted);
+            --border: var(--fh-night-line);
+            --border-strong: var(--fh-grass-600);
+            --link: var(--fh-green-300);
+            --accent: var(--fh-green-300);
+            --batting-accent: var(--fh-clay-300);
+            --pitching-accent: var(--fh-sky-300);
+            --scroll-shadow: var(--fh-shadow-60);
+        }
+    }
+}

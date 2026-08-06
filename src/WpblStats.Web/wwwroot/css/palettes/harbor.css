@@ -1,0 +1,64 @@
+/* Candidate palette: harbor — cold water. Blue-gray neutrals, deep teal
+   accent, sunset batting, indigo pitching. Self-contained: defines every
+   colour role in both palettes, layers over any variant. */
+
+@layer tokens {
+    :root {
+        /* --- Primitives --- */
+        --hb-white: #ffffff;
+        --hb-mist-50: #f6f8f9;
+        --hb-mist-100: #e9eef0;
+        --hb-mist-200: #d8e1e5;
+        --hb-mist-400: #8fa1a9;
+        --hb-mist-600: #48555b;
+        --hb-ink: #111a1e;
+        --hb-night: #0a0f11;
+        --hb-night-surface: #121a1d;
+        --hb-night-raised: #1c272b;
+        --hb-night-line: #223035;
+        --hb-night-text: #e3eaed;
+        --hb-night-muted: #96a5ab;
+        --hb-teal-300: #5eead4;
+        --hb-teal-800: #115e59;
+        --hb-sunset-300: #fdba74;
+        --hb-sunset-700: #a83c10;
+        --hb-indigo-300: #a5b4fc;
+        --hb-indigo-800: #3730a3;
+        --hb-red-700: #b32121;
+        --hb-shadow-25: rgb(0 0 0 / 0.25);
+        --hb-shadow-60: rgb(0 0 0 / 0.6);
+
+        /* --- Roles: light --- */
+        --bg: var(--hb-mist-50);
+        --surface: var(--hb-white);
+        --surface-alt: var(--hb-mist-100);
+        --text: var(--hb-ink);
+        --text-muted: var(--hb-mist-600);
+        --border: var(--hb-mist-200);
+        --border-strong: var(--hb-mist-400);
+        --link: var(--hb-teal-800);
+        --accent: var(--hb-teal-800);
+        --batting-accent: var(--hb-sunset-700);
+        --pitching-accent: var(--hb-indigo-800);
+        --danger-bg: var(--hb-red-700);
+        --danger-text: var(--hb-white);
+        --scroll-shadow: var(--hb-shadow-25);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --bg: var(--hb-night);
+            --surface: var(--hb-night-surface);
+            --surface-alt: var(--hb-night-raised);
+            --text: var(--hb-night-text);
+            --text-muted: var(--hb-night-muted);
+            --border: var(--hb-night-line);
+            --border-strong: var(--hb-mist-600);
+            --link: var(--hb-teal-300);
+            --accent: var(--hb-teal-300);
+            --batting-accent: var(--hb-sunset-300);
+            --pitching-accent: var(--hb-indigo-300);
+            --scroll-shadow: var(--hb-shadow-60);
+        }
+    }
+}
