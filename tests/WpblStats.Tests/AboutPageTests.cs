@@ -24,6 +24,10 @@ public sealed class AboutPageTests(PostgresFixture postgres)
         Assert.Contains("not official statistics", html);
         Assert.Contains("href=\"/quarantine\"", html);
         Assert.DoesNotContain("Presto", html);
+
+        // The contact address is load-bearing: a typo here silently severs the one
+        // route readers have for reporting a wrong number.
+        Assert.Contains("mailto:voting_wheeler9v@icloud.com", html);
     }
 
     [Fact]
