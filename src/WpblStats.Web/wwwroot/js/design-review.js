@@ -25,8 +25,47 @@
         var variant = localStorage.getItem("design-review-variant");
         return {
             variant: manifest.sets[variant] ? variant : "served",
-            palette: localStorage.getItem("design-review-palette") || ""
+            palette: localStorage.getItem("design-review-palette") || "",
+            scheme: localStorage.getItem("design-review-scheme") || "auto"
         };
+    }
+
+    // Forcing a scheme from page script: the palettes are gated on a media query
+    // the page cannot change, so this rewrites the dark blocks' conditions in the
+    // CSSOM — "all" forces dark, "not all" forces light, and "auto" restores the
+    // original condition. Safe to recognise by shape: the policy tests guarantee
+    // the only media conditions in these sheets are min-width queries and the two
+    // preference queries. The inline color-scheme keeps scrollbars and form
+    // controls in step with the forced side.
+    function forceScheme(scheme) {
+        document.documentElement.style.colorScheme =
+            scheme === "auto" ? "" : scheme;
+
+        for (var s = 0; s < document.styleSheets.length; s++) {
+            var rules;
+            try { rules = document.styleSheets[s].cssRules; } catch (error) { continue; }
+            if (!rules) continue;
+            forceInRules(rules, scheme);
+        }
+    }
+
+    function forceInRules(rules, scheme) {
+        for (var i = 0; i < rules.length; i++) {
+            var rule = rules[i];
+            if (rule.cssRules && !(rule.media)) forceInRules(rule.cssRules, scheme);
+            if (!rule.media) continue;
+            var condition = rule.media.mediaText;
+            var isDarkBlock = condition.indexOf("prefers-color-scheme: dark") >= 0 ||
+                condition === "all" || condition === "not all";
+            if (isDarkBlock) {
+                rule.media.mediaText =
+                    scheme === "dark" ? "all" :
+                    scheme === "light" ? "not all" :
+                    "(prefers-color-scheme: dark)";
+            } else if (rule.cssRules) {
+                forceInRules(rule.cssRules, scheme);
+            }
+        }
     }
 
     // The set links, keyed by which of the six files each one is. reset.css and the
@@ -83,6 +122,7 @@
             paletteLink.remove();
         }
 
+        forceScheme(choice.scheme);
         renderPanel(choice);
     }
 
@@ -104,6 +144,8 @@
         if (paletteNames.length) {
             panel.appendChild(picker("palette", [""].concat(paletteNames), choice.palette, "design-review-palette"));
         }
+
+        panel.appendChild(picker("scheme", ["auto", "light", "dark"], choice.scheme, "design-review-scheme"));
 
         document.body.appendChild(panel);
     }
@@ -132,6 +174,13 @@
     }
 
     apply();
+
+    // A swapped-in stylesheet arrives after apply() has run, with its media
+    // conditions as authored; re-force the scheme as each one loads. (load
+    // doesn't bubble, so this listens in the capture phase.)
+    window.addEventListener("load", function (event) {
+        if (event.target && event.target.tagName === "LINK") forceScheme(chosen().scheme);
+    }, true);
 
     // Enhanced navigation diffs against the server's markup, which restores the
     // served links and drops the panel; every enhanced load needs re-applying.
