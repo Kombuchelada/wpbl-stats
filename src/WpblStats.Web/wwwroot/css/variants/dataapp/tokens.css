@@ -1,0 +1,102 @@
+/* Variant: dataapp — the contemporary stats-product look. Cool zinc neutrals,
+   tables as raised cards, electric indigo accent, rose/cyan family hues, and a
+   label type size for uppercase column headers. Custom properties only; opens
+   with the cascade-order declaration for the set. */
+
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer tokens {
+    :root {
+        color-scheme: light dark;
+
+        /* --- Primitives: cool zinc ramp --- */
+        --white: #ffffff;
+        --zinc-50: #fafafa;
+        --zinc-100: #f4f4f5;
+        --zinc-200: #e4e4e7;
+        --zinc-400: #a1a1aa;
+        --zinc-600: #52525b;
+        --zinc-800: #27272a;
+        --zinc-900: #18181b;
+        --zinc-950: #09090b;
+
+        /* --- Primitives: electric indigo accent --- */
+        --indigo-300: #a5b4fc;
+        --indigo-600: #4f46e5;
+
+        /* --- Primitives: family hues — rose for batting, cyan for pitching --- */
+        --rose-400: #fb7185;
+        --rose-700: #be123c;
+        --cyan-400: #22d3ee;
+        --cyan-700: #0e7490;
+
+        /* --- Primitives: error surface --- */
+        --red-700: #b32121;
+
+        /* --- Primitives: shadows --- */
+        --shadow-25: rgb(0 0 0 / 0.25);
+        --shadow-60: rgb(0 0 0 / 0.6);
+        --shadow-card-light: 0 1px 2px rgb(24 24 27 / 0.05), 0 2px 6px rgb(24 24 27 / 0.06);
+        --shadow-card-dark: 0 1px 2px rgb(0 0 0 / 0.6);
+
+        /* --- Type --- */
+        --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-display: "Space Grotesk", var(--font-sans);
+
+        --text-h1: clamp(1.625rem, 1.25rem + 1.9vw, 2.25rem);
+        --text-h2: clamp(1.25rem, 1.1rem + 0.75vw, 1.5rem);
+        --text-h3: clamp(1.125rem, 1.05rem + 0.4vw, 1.25rem);
+        --text-body: 1rem;
+        --text-sm: 0.875rem;
+        --text-stat: 0.8125rem;
+        --text-label: 0.6875rem; /* uppercase column headers and tile labels */
+
+        /* --- Radius --- */
+        --radius-sm: 0.375rem;
+        --radius-md: 0.5rem;
+
+        /* --- Spacing — 4px-anchored rem scale, t-shirt names --- */
+        --space-3xs: 0.125rem;
+        --space-2xs: 0.25rem;
+        --space-xs: 0.5rem;
+        --space-sm: 0.75rem;
+        --space-md: 1rem;
+        --space-lg: 1.5rem;
+        --space-xl: 2.5rem;
+
+        /* --- Semantic roles: light palette --- */
+        --bg: var(--zinc-50);
+        --surface: var(--white);       /* cards */
+        --surface-alt: var(--zinc-100);
+        --text: var(--zinc-900);
+        --text-muted: var(--zinc-600);
+        --border: var(--zinc-200);
+        --border-strong: var(--zinc-400);
+        --link: var(--indigo-600);
+        --accent: var(--indigo-600);
+        --batting-accent: var(--rose-700);
+        --pitching-accent: var(--cyan-700);
+        --danger-bg: var(--red-700);
+        --danger-text: var(--white);
+        --scroll-shadow: var(--shadow-25);
+        --shadow-card: var(--shadow-card-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --bg: var(--zinc-950);
+            --surface: var(--zinc-900);   /* cards rise off the canvas */
+            --surface-alt: var(--zinc-800);
+            --text: var(--zinc-100);
+            --text-muted: var(--zinc-400);
+            --border: var(--zinc-800);
+            --border-strong: var(--zinc-600);
+            --link: var(--indigo-300);
+            --accent: var(--indigo-300);
+            --batting-accent: var(--rose-400);
+            --pitching-accent: var(--cyan-400);
+            --scroll-shadow: var(--shadow-60);
+            --shadow-card: var(--shadow-card-dark);
+        }
+    }
+}

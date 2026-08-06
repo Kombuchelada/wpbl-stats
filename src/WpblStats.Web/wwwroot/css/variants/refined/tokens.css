@@ -1,0 +1,96 @@
+/* Variant: refined — the current design's adult form. Warm stone neutrals on a
+   faintly tinted canvas, tables on white surfaces, ember/teal family hues.
+   Same contract as css/tokens.css: custom properties only, and this file opens
+   with the cascade-order declaration for the whole set. */
+
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer tokens {
+    :root {
+        color-scheme: light dark;
+
+        /* --- Primitives: warm stone ramp --- */
+        --white: #ffffff;
+        --stone-50: #fafaf9;
+        --stone-100: #f5f5f4;
+        --stone-200: #e7e5e4;
+        --stone-400: #a8a29e;
+        --stone-600: #57534e;
+        --stone-800: #292524;
+        --stone-900: #1c1917;
+        --stone-950: #0c0a09;
+
+        /* --- Primitives: interactive accent (deep blue) --- */
+        --blue-300: #93c5fd;
+        --blue-700: #1d4ed8;
+
+        /* --- Primitives: family hues — ember for batting, teal for pitching --- */
+        --ember-400: #f87171;
+        --ember-700: #b91c1c;
+        --teal-300: #5eead4;
+        --teal-800: #115e59;
+
+        /* --- Primitives: error surface --- */
+        --red-700: #b32121;
+
+        /* --- Primitives: shadow, for the scroll-edge affordance --- */
+        --shadow-25: rgb(0 0 0 / 0.25);
+        --shadow-60: rgb(0 0 0 / 0.6);
+
+        /* --- Type --- */
+        --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-display: "Schibsted Grotesk", var(--font-sans);
+
+        --text-h1: clamp(1.5rem, 1.2rem + 1.5vw, 2rem);
+        --text-h2: clamp(1.25rem, 1.1rem + 0.75vw, 1.5rem);
+        --text-h3: clamp(1.125rem, 1.05rem + 0.4vw, 1.25rem);
+        --text-body: 1rem;
+        --text-sm: 0.875rem;
+        --text-stat: 0.8125rem;
+
+        /* --- Radius --- */
+        --radius-sm: 0.25rem;
+
+        /* --- Spacing — 4px-anchored rem scale, t-shirt names --- */
+        --space-3xs: 0.125rem;
+        --space-2xs: 0.25rem;
+        --space-xs: 0.5rem;
+        --space-sm: 0.75rem;
+        --space-md: 1rem;
+        --space-lg: 1.5rem;
+        --space-xl: 2.5rem;
+
+        /* --- Semantic roles: light palette --- */
+        --bg: var(--stone-50);          /* tinted canvas — surfaces sit on it in white */
+        --surface: var(--white);
+        --surface-alt: var(--stone-100);
+        --text: var(--stone-900);
+        --text-muted: var(--stone-600);
+        --border: var(--stone-200);
+        --border-strong: var(--stone-400);
+        --link: var(--blue-700);
+        --accent: var(--blue-700);
+        --batting-accent: var(--ember-700);
+        --pitching-accent: var(--teal-800);
+        --danger-bg: var(--red-700);
+        --danger-text: var(--white);
+        --scroll-shadow: var(--shadow-25);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --bg: var(--stone-950);
+            --surface: var(--stone-950);
+            --surface-alt: var(--stone-900);
+            --text: var(--stone-100);
+            --text-muted: var(--stone-400);
+            --border: var(--stone-800);
+            --border-strong: var(--stone-600);
+            --link: var(--blue-300);
+            --accent: var(--blue-300);
+            --batting-accent: var(--ember-400);
+            --pitching-accent: var(--teal-300);
+            --scroll-shadow: var(--shadow-60);
+        }
+    }
+}

@@ -1,0 +1,96 @@
+/* Variant: editorial — print DNA. Paper-and-ink neutrals, Fraunces display,
+   turf-green accent, rust/navy family hues, agate-dense tables ruled like a
+   newspaper scorecard. Custom properties only; opens with the cascade-order
+   declaration for the set. */
+
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer tokens {
+    :root {
+        color-scheme: light dark;
+
+        /* --- Primitives: paper and ink --- */
+        --paper: #faf8f2;
+        --paper-aged: #f1ede2;
+        --paper-edge: #d9d2c2;
+        --ink: #211d16;
+        --ink-soft: #5f574a;
+        --ink-faint: #a39a86;
+        --night: #12100d;
+        --night-raised: #211d16;
+        --night-text: #ece6d9;
+        --night-edge: #322d24;
+
+        /* --- Primitives: turf-green accent --- */
+        --green-300: #86efac;
+        --green-800: #166534;
+
+        /* --- Primitives: family hues — rust for batting, navy for pitching --- */
+        --rust-300: #fdba74;
+        --rust-700: #9a3412;
+        --navy-300: #93c5fd;
+        --navy-800: #1e3a8a;
+
+        /* --- Primitives: error surface --- */
+        --red-700: #b32121;
+        --white: #ffffff;
+
+        /* --- Primitives: shadow, for the scroll-edge affordance --- */
+        --shadow-25: rgb(0 0 0 / 0.25);
+        --shadow-60: rgb(0 0 0 / 0.6);
+
+        /* --- Type --- */
+        --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+
+        --text-h1: clamp(1.75rem, 1.3rem + 2.25vw, 2.5rem);
+        --text-h2: clamp(1.375rem, 1.2rem + 0.9vw, 1.75rem);
+        --text-h3: clamp(1.125rem, 1.05rem + 0.4vw, 1.25rem);
+        --text-body: 1rem;
+        --text-sm: 0.875rem;
+        --text-stat: 0.75rem; /* agate — the scorecard is dense by design */
+
+        /* --- Spacing — 4px-anchored rem scale, t-shirt names --- */
+        --space-3xs: 0.125rem;
+        --space-2xs: 0.25rem;
+        --space-xs: 0.5rem;
+        --space-sm: 0.75rem;
+        --space-md: 1rem;
+        --space-lg: 1.5rem;
+        --space-xl: 2.5rem;
+
+        /* --- Semantic roles: light palette (the day edition) --- */
+        --bg: var(--paper);
+        --surface: var(--paper);
+        --surface-alt: var(--paper-aged);
+        --text: var(--ink);
+        --text-muted: var(--ink-soft);
+        --border: var(--paper-edge);
+        --border-strong: var(--ink-faint);
+        --link: var(--green-800);
+        --accent: var(--green-800);
+        --batting-accent: var(--rust-700);
+        --pitching-accent: var(--navy-800);
+        --danger-bg: var(--red-700);
+        --danger-text: var(--white);
+        --scroll-shadow: var(--shadow-25);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            /* The night edition: same paper grain, lights off. */
+            --bg: var(--night);
+            --surface: var(--night);
+            --surface-alt: var(--night-raised);
+            --text: var(--night-text);
+            --text-muted: var(--ink-faint);
+            --border: var(--night-edge);
+            --border-strong: var(--ink-soft);
+            --link: var(--green-300);
+            --accent: var(--green-300);
+            --batting-accent: var(--rust-300);
+            --pitching-accent: var(--navy-300);
+            --scroll-shadow: var(--shadow-60);
+        }
+    }
+}
