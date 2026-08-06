@@ -19,6 +19,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     private static readonly string[] PageTypes =
     [
         "/",
+        "/about",
         "/leaders/batting",
         "/leaders/pitching",
         "/games/qk2oug9ikob2a1hl",

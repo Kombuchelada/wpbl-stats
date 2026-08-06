@@ -5,12 +5,17 @@
 @using WpblStats.Data
 @inject WpblDbContext Db
 
-<PageTitle>WPBL games</PageTitle>
+<PageTitle>WPBL overview</PageTitle>
 <PageMetadata Title="WPBL standings, scores, and stats"
               Description="Unofficial reference for the Women's Pro Baseball League: standings, box scores, leaderboards, and complete player stats."
               Path="/" />
 
-<h1>WPBL games</h1>
+<h1>League overview</h1>
+
+<p class="page-intro">
+    Unofficial reference for the Women's Pro Baseball League — standings, box scores,
+    leaderboards, and complete player stats. <a href="/about">About the site &amp; data</a>.
+</p>
 
 @if (_leaders.Count > 0)
 {

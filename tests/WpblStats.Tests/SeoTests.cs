@@ -20,6 +20,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     private static readonly string[] PageTypes =
     [
         "/",
+        "/about",
         "/leaders/batting",
         "/leaders/batting?sort=ops&dir=desc&players=all",
         "/leaders/pitching",
@@ -52,13 +53,13 @@ public sealed class SeoTests(PostgresFixture postgres)
         Assert.Contains("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">", xml);
         foreach (var path in new[]
         {
-            "/", "/leaders/batting", "/leaders/pitching",
+            "/", "/about", "/leaders/batting", "/leaders/pitching",
             $"/games/{GameId}", $"/players/{GianelloniId}", $"/players/{BenitesId}", $"/teams/{SfTeamId}",
         })
             Assert.Contains($"<loc>http://localhost{path}</loc>", xml);
 
-        // 3 fixed URLs + 4 teams + 55 players + 32 games.
-        Assert.Equal(94, Regex.Matches(xml, "<loc>").Count);
+        // 4 fixed URLs + 4 teams + 55 players + 32 games.
+        Assert.Equal(95, Regex.Matches(xml, "<loc>").Count);
     }
 
     [Fact]

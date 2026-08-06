@@ -1,0 +1,58 @@
+@page "/about"
+
+<PageTitle>About — WPBL Stats</PageTitle>
+<PageMetadata Title="About WPBL Stats"
+              Description="What WPBL Stats is, where its numbers come from, and how they are kept honest."
+              Path="/about" />
+
+<h1>About this site</h1>
+
+<div class="prose" data-about>
+    <h2>What this is</h2>
+    <p>
+        WPBL Stats is an unofficial statistical reference for the Women's Pro Baseball
+        League: standings, the full schedule, box scores with play-by-play, sortable
+        leaderboards, and a season line for every player who has appeared in a game.
+        It is a fan project, not affiliated with or endorsed by the league.
+    </p>
+    <p>
+        It is also deliberately quiet — no ads, no trackers, no pop-ups. Just the
+        numbers, on pages that load fast and read the same on a phone as on a desktop.
+    </p>
+
+    <h2>Where the numbers come from</h2>
+    <p>
+        Everything here is derived from the league's own public live-stats feed — the
+        same data that powers the official game center. As games are played, each
+        response from that feed is recorded verbatim into an append-only archive before
+        anything parses it; the database behind these pages is derived from the archive
+        and can be rebuilt from it at any time. Every stat on the site traces back to a
+        specific captured response.
+    </p>
+    <p>
+        When a game's numbers don't add up — a box score whose official totals disagree
+        with the sum of its own plays — the game is <a href="/quarantine">quarantined</a>
+        and held out of season totals rather than published wrong.
+    </p>
+    <p>
+        Player portraits and biographical details come from the league's site and are
+        credited where they appear. Game times are shown in your own timezone.
+    </p>
+
+    <h2>The league</h2>
+    <p>
+        The Women's Pro Baseball League is professional baseball played by women: four
+        teams, an inaugural season that opened on August 1, 2026, and a September
+        postseason every club reaches — a best-of-three semifinal round, then a
+        best-of-five championship series. For league news, rosters, and tickets, see the
+        <a href="https://womensprobaseballleague.com">league's official site</a>.
+    </p>
+
+    <h2>The fine print</h2>
+    <p>
+        These are not official statistics. The league has not published a standings
+        tiebreaker, so where teams are level on record, the order shown here — run
+        differential, then name — is this site's own presentational choice, not an
+        official seeding.
+    </p>
+</div>

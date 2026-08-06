@@ -3,6 +3,18 @@
    See docs/agents/styling.md. */
 
 @layer components {
+    /* Orientation copy: the one-line intro a reference page opens with (under the
+       h1, reads as a deck), and the about page's prose. Both are prose-shaped, so
+       they get a readable measure at the element (see styling.md). */
+    .page-intro {
+        color: var(--text-muted);
+        max-inline-size: 65ch;
+    }
+
+    .prose p {
+        max-inline-size: 65ch;
+    }
+
     /* The StatTable scroll region: the table moves, the page never does. The
        edge affordance is the background-attachment trick: the local layer rides
        the content and covers the fixed shadow when there is nothing further to

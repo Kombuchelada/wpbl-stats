@@ -11,14 +11,18 @@
 
 <h1>Pitching leaders</h1>
 
-<p data-players-toggle>
+<p class="page-intro" data-players-toggle>
     @if (ShowAll)
     {
-        <span>All players.</span> <a href="@Href(_sort.Key, _descending, all: false)">Show qualified only</a>
+        <span>Season pitching for every WPBL player who has pitched — any column sorts.</span>
+        <a href="@Href(_sort.Key, _descending, all: false)">Show qualified pitchers only</a>
     }
     else
     {
-        <span>Qualified players (≥@Qualification.InningsPerTeamGame IP per team game).</span>
+        <span>
+            Season pitching for every qualified WPBL pitcher
+            (≥@Qualification.InningsPerTeamGame IP per team game) — any column sorts.
+        </span>
         <a href="@Href(_sort.Key, _descending, all: true)">Show all players</a>
     }
 </p>

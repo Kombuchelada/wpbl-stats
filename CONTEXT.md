@@ -25,6 +25,29 @@ Reading the Archive and deriving the database from it. Ingest is repeatable by d
 any run can be redone over the same bytes and must reach the same result.
 _Avoid_: import, sync, load, ETL
 
+### The site
+
+**Reference page**:
+A page whose subject is a category — the overview, a leaderboard. A reader can arrive at
+one not knowing what the category contains, so a reference page opens with a line of
+orientation.
+_Avoid_: listing page, index page
+
+**Entity page**:
+A page whose subject is one named thing — a team, a player, a game. The name is the
+heading and the data is the description, so an entity page carries no orientation copy.
+_Avoid_: detail page, profile page
+
+**Stat family**:
+One of the two halves every stat on the site belongs to — batting or pitching. The axis
+is permanent: two leaderboards, two kinds of season line, two halves of a player page.
+_Avoid_: category, side
+
+**Family hue**:
+The colour that codes one stat family wherever that family appears. A family hue exists
+to orient, not decorate — it never paints the data itself, which stays neutral.
+_Avoid_: team colour, accent (that is the interactive one)
+
 ### Adjacent terms
 
 **Capture-first**:

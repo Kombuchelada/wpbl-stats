@@ -74,7 +74,7 @@ app.MapRazorComponents<App>();
 app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, CancellationToken cancellationToken) =>
 {
     var baseUri = $"{http.Request.Scheme}://{http.Request.Host}";
-    var paths = new List<string> { "/", "/leaders/batting", "/leaders/pitching" };
+    var paths = new List<string> { "/", "/about", "/leaders/batting", "/leaders/pitching" };
     paths.AddRange(await db.Teams.AsNoTracking()
         .Select(t => "/teams/" + t.ProviderId).ToListAsync(cancellationToken));
     paths.AddRange(await db.Players.AsNoTracking()
