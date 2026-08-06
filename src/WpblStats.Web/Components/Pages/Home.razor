@@ -24,7 +24,7 @@
         <ul>
             @foreach (var leader in _leaders)
             {
-                <li data-leader="@leader.Key">
+                <li class="@leader.Family" data-leader="@leader.Key">
                     <a href="@leader.BoardHref">@leader.Label</a>
                     <a href="/players/@leader.Player.ProviderId">@Display.PlayerLabel(leader.Player)</a>
                     <span>@leader.Value</span>
@@ -97,7 +97,7 @@
     private IReadOnlyList<StandingsRow> _standings = [];
     private IReadOnlyList<Leader> _leaders = [];
 
-    private sealed record Leader(string Key, string Label, string BoardHref, Player Player, string Value);
+    private sealed record Leader(string Key, string Label, string BoardHref, Player Player, string Value, string Family);
 
     protected override async Task OnInitializedAsync()
     {
@@ -128,23 +128,23 @@
             .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
 
         var leaders = new List<Leader>();
-        Add(leaders, "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!,
+        Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!,
             l => l.BattingAverage, descending: true, l => Display.Rate3(l.BattingAverage));
-        Add(leaders, "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting, l => l.Player!,
+        Add(leaders, "batting", "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting, l => l.Player!,
             l => l.HomeRuns, descending: true, l => l.HomeRuns.ToString());
-        Add(leaders, "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting, l => l.Player!,
+        Add(leaders, "batting", "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting, l => l.Player!,
             l => l.RunsBattedIn, descending: true, l => l.RunsBattedIn.ToString());
-        Add(leaders, "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting, l => l.Player!,
+        Add(leaders, "batting", "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting, l => l.Player!,
             l => l.StolenBases, descending: true, l => l.StolenBases.ToString());
-        Add(leaders, "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching, l => l.Player!,
+        Add(leaders, "pitching", "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching, l => l.Player!,
             l => l.EarnedRunAverage, descending: false, l => Display.Fixed2(l.EarnedRunAverage));
-        Add(leaders, "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching, l => l.Player!,
+        Add(leaders, "pitching", "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching, l => l.Player!,
             l => l.Strikeouts, descending: true, l => l.Strikeouts.ToString());
         return leaders;
     }
 
     private static void Add<TLine>(
-        List<Leader> leaders, string key, string label, string boardHref,
+        List<Leader> leaders, string family, string key, string label, string boardHref,
         IEnumerable<TLine> lines, Func<TLine, Player> player,
         Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format)
     {
@@ -153,7 +153,7 @@
             .Sort(lines.Where(l => value(l) is not null), column, descending, l => Display.PlayerLabel(player(l)))
             .FirstOrDefault();
         if (top is not null)
-            leaders.Add(new Leader(key, label, boardHref, player(top), format(top)));
+            leaders.Add(new Leader(key, label, boardHref, player(top), format(top), family));
     }
 
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status

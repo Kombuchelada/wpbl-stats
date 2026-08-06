@@ -180,13 +180,13 @@ public sealed class SeoTests(PostgresFixture postgres)
 
         // Benites leads AVG at 1.000 (alphabetical over the tied Lahners) and the tile
         // links to her page and into the sorted leaderboard.
-        var avg = Regex.Match(html, """<li data-leader="avg".*?</li>""", RegexOptions.Singleline).Value;
+        var avg = Regex.Match(html, """<li[^>]*data-leader="avg".*?</li>""", RegexOptions.Singleline).Value;
         Assert.Contains($"href=\"/players/{BenitesId}\"", avg);
         Assert.Contains("Denae Benites", avg);
         Assert.Contains("1.000", avg);
         Assert.Contains("/leaders/batting?sort=avg&amp;dir=desc", avg);
 
-        Assert.Contains("<li data-leader=\"era\"", html);
+        Assert.Matches("<li[^>]*data-leader=\"era\"", html);
     }
 
     /// <summary>

@@ -81,9 +81,9 @@
 
 @if (_seasonBatting is { } batting)
 {
-    <h2>Season batting</h2>
+    <h2 class="batting">Season batting</h2>
     <StatTable Label="Season batting">
-        <table data-season-batting>
+        <table class="batting" data-season-batting>
             <thead>
                 <tr>
                     <th>G</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
@@ -115,9 +115,9 @@
         </table>
     </StatTable>
 
-    <h2>Batting game log</h2>
+    <h2 class="batting">Batting game log</h2>
     <StatTable Label="Batting game log">
-        <table data-batting-log>
+        <table class="batting" data-batting-log>
             <thead>
                 <tr>
                     <th>Date</th><th>Opponent</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th>
@@ -149,9 +149,9 @@
 
 @if (_seasonPitching is { } pitching)
 {
-    <h2>Season pitching</h2>
+    <h2 class="pitching">Season pitching</h2>
     <StatTable Label="Season pitching">
-        <table data-season-pitching>
+        <table class="pitching" data-season-pitching>
             <thead>
                 <tr>
                     <th>G</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
@@ -174,9 +174,9 @@
         </table>
     </StatTable>
 
-    <h2>Pitching game log</h2>
+    <h2 class="pitching">Pitching game log</h2>
     <StatTable Label="Pitching game log">
-        <table data-pitching-log>
+        <table class="pitching" data-pitching-log>
             <thead>
                 <tr>
                     <th>Date</th><th>Opponent</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>

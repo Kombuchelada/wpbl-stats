@@ -9,7 +9,7 @@
 <PageMetadata Title="WPBL batting leaders"
               Description="Sortable WPBL batting leaderboard: AVG, OBP, SLG, OPS, and counting stats." />
 
-<h1>Batting leaders</h1>
+<h1 class="batting">Batting leaders</h1>
 
 <p class="page-intro" data-players-toggle>
     @if (ShowAll)
@@ -28,7 +28,7 @@
 </p>
 
 <StatTable Label="Batting leaders">
-    <table data-leaderboard="batting">
+    <table class="batting" data-leaderboard="batting">
         <thead>
             <tr>
                 @foreach (var column in Columns)
