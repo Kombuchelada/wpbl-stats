@@ -52,7 +52,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryRule_SitsInsideADeclaredLayer()
     {
-        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+        foreach (var sheet in await AllStylesheetsAsync())
         {
             var css = StripComments(sheet.Body);
             var index = 0;
@@ -83,7 +83,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     [Fact]
     public async Task NoRule_UsesImportant()
     {
-        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+        foreach (var sheet in await AllStylesheetsAsync())
             Assert.DoesNotContain("!important", StripComments(sheet.Body), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -92,7 +92,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     {
         // data-* attributes are test hooks; class is for styling. A "[data-" anywhere in
         // the CSS means a selector is riding on a test hook.
-        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+        foreach (var sheet in await AllStylesheetsAsync())
             Assert.DoesNotContain("[data-", StripComments(sheet.Body), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -104,7 +104,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
         // reduced motion; only viewport queries are constrained to the breakpoints.
         string[] allowedPreferences = ["(prefers-color-scheme: dark)", "(prefers-reduced-motion: reduce)"];
 
-        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+        foreach (var sheet in await AllStylesheetsAsync())
             foreach (Match query in Regex.Matches(StripComments(sheet.Body), @"@media\s*([^{]+)"))
             {
                 var condition = query.Groups[1].Value.Trim();
@@ -119,7 +119,7 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     {
         // Hex, rgb()/hsl() functions, and CSS named colours. transparent and
         // currentColor are keywords that defer to the cascade, not literals.
-        foreach (var sheet in await HandAuthoredStylesheetsAsync())
+        foreach (var sheet in await AllStylesheetsAsync())
         {
             if (IsTokenSheet(sheet)) continue;
             var css = StripComments(sheet.Body);
@@ -154,30 +154,58 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
         ("--danger-text", "--danger-bg"),
     ];
 
+    /// <summary>
+    /// The stat-family accent roles (batting and pitching — see CONTEXT.md, "Family
+    /// hue"). Asserted in any token universe that declares them; a universe without
+    /// family hues is simply not playing that game yet.
+    /// </summary>
+    private static readonly (string Foreground, string Background)[] FamilyContrastPairs =
+    [
+        ("--batting-accent", "--bg"),
+        ("--pitching-accent", "--bg"),
+        ("--batting-accent", "--surface-alt"),
+        ("--pitching-accent", "--surface-alt"),
+    ];
+
     [Fact]
-    public async Task DocumentedTokenPairs_ClearWcagAA_InBothPalettes()
+    public async Task DocumentedTokenPairs_ClearWcagAA_InBothPalettes_InEveryTokenUniverse()
     {
-        var tokens = (await HandAuthoredStylesheetsAsync()).Single(IsTokenSheet);
-        var css = StripComments(tokens.Body);
+        // A token universe is one self-contained colour system: the served tokens.css,
+        // each design variant's tokens.css, and each candidate palette file.
+        var universes = new List<SiteHarness.Stylesheet>
+            { (await HandAuthoredStylesheetsAsync()).Single(IsTokenSheet) };
+        universes.AddRange(DiskSets().SelectMany(s => s.Sheets).Where(IsTokenSheet));
 
-        var darkBlockStart = css.IndexOf("@media (prefers-color-scheme: dark)", StringComparison.Ordinal);
-        Assert.True(darkBlockStart >= 0, "tokens.css declares no dark palette");
-        var darkBlock = css[darkBlockStart..SkipBlock(css, css.IndexOf('{', darkBlockStart))];
+        foreach (var universe in universes)
+        {
+            var css = StripComments(universe.Body);
 
-        var light = ParseCustomProperties(css.Remove(darkBlockStart, darkBlock.Length));
-        var dark = ParseCustomProperties(darkBlock);
+            var darkBlockStart = css.IndexOf("@media (prefers-color-scheme: dark)", StringComparison.Ordinal);
+            Assert.True(darkBlockStart >= 0, $"{universe.Href} declares no dark palette");
+            var darkBlock = css[darkBlockStart..SkipBlock(css, css.IndexOf('{', darkBlockStart))];
 
-        foreach (var (palette, overrides) in new[] { ("light", new Dictionary<string, string>()), ("dark", dark) })
-            foreach (var (fg, bg) in ContrastPairs)
-            {
-                var contrast = Contrast(Resolve(fg, overrides, light), Resolve(bg, overrides, light));
-                Assert.True(contrast >= 4.5,
-                    $"{fg} on {bg} is {contrast:F2}:1 in the {palette} palette — below WCAG AA (4.5:1)");
-            }
+            var light = ParseCustomProperties(css.Remove(darkBlockStart, darkBlock.Length));
+            var dark = ParseCustomProperties(darkBlock);
+
+            var pairs = ContrastPairs
+                .Concat(FamilyContrastPairs.Where(pair => light.ContainsKey(pair.Foreground)));
+            foreach (var (palette, overrides) in new[] { ("light", new Dictionary<string, string>()), ("dark", dark) })
+                foreach (var (fg, bg) in pairs)
+                {
+                    var contrast = Contrast(Resolve(fg, overrides, light), Resolve(bg, overrides, light));
+                    Assert.True(contrast >= 4.5,
+                        $"{universe.Href}: {fg} on {bg} is {contrast:F2}:1 in the {palette} palette — below WCAG AA (4.5:1)");
+                }
+        }
     }
 
+    /// <summary>
+    /// Token sheets are where colour literals live: the served tokens.css, a variant
+    /// set's tokens.css, and candidate palette files — nothing else.
+    /// </summary>
     private static bool IsTokenSheet(SiteHarness.Stylesheet sheet) =>
-        Regex.IsMatch(sheet.Href, @"css/tokens(\.[a-z0-9]+)?\.css$");
+        Regex.IsMatch(sheet.Href, @"tokens(\.[a-z0-9]+)?\.css$") ||
+        sheet.Href.Contains("css/palettes/", StringComparison.Ordinal);
 
     private static Dictionary<string, string> ParseCustomProperties(string css) =>
         Regex.Matches(css, @"(--[\w-]+)\s*:\s*([^;]+);")
@@ -258,6 +286,45 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
             .ToList();
         Assert.NotEmpty(stylesheets);
         return stylesheets;
+    }
+
+    /// <summary>
+    /// Every hand-authored sheet policy applies to: the served set plus the on-disk
+    /// design-review sets.
+    /// </summary>
+    private async Task<IReadOnlyList<SiteHarness.Stylesheet>> AllStylesheetsAsync() =>
+        [.. await HandAuthoredStylesheetsAsync(), .. DiskSets().SelectMany(s => s.Sheets)];
+
+    /// <summary>
+    /// The design-review sets on disk: every variant stylesheet set under css/variants/
+    /// and every candidate palette under css/palettes/. Empty outside a design churn.
+    /// These are not linked from any page until the dev switcher selects them, so they
+    /// are enumerated from the filesystem rather than discovered from the render — but
+    /// each must satisfy the same policies as the served set for as long as it exists,
+    /// so that promoting a winner is a file move rather than a rework.
+    /// </summary>
+    private static IEnumerable<(string Set, IReadOnlyList<SiteHarness.Stylesheet> Sheets)> DiskSets()
+    {
+        var cssRoot = Path.Combine(Repository.Root(), "src", "WpblStats.Web", "wwwroot", "css");
+
+        var variants = Path.Combine(cssRoot, "variants");
+        if (Directory.Exists(variants))
+            foreach (var dir in Directory.GetDirectories(variants).OrderBy(d => d, StringComparer.Ordinal))
+                yield return (Path.GetFileName(dir), ReadSheets(dir));
+
+        var palettes = Path.Combine(cssRoot, "palettes");
+        if (Directory.Exists(palettes))
+            yield return ("palettes", ReadSheets(palettes));
+    }
+
+    private static IReadOnlyList<SiteHarness.Stylesheet> ReadSheets(string directory) =>
+        [.. Directory.GetFiles(directory, "*.css").OrderBy(f => f, StringComparer.Ordinal)
+            .Select(f => new SiteHarness.Stylesheet(Href(f), File.ReadAllText(f)))];
+
+    private static string Href(string file)
+    {
+        var wwwroot = file.IndexOf("wwwroot", StringComparison.Ordinal);
+        return file[(wwwroot + "wwwroot/".Length)..].Replace('\\', '/');
     }
 
     private static string StripComments(string css) =>
