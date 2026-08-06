@@ -48,15 +48,7 @@ public static class ArchiveBoxscores
     /// <summary>The repo's archive/rest/boxscore directory, or null when absent (CI).</summary>
     private static string? LocalArchiveDirectory()
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "WpblStats.slnx")))
-            {
-                var boxscores = Path.Combine(dir.FullName, "archive", "rest", "boxscore");
-                return Directory.Exists(boxscores) ? boxscores : null;
-            }
-        }
-
-        return null;
+        var boxscores = Path.Combine(Repository.Root(), "archive", "rest", "boxscore");
+        return Directory.Exists(boxscores) ? boxscores : null;
     }
 }

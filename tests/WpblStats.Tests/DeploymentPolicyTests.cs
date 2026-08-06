@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
 
@@ -10,7 +11,7 @@ namespace WpblStats.Tests;
 /// </summary>
 public sealed class DeploymentPolicyTests
 {
-    private static readonly string Deploy = Path.Combine(RepositoryRoot(), "deploy");
+    private static readonly string Deploy = Path.Combine(Repository.Root(), "deploy");
 
     [Fact]
     public void TheWebStack_HasNoWayToNameCapture()
@@ -70,13 +71,4 @@ public sealed class DeploymentPolicyTests
     private static string ProjectName(string file) =>
         Regex.Match(File.ReadAllText(Path.Combine(Deploy, file)), @"^name:\s*(\S+)$", RegexOptions.Multiline)
             .Groups[1].Value;
-
-    /// <summary>The checkout these tests are running out of, found by the solution file.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "WpblStats.slnx")))
-            directory = directory.Parent;
-        return directory?.FullName ?? throw new InvalidOperationException("no repository root above " + AppContext.BaseDirectory);
-    }
 }

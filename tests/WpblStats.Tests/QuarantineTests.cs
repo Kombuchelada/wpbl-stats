@@ -25,6 +25,14 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         Assert.Contains($"data-quarantined-game-id=\"{GameId}\"", html);
         Assert.Contains("Amanda Gianelloni", html);
         Assert.Contains("derived 3, boxscore 4", html);
+
+        // The empty state is what this page renders before _games is assigned, so a response
+        // carrying both it and the game above would be a half-rendered page reaching the
+        // browser — the failure mode RenderPolicyTests exists to keep unreachable (issue
+        // #67). Not a probe of the intermediate render, which a warm connection pool may
+        // skip entirely: a tripwire on the response, which streaming rendering trips every
+        // time.
+        Assert.DoesNotContain("data-quarantine-empty", html);
     }
 
     [Fact]
