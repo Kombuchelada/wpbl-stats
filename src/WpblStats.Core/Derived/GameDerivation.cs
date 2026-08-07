@@ -379,8 +379,12 @@ public static class GameDerivation
         private static readonly Regex ReachedOnErrorPattern = new(@"^.+? reached (?:\w+ )?on an? (?:\w+ )?error\b", RegexOptions.Compiled);
         private static readonly Regex ScoredPattern = new(@"^(?<name>.+?) scored\b(?<rest>.*)$", RegexOptions.Compiled);
         private static readonly Regex StolePattern = new(@"^(?<name>.+?) stole (?<base>second|third|home)\b", RegexOptions.Compiled);
+        // The third form is a pickoff ruled as caught stealing — "out at second p to 1b,
+        // picked off, caught stealing" (caveat 15). It must be spelled out here: the lazy
+        // name group would otherwise swallow "… out at second p to 1b, picked off," on its
+        // way to the bare "caught stealing" alternative, crediting the CS to a phantom.
         private static readonly Regex CaughtStealingPattern = new(
-            @"^(?<name>.+?) (?:(?:was )?caught stealing|out (?:at (?:first|second|third|home) )?attempting to steal)\b",
+            @"^(?<name>.+?) (?:(?:was )?caught stealing|out (?:at (?:first|second|third|home) )?attempting to steal|out at (?:first|second|third|home) .+?, picked off, caught stealing)\b",
             RegexOptions.Compiled);
         private static readonly Regex RunnerOutPattern = new(@"^(?<name>.+?) out (?:at (?:first|second|third|home)\b|on the play)", RegexOptions.Compiled);
         private static readonly Regex PickedOffPattern = new(@"^(?<name>.+?) picked off\b", RegexOptions.Compiled);

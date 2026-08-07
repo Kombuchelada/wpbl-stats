@@ -50,6 +50,22 @@ public sealed class ReconciliationTests
     }
 
     [Fact]
+    public void PickoffRuledCaughtStealing_ChargesTheRunnerWhoWasPickedOff()
+    {
+        // 2026-08-06 (tcvtrxvuqrl488nu) introduced a clause the grammar had not seen:
+        // "Rakyung Kim out at second p to 1b, picked off, caught stealing." The whole
+        // clause has to match, or the lazy name group stops at the bare "caught
+        // stealing" and charges the CS to "Rakyung Kim out at second p to 1b, picked
+        // off," — a name no roster has (api-recon caveat 15).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-tcvtrxvuqrl488nu-20260807T030911Z.json")));
+
+        Assert.Equal(1, Batting(derived, "Rakyung Kim").CaughtStealing);
+        Assert.DoesNotContain(derived.Batting, b => b.PlayerName.Contains("picked off"));
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
     public void CorruptedBoxscore_ReportsTheSpecificDiscrepancy()
     {
         // A real payload with one official stat tampered: Gianelloni's hits 3 → 4.
