@@ -171,6 +171,21 @@ public sealed class LeagueGameRecordTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task TheSchedule_CarriesAVenueColumn()
+    {
+        await using var site = await StartWithRecordsAsync(postgres);
+
+        var html = await site.GetHomePageAsync();
+        var opener = HtmlAssert.TableRow(html, "data-game-id", OpenerId);
+        var noRecord = HtmlAssert.TableRow(html, "data-game-id", "qk2oug9ikob2a1hl");
+
+        Assert.Contains("Robin Roberts Stadium", HtmlAssert.Cells(opener));
+        // A game the league has no record of leaves the cell empty rather than guessing
+        // from the feed's own venue strings.
+        Assert.DoesNotContain("Robin Roberts Stadium", HtmlAssert.Cells(noRecord));
+    }
+
+    [Fact]
     public async Task TheVenueLine_CarriesTheStreetAddress()
     {
         await using var site = await StartWithRecordsAsync(postgres);
