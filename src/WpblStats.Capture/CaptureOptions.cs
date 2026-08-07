@@ -35,6 +35,31 @@ public sealed class CaptureOptions
     public double SnapshotSeconds { get; init; } = 120;
 
     /// <summary>
+    /// How long past finality a game is still listened to, for the TrackMan
+    /// reconciliation burst that arrives days after it ended (#68). Zero or less turns the
+    /// watch off, leaving capture stopping at finality as it did before.
+    /// <para>
+    /// Five days covers every arrival observed so far with room to spare — 8als
+    /// reconciled 1.7 days after its final, qk2 within 4 — and the lag is per-game, so
+    /// "nothing yet" never means "nothing coming". The bound is the point: a watch is a
+    /// socket that will be silent for days, which is the dead-socket shape
+    /// <see cref="CaptureAll"/> is kept out of production for, and only a window that
+    /// closes keeps it from accumulating one per game played, forever.
+    /// </para>
+    /// </summary>
+    public double ReconciliationDays { get; init; } = 5;
+
+    /// <summary>
+    /// Seconds between REST boxscore snapshots of a game being watched for reconciliation.
+    /// Hourly rather than <see cref="SnapshotSeconds"/>, because nothing else about a
+    /// finished game changes and the same bytes archived 720 times a day are the same
+    /// bytes. It is partial cover rather than a second copy: the REST list is capped at
+    /// the newest 200 activities, so a burst that fired while the socket happened to be
+    /// reconnecting is recovered from its tail only, and nothing earlier is anywhere.
+    /// </summary>
+    public double ReconciliationSnapshotSeconds { get; init; } = 3600;
+
+    /// <summary>
     /// Hours between captures of the league's player directory. Daily: this is roster
     /// metadata, it changes on the scale of signings, and their robots position asks for
     /// a reference-use cadence, not a poll. Zero or less turns the capture off.
@@ -77,10 +102,15 @@ public sealed class CaptureOptions
     /// that the game is quiet rather than wedged, and simply holds the socket open.
     /// <para>
     /// The bound exists because silence is only meaningful against a belief that frames
-    /// should be arriving, and that belief — <see cref="Schedule.ShouldCapture"/> — can be
+    /// should be arriving, and that belief — <see cref="Schedule.IntentFor"/> — can be
     /// wrong: a game that is actually over but reads as live would otherwise reconnect
     /// every <see cref="SilenceSeconds"/> for as long as capture runs. A single frame
     /// resets the count, so a genuine wedge after a quiet stretch is still caught.
+    /// </para>
+    /// <para>
+    /// It bounds a reconciliation watch the same way, where silence is not a wrong belief
+    /// but the expected state for days: a few reconnects prove the socket is real, and
+    /// then capture settles in to wait.
     /// </para>
     /// </summary>
     public int MaxSilentReconnects { get; init; } = 3;
@@ -126,6 +156,9 @@ public sealed class CaptureOptions
             WorkingCopy = capture["WorkingCopy"] ?? defaults.WorkingCopy,
             PollSeconds = capture.GetValue("PollSeconds", defaults.PollSeconds),
             SnapshotSeconds = capture.GetValue("SnapshotSeconds", defaults.SnapshotSeconds),
+            ReconciliationDays = capture.GetValue("ReconciliationDays", defaults.ReconciliationDays),
+            ReconciliationSnapshotSeconds = capture.GetValue(
+                "ReconciliationSnapshotSeconds", defaults.ReconciliationSnapshotSeconds),
             PlayerDirectoryHours = capture.GetValue("PlayerDirectoryHours", defaults.PlayerDirectoryHours),
             SyncSeconds = capture.GetValue("SyncSeconds", defaults.SyncSeconds),
             LiveSyncSeconds = capture.GetValue("LiveSyncSeconds", defaults.LiveSyncSeconds),

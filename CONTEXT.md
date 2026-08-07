@@ -20,6 +20,13 @@ Recording the provider's feed into the Archive, byte for byte, before anything p
 Capture is unrepeatable: what it misses while it is not listening is gone.
 _Avoid_: scrape, poll, fetch, archiver
 
+**Reconciliation watch**:
+Capture still listening to a game that is over, because the provider is not finished
+telling us about it — TrackMan measurements arrive in a burst days after finality. It is
+Capture on a slower footing, and it is bounded: a game is watched for a few days and then
+let go.
+_Avoid_: backfill (nothing is being fetched again), post-game capture
+
 **Ingest**:
 Reading the Archive and deriving the database from it. Ingest is repeatable by definition —
 any run can be redone over the same bytes and must reach the same result.

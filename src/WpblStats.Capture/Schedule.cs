@@ -8,6 +8,21 @@ namespace WpblStats.Capture;
 public sealed record ScheduledGame(
     string GameId, string Status, DateTimeOffset? ScheduledStart, DateTimeOffset? CompletedAt);
 
+/// <summary>Why capture is listening to a game, which is also how often it polls it.</summary>
+public enum CaptureIntent
+{
+    /// <summary>Not listening.</summary>
+    None,
+
+    /// <summary>A game about to be played, being played, or only just finished: the frames
+    /// are arriving now and cannot be had later.</summary>
+    Live,
+
+    /// <summary>A game long final, held open for the reconciliation burst that arrives
+    /// days afterwards (#68). Silence is the expected state here, not a symptom.</summary>
+    Reconciliation,
+}
+
 /// <summary>
 /// Reading the schedule, capture's way: enough of it to choose what to listen to, and no
 /// more. The archived snapshot is the artifact — this parse only steers the sockets, so
@@ -45,8 +60,13 @@ public static class Schedule
         return scheduled;
     }
 
-    /// <summary>Is this game worth holding a socket open for at <paramref name="now"/>?</summary>
-    public static bool ShouldCapture(ScheduledGame game, DateTimeOffset now)
+    /// <summary>
+    /// Why — if at all — capture should be holding a socket open for this game at
+    /// <paramref name="now"/>. <paramref name="reconciliationWindow"/> is how long past
+    /// finality a game is still watched for its TrackMan burst; zero turns that off.
+    /// </summary>
+    public static CaptureIntent IntentFor(
+        ScheduledGame game, DateTimeOffset now, TimeSpan reconciliationWindow)
     {
         var status = game.Status.ToLowerInvariant();
 
@@ -54,15 +74,37 @@ public static class Schedule
         // delay reads "Final - Weather Delay", which its delay-means-live rule matches
         // forever, so it holds a socket on a finished game for as long as it runs.
         if (status.Contains("final") || status.Contains("complete"))
-            return (game.CompletedAt ?? game.ScheduledStart) is { } ended && now - ended < PostGameGrace;
+        {
+            if ((game.CompletedAt ?? game.ScheduledStart) is not { } ended)
+                return CaptureIntent.None;
+
+            // Final is where *live* capture ends, not where listening does: TrackMan
+            // reconciles days later, and the burst is the only uncapped copy of it
+            // (docs/api-recon.md § TrackMan). The window is bounded so the Archive is
+            // never accumulating sockets on games nothing will ever be said about again.
+            var since = now - ended;
+            if (since < PostGameGrace)
+                return CaptureIntent.Live;
+
+            return since < reconciliationWindow ? CaptureIntent.Reconciliation : CaptureIntent.None;
+        }
 
         if (status.Contains("in progress") || status.Contains("delay"))
-            return true;
+            return CaptureIntent.Live;
 
         if (game.ScheduledStart is not { } start)
-            return false;
+            return CaptureIntent.None;
 
-        return start - PreGameLead <= now && now <= start + StaleGameCutoff;
+        // Deliberately no reconciliation watch on this branch, and it is a real limit: a
+        // game whose status never reaches "final" is let go at the stale cutoff and gets
+        // no watch, so any burst it reconciles later is missed. The entries that reach the
+        // cutoff are the ghosts of docs/api-recon.md — games that never started, and never
+        // will have tracking — and there is nothing in the payload that tells one of those
+        // apart from a played game the provider forgot to close out. Camping on every
+        // ghost for days to cover the second is the wrong side of that trade.
+        return start - PreGameLead <= now && now <= start + StaleGameCutoff
+            ? CaptureIntent.Live
+            : CaptureIntent.None;
     }
 
     private static string? Text(JsonElement game, string name) =>

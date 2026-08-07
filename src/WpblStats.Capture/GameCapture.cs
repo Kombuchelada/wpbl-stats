@@ -17,8 +17,15 @@ public sealed class SilentSocketException(TimeSpan silence)
 /// whatever drops it, alongside a periodic REST boxscore snapshot as belt and braces.
 /// Every frame is written before anything looks at it.
 /// </summary>
+/// <remarks>
+/// The <paramref name="intent"/> a capture is started with sets its snapshot cadence and
+/// never changes: a game that stops being live and starts being watched for
+/// reconciliation is stopped and started again by <see cref="ScheduleWatcher"/>, so the
+/// change of footing is a boundary in the Archive rather than a variable in here.
+/// </remarks>
 public sealed class GameCapture(
     string gameId,
+    CaptureIntent intent,
     PrestoFeed feed,
     WorkingCopy workingCopy,
     CaptureOptions options,
@@ -178,9 +185,18 @@ public sealed class GameCapture(
     /// <summary>
     /// Periodic REST boxscore snapshots, in case a delta was missed. A snapshot failure
     /// must never take the socket down with it — the socket is the irreplaceable half.
+    /// <para>
+    /// A game being watched for reconciliation is polled far more slowly: nothing else
+    /// about it will change again, and the tracking list it might grow is capped anyway
+    /// (<see cref="CaptureOptions.ReconciliationSnapshotSeconds"/>).
+    /// </para>
     /// </summary>
     private async Task SnapshotLoopAsync(CancellationToken cancellationToken)
     {
+        var cadence = TimeSpan.FromSeconds(intent == CaptureIntent.Reconciliation
+            ? options.ReconciliationSnapshotSeconds
+            : options.SnapshotSeconds);
+
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -206,7 +222,7 @@ public sealed class GameCapture(
                 logger.LogWarning(ex, "[{GameId}] boxscore snapshot failed", gameId);
             }
 
-            await Delay(TimeSpan.FromSeconds(options.SnapshotSeconds), cancellationToken);
+            await Delay(cadence, cancellationToken);
         }
     }
 

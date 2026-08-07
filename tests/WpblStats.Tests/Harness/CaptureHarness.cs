@@ -71,6 +71,7 @@ public sealed class CaptureHarness : IAsyncDisposable
             ["Capture:PlayerDirectoryHours"] = "0.0001",
             ["Capture:PollSeconds"] = "0.2",
             ["Capture:SnapshotSeconds"] = "0.5",
+            ["Capture:ReconciliationSnapshotSeconds"] = "0.5",
             ["Capture:SyncSeconds"] = "0.2",
             ["Capture:LiveSyncSeconds"] = "1",
             ["Capture:ReconnectSeconds"] = "0.05",

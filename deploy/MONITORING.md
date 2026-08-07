@@ -215,6 +215,12 @@ No alert fires for it, on purpose: a reconnect fixes the problem, and paging a h
 9pm during a rain delay does not. Both numbers are guesses against a feed with limited
 observed quiet stretches — the real game days in #52 are the evidence that should tune them.
 
+Expect quiet sockets in the logs for a few days after every game finishes, and don't read
+them as wedges: a final game is watched for `Capture:ReconciliationDays` (default 5) for
+its late TrackMan burst (#68), where silence is the normal state rather than a symptom.
+Those captures log as `capturing (Reconciliation)`, and the same silence bound applies —
+a few reconnects prove the socket is real, then capture settles in to wait.
+
 ## The two accounts a human had to create
 
 Four of the six watchers needed an account before they were anything but code — three

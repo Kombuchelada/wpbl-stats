@@ -143,7 +143,7 @@ public sealed class CaptureTests
     [Fact]
     public async Task ASocketThatIsMerelyQuiet_IsNotReconnectedForever()
     {
-        // The other side of the trade: `ShouldCapture` can believe a finished game is
+        // The other side of the trade: `IntentFor` can believe a finished game is
         // live (api-recon quirk 16), and a game that will never send another frame must
         // not be reconnected in a loop for as long as capture runs. After a few silent
         // reconnects the evidence says quiet, not wedged, and capture stops throwing the
@@ -342,6 +342,83 @@ public sealed class CaptureTests
             Path.Combine(capture.WorkingCopy, "rest", "boxscore", FinishedGame)));
     }
 
+    [Fact]
+    public async Task AGameFinalDaysAgo_IsStillWatched_ForTheReconciliationBurst()
+    {
+        // TrackMan reconciles days after finality, and the frame stream is the only
+        // uncapped copy of it — the REST list is capped at the newest 200 activities, so
+        // whatever the burst emitted beyond that is served nowhere afterwards (#68,
+        // docs/api-recon.md § TrackMan). A socket that closed at finality misses it.
+        const string TrackedGame = "reconciling-game";
+        var burst = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith(
+            (TrackedGame, "Final", DateTimeOffset.UtcNow.AddDays(-2).ToString("O")));
+        presto.Boxscores[TrackedGame] = await FixtureBytesAsync(BoxscoreFixture);
+        presto.Sessions.Add(new PrestoSession(burst));
+
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture, TrackedGame).Count == burst.Count,
+            "the reconciliation frames of a game that is long final");
+
+        // And the capped list is taken too, on a slow cadence: belt and braces for a
+        // burst that fires while the socket happens to be reconnecting.
+        Assert.Equal(presto.Boxscores[TrackedGame],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{TrackedGame}/"));
+    }
+
+    [Fact]
+    public async Task AWatchedGame_IsSnapshottedOnTheSlowCadence_NotALiveGames()
+    {
+        // The two cadences are the point of the watch's REST half: nothing about a
+        // finished game changes any more, so the same bytes fetched every two minutes for
+        // five days are the same bytes. Without this, the branch could be deleted and
+        // every other test would still pass.
+        const string WatchedGame = "watched-game";
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith(
+            (WatchedGame, "Final", DateTimeOffset.UtcNow.AddDays(-2).ToString("O")));
+        presto.Boxscores[WatchedGame] = await FixtureBytesAsync(BoxscoreFixture);
+
+        await using var capture = await CaptureHarness.StartAsync(presto, settings =>
+        {
+            settings["Capture:SnapshotSeconds"] = "0.1";
+            settings["Capture:ReconciliationSnapshotSeconds"] = "60";
+        });
+
+        await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{WatchedGame}/");
+
+        // Long enough for a live game's cadence to have taken a dozen more.
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        Assert.Single(BoxscoreKeys(capture, WatchedGame));
+    }
+
+    [Fact]
+    public async Task WhenAGameSettlesIntoBeingFinal_TheWatchTakesOverFromLiveCapture()
+    {
+        // The handover is a stop and a start, not a flag: the game was being captured as
+        // live, the schedule then says it finished days ago, and capture keeps listening —
+        // on a watch's footing — rather than letting the game go.
+        const string SettlingGame = "settling-game";
+        var burst = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith((SettlingGame, "In Progress - Top of 3rd", null));
+        presto.Boxscores[SettlingGame] = await FixtureBytesAsync(BoxscoreFixture);
+        presto.Sessions.Add(new PrestoSession([]));     // the live capture, quiet
+        presto.Sessions.Add(new PrestoSession(burst));  // what the watch is there for
+        await using var capture = await CaptureHarness.StartAsync(presto);
+        await CaptureHarness.WaitForAsync(() => presto.Connections == 1, "the live capture");
+
+        presto.Schedule = ScheduleWith(
+            (SettlingGame, "Final", DateTimeOffset.UtcNow.AddDays(-2).ToString("O")));
+
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture, SettlingGame).Count == burst.Count,
+            "the burst, on the connection the watch made");
+    }
+
     private static byte[] ScheduleWith(params (string GameId, string Status, string? CompletedAt)[] games) =>
         JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -434,6 +511,10 @@ public sealed class CaptureTests
         }
     }
 
+    private static IReadOnlyList<string> BoxscoreKeys(CaptureHarness capture, string gameId) =>
+        [.. CaptureHarness.Keys(capture.WorkingCopy)
+            .Where(key => key.StartsWith($"rest/boxscore/{gameId}/", StringComparison.Ordinal))];
+
     private static IReadOnlyList<string> DirectoryKeys(CaptureHarness capture) =>
         [.. CaptureHarness.Keys(capture.WorkingCopy)
             .Where(key => key.StartsWith("wp/players/", StringComparison.Ordinal))];
@@ -461,14 +542,14 @@ public sealed class CaptureTests
 
     private sealed record Envelope(string Kind, JsonElement Element);
 
-    private static IReadOnlyList<Envelope> Envelopes(CaptureHarness capture) =>
-        [.. capture.FrameLog(GameId)
+    private static IReadOnlyList<Envelope> Envelopes(CaptureHarness capture, string gameId = GameId) =>
+        [.. capture.FrameLog(gameId)
             .Select(line => JsonDocument.Parse(line).RootElement)
             .Select(element => new Envelope(element.GetProperty("kind").GetString()!, element))];
 
     /// <summary>The frame text as archived — what a reader gets back out of the Archive.</summary>
-    private static IReadOnlyList<string> ArchivedFrames(CaptureHarness capture) =>
-        [.. Envelopes(capture)
+    private static IReadOnlyList<string> ArchivedFrames(CaptureHarness capture, string gameId = GameId) =>
+        [.. Envelopes(capture, gameId)
             .Where(e => e.Kind == "frame")
             .Select(e => e.Element.GetProperty("raw").GetString()!)];
 

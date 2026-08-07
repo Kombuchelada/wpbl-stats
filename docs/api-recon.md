@@ -186,10 +186,20 @@ subscribe (verified — the snapshot carries the same capped list, and no replay
 only complete copy is the live frame stream at the moment reconciliation fires. Our
 socket caught the first 130 frames of 8als's burst (innings 1–2 — they exist only in
 `ws/8alsgvzc90ypwphl/2026-08-03.jsonl`, ingestable per #69); qk2's burst fired with no
-socket open, so its innings 1–3 tracking is gone — including from the provider. Capture
-stops watching final games (the quirk-16 finality rule), which is exactly backwards for
-a feed that reconciles after finality; #68 is the capture-side fix, and a one-off manual
-capture (2026-08-07) secured both games' capped tails in the Archive meanwhile.
+socket open, so its innings 1–3 tracking is gone — including from the provider. A one-off
+manual capture (2026-08-07) secured both games' capped tails in the Archive.
+
+**Capture therefore keeps listening past finality** (#68). A game reads as final long
+before it is done speaking, so `Schedule.IntentFor` returns `Reconciliation` rather than
+`None` for the `Capture:ReconciliationDays` (default 5) after a game completed: the
+websocket stays subscribed for the burst — the only uncapped copy — and the REST boxscore
+is re-snapshotted hourly (`Capture:ReconciliationSnapshotSeconds`). The REST half is
+partial cover by construction, not belt and braces: if a burst fires while the socket
+happens to be reconnecting, it recovers the newest 200 activities and nothing earlier.
+The window is bounded because a watch is a socket that will be silent for days, which is
+the dead-socket shape `Capture__CaptureAll` is kept out of production for. Two known
+gaps remain: a game whose status never reaches `final` is let go at the stale cutoff and
+never watched, and a burst later than `ReconciliationDays` is missed entirely.
 
 **Ingest models these as accumulate-only rows** (`TrackingActivity`, upserted by
 `BoxscoreIngestor`): an activity absent from the newest snapshot fell off the cap and is
@@ -358,9 +368,11 @@ turns up a new one, record it here — code comments cite these items by name.
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
     that way forever. Any status rule that treats "delay" as "live" (as `tools/capture.py`
-    does) therefore holds a websocket open on a finished game indefinitely; `Schedule.ShouldCapture`
+    does) therefore holds a websocket open on a finished game indefinitely; `Schedule.IntentFor`
     checks finality first for that reason. Match on `final`/`complete` before anything else,
-    and never assume the status vocabulary is closed.
+    and never assume the status vocabulary is closed. Note what finality does *not* mean:
+    it ends live capture, not listening — tracking reconciles days later, so a final game
+    is still watched on a slower footing (§ TrackMan, #68).
     *Update 2026-08-06:* "forever" lasted five days — the status then flipped to plain
     `Final`, while `eventType.isWeatherDelay` stayed `true`. The flag, not the prose, is
     the durable record that a delay happened. (The quirk-16 bug in `tools/capture.py`

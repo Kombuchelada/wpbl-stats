@@ -11,19 +11,59 @@ public sealed class ScheduleSelectionTests
 {
     private static readonly DateTimeOffset MidGame = new(2026, 8, 3, 0, 48, 13, TimeSpan.Zero);
 
-    [Fact]
-    public async Task AGameInProgress_IsCaptured()
-    {
-        Assert.Contains("qk2oug9ikob2a1hl", await LiveGamesAsync(MidGame));
-    }
+    /// <summary>Production's default, stated here so these tests read the rule off the
+    /// configuration rather than off a constant of their own.</summary>
+    private static readonly TimeSpan ReconciliationWindow =
+        TimeSpan.FromDays(new CaptureOptions().ReconciliationDays);
 
     [Fact]
-    public async Task AGameThatEndedHoursAgo_IsLetGo()
+    public async Task AGameThatEndedHoursAgo_IsNoLongerCapturedAsLive()
     {
         // Including one whose status is "Final - Weather Delay". capture.py treats any
         // status mentioning a delay as live, so it holds a socket on that finished game
         // for as long as it runs; capture checks finality first (docs/api-recon.md).
         Assert.DoesNotContain("8alsgvzc90ypwphl", await LiveGamesAsync(MidGame));
+    }
+
+    [Fact]
+    public async Task AGameLongFinal_IsWatchedForLateReconciliation()
+    {
+        // TrackMan arrives days after finality (#68): 8alsgvzc90ypwphl completed on
+        // 2026-08-02T02:32Z and its burst fired at 2026-08-03T14:32Z. Finality is where
+        // live capture ends, not where listening does.
+        var whenItsBurstFired = DateTimeOffset.Parse("2026-08-03T14:32:00Z").ToUniversalTime();
+
+        Assert.Equal(
+            CaptureIntent.Reconciliation,
+            await IntentAsync("8alsgvzc90ypwphl", whenItsBurstFired));
+    }
+
+    [Fact]
+    public async Task AGameFinalForLongerThanTheWindow_IsLetGo()
+    {
+        // The bound: a quiet socket on a game nothing will ever be said about again is
+        // the dead-socket trap Capture__CaptureAll exists to avoid.
+        var wellAfter = DateTimeOffset.Parse("2026-08-20T00:00:00Z").ToUniversalTime();
+
+        Assert.Equal(CaptureIntent.None, await IntentAsync("8alsgvzc90ypwphl", wellAfter));
+    }
+
+    [Fact]
+    public async Task TheReconciliationWatch_CanBeTurnedOff()
+    {
+        var whenItsBurstFired = DateTimeOffset.Parse("2026-08-03T14:32:00Z").ToUniversalTime();
+
+        Assert.Equal(
+            CaptureIntent.None,
+            await IntentAsync("8alsgvzc90ypwphl", whenItsBurstFired, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task AGameInProgress_IsCapturedAsLive()
+    {
+        // The watch is a second reason to listen, not a replacement for the first one: a
+        // live game still gets a live game's cadence.
+        Assert.Equal(CaptureIntent.Live, await IntentAsync("qk2oug9ikob2a1hl", MidGame));
     }
 
     [Fact]
@@ -49,11 +89,23 @@ public sealed class ScheduleSelectionTests
 
     private static async Task<IReadOnlyList<string>> LiveGamesAsync(DateTimeOffset now)
     {
+        return [.. (await ScheduledGamesAsync())
+            .Where(game => Schedule.IntentFor(game, now, ReconciliationWindow) == CaptureIntent.Live)
+            .Select(game => game.GameId)];
+    }
+
+    private static async Task<CaptureIntent> IntentAsync(
+        string gameId, DateTimeOffset now, TimeSpan? reconciliationWindow = null)
+    {
+        var game = (await ScheduledGamesAsync()).Single(scheduled => scheduled.GameId == gameId);
+        return Schedule.IntentFor(game, now, reconciliationWindow ?? ReconciliationWindow);
+    }
+
+    private static async Task<IReadOnlyList<ScheduledGame>> ScheduledGamesAsync()
+    {
         var body = await File.ReadAllBytesAsync(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "games-index-20260803T004813Z.json"));
 
-        return [.. Schedule.Parse(body)
-            .Where(game => Schedule.ShouldCapture(game, now))
-            .Select(game => game.GameId)];
+        return Schedule.Parse(body);
     }
 }
