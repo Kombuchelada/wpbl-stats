@@ -164,6 +164,18 @@ failed sync, and a full disk.
 > costs an `error` line in the frame log, and the alternative alert fires during rain
 > delays and fixes nothing. See `deploy/MONITORING.md`.
 
+> Amended by #68: **capture now holds sockets that are expected to be silent for days.**
+> TrackMan reconciles days after a game is final, and the burst it emits is the only
+> uncapped copy of that data, so a game is watched for `Capture:ReconciliationDays` past
+> the point it stopped being live — a socket that will say nothing at all, most nights,
+> for most of a working week. That is the shape `Capture__CaptureAll` is kept out of
+> production for, and what makes it acceptable here is that the window closes: the watch
+> is bounded per game and the same `Capture:MaxSilentReconnects` bound applies, so a quiet
+> socket is settled into rather than reconnected forever. It costs the ghost entries a
+> socket each, because nothing in the payload distinguishes a game the provider forgot to
+> close out from one that never started. Capture is unrepeatable — the burst fires once —
+> so the cheap standing cost buys the only chance at it.
+
 **Ingest failures are invisible by design.** Containing exceptions at the job loop means a
 persistently failing ingest looks exactly like a quiet news day — the site stays up, serving
 stale data. Logging is the only signal, and a "last successful ingest" surface is the
