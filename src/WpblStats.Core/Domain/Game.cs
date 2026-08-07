@@ -22,6 +22,13 @@ public class Game
     public string GameType { get; set; } = "";
     public bool CountsInStandings { get; set; }
 
+    /// <summary>
+    /// When the game starts — the provider's <c>scheduled_start</c> corrected at ingest,
+    /// because the feed renders it through the entry's own time zone and most entries
+    /// carry a default zone the game is not played in, putting the start an hour early
+    /// (api-recon caveat 22, <see cref="Curation.ScheduledStartCorrection"/>). The zone it
+    /// was corrected against is <see cref="TimeZone"/>, kept verbatim.
+    /// </summary>
     public DateTimeOffset? ScheduledStart { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 

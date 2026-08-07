@@ -272,7 +272,9 @@ turns up a new one, record it here — code comments cite these items by name.
    absent — for a league that plays every game of the season and postseason in the one
    stadium. `timeZone` is `America/New_York` on unfilled entries (a Presto default, not
    a fact — Springfield IL is Central) and `America/Chicago` on filled ones, so don't
-   render local times from it. Ingest stores the strings verbatim on the game
+   render local times from it. It is not inert, though: the provider renders
+   `scheduled_start` through it, which is why that field is an hour early on the entries
+   carrying the default (caveat 22). Ingest stores the strings verbatim on the game
    (`Venue`/`VenueAddress`/…/`TimeZone`), each snapshot's values under that snapshot's
    provenance stamp — a later blank overwrites, because holding one snapshot's venue
    under another's key would break the stronger promise (CONTEXT.md, "Provenance") and
@@ -424,6 +426,39 @@ turns up a new one, record it here — code comments cite these items by name.
     (`Sato, Ayami Sato`). Player identity joins on `pitcher_id`/`batter_id` — Presto
     ids, same key space as `players[].id` — and treats every name field as display-only
     decoration from whichever source wrote it.
+22. **`scheduled_start` is an hour early on most of the schedule.** The provider stores a
+    start as a wall clock plus the event's `presto_data.timeZone` and renders the two into
+    the instant it serves — and that zone is part of the hand-typed venue context nobody
+    filled in (caveat 5), so it is `America/New_York` on 29 of 33 entries while every game
+    is played in Springfield, Illinois, which is Central. An entry meaning 6:30 pm comes
+    back as `22:30Z`, one hour before first pitch. (`presto_data.startDateTime` is the
+    same wall clock without the zone, and `scheduled_start` is it with a `Z` appended, so
+    the two agree and neither is right.) The archive settles it against real play. The game of
+    2026-08-06 — Eastern-tagged, scheduled `22:30Z` — was captured across 29 unbroken
+    snapshots from `22:44Z` to `23:40Z`, roughly two minutes apart, and `plays` is empty in
+    every one; the first play lands at `23:40Z` and the bottom of the 1st at `23:45Z`. The
+    game of 2026-08-05 — Central-tagged, scheduled `23:30Z` — had three plays logged by
+    `23:45Z`, an ordinary quarter-hour half-inning after its stated start. So the
+    Eastern-tagged entry began an hour after it claimed and the Central-tagged one began
+    when it said; the four Central-tagged entries are correct as sent. Tracking cannot
+    arbitrate this despite being the only *actual* clock the feed exposes (§ TrackMan): the
+    one tracked game archived is the weather-delayed opener, and its 200-item window
+    (caveat 20) starts in the 4th. Ingest re-stamps the wall clock in the venue's zone
+    (`ScheduledStartCorrection`, issue #73) and stores the provider's zone string beside it
+    unchanged. Capture reads `scheduled_start` raw and stays that way: it holds the
+    irreplaceable half of the pipeline (ADR-0003), so it keeps the tolerant parse and pays
+    an hour of early socket instead. That makes its 45-minute pre-game lead an hour longer,
+    and the two windows it measures from a start when `completed_at` is absent — the
+    8-hour stale cutoff and the reconciliation watch on a game that never goes final —
+    close an hour early, which neither bound is tight enough to notice. `completed_at`
+    needs none of this: it is a real event clock, matching to the second the
+    `source_updated_at` of the snapshot that turned the game Final.
+23. **A game's status goes "In Progress" about three quarters of an hour before anyone
+    pitches.** Both games captured from before first pitch flipped out of "Not Started"
+    around `22:45Z` — 45 and 46 minutes before their first logged play — and then sat in
+    "In Progress - Top of 1st" with an empty `plays` through the whole pregame. The flip is
+    a pregame state, not a start, so it can date nothing; `plays` appearing is the earliest
+    honest signal that a game is under way, and it lags real time by a couple of minutes.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

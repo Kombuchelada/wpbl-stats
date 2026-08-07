@@ -13,11 +13,13 @@ public sealed class GameTimeTests(PostgresFixture postgres)
 {
     private const string Snapshot = "games-index-20260803T004813Z.json";
 
-    // One game from that snapshot, and the two renderings of its start.
+    // One game from that snapshot, and the two renderings of its start. The snapshot says
+    // 21:00Z; the site says 22:00Z, because that entry carries the provider's Eastern
+    // default over a Central venue and ingest re-stamps it (issue #73, ScheduledStartTests).
     private const string GameId = "8alsgvzc90ypwphl";
     private const string HomeTeamId = "fttth861nft1j2s7";
-    private const string MachineReadable = "2026-08-01T21:00:00Z";
-    private const string UtcLabel = "2026-08-01 21:00 UTC";
+    private const string MachineReadable = "2026-08-01T22:00:00Z";
+    private const string UtcLabel = "2026-08-01 22:00 UTC";
 
     /// <summary>The instant and its fallback label, as the component renders them together.</summary>
     private const string TimeElement = $"<time datetime=\"{MachineReadable}\">{UtcLabel}</time>";
