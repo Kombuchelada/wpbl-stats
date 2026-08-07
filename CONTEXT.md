@@ -110,6 +110,10 @@ actually holding, never a superseded one that changed nothing. Where a Snapshot 
 accumulate across Snapshots, because the provider serves only a window of the newest
 ones, so each row outlives the game's key and carries its own. Bio fields that are not
 game-scoped (a player's uniform, a team's name) have none yet (#64) — and neither does
-anything from the league's player directory, which is a second provider whose records
-decorate a player rather than rewriting a game's rows, so there is no game to stamp.
+anything from the league's own records, which are a second provider whose collections
+decorate a player, a team, a venue or a game rather than rewriting a game's rows. A
+league game record is the near miss: it is game-scoped, but what it writes are facts
+*about* the fixture — when it starts, where it is played, where to buy a ticket — that no
+boxscore snapshot has ever held, so stamping it with a game's key would claim a
+provenance it does not have (#76).
 _Avoid_: source, lineage, audit trail

@@ -150,6 +150,24 @@ public sealed class SiteHarness : IAsyncDisposable
     }
 
     /// <summary>
+    /// Applies the league's venue, team and game records via the real ingestors, in the
+    /// order ingest reads them — a game record names a venue and two teams, so those have
+    /// to be in the database for its join to land. Takes no snapshot key, for the same
+    /// reason as the player directory above.
+    /// </summary>
+    public async Task IngestLeagueRecordsAsync(
+        string venuesFixture, string teamsFixture, string gamesFixture)
+    {
+        var venues = LeagueVenuePayload.Parse(await ReadFixtureAsync(venuesFixture));
+        var teams = LeagueTeamPayload.Parse(await ReadFixtureAsync(teamsFixture));
+        var games = LeagueGamePayload.Parse(await ReadFixtureAsync(gamesFixture));
+
+        await IngestAsync(db => new LeagueVenueIngestor(db).IngestAsync(venues));
+        await IngestAsync(db => new LeagueTeamIngestor(db).IngestAsync(teams));
+        await IngestAsync(db => new LeagueGameIngestor(db).IngestAsync(games));
+    }
+
+    /// <summary>
     /// Provenance for a payload that came from Fixtures/ rather than the Archive.
     /// Deliberately not archive-shaped: the ingestors require a key so no caller can
     /// write rows it can't account for, and this shortcut is a caller that genuinely
@@ -167,6 +185,20 @@ public sealed class SiteHarness : IAsyncDisposable
         await using var scope = _factory.Services.CreateAsyncScope();
         return await query(scope.ServiceProvider.GetRequiredService<WpblDbContext>());
     }
+
+    /// <summary>
+    /// Stages a write against the running site's database, then bumps the data version and
+    /// saves — for putting a row into a state no captured fixture produces. The bump is
+    /// the point: pages are output-cached on that version, so a mutation without one is
+    /// invisible to every later assertion. Stage the change and leave the saving to this.
+    /// </summary>
+    public Task ExecuteAsync(Func<WpblDbContext, Task> write) =>
+        IngestAsync(async db =>
+        {
+            await write(db);
+            await DataVersions.BumpIfChangedAsync(db, CancellationToken.None);
+            await db.SaveChangesAsync();
+        });
 
     /// <summary>
     /// Runs an ingestor against the running site's own database registration, rather than

@@ -90,11 +90,13 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         game.Status = entry.Status;
         game.GameType = entry.GameType;
         game.CountsInStandings = entry.CountsInStandings;
-        // Corrected, not lifted: the feed renders a start through the entry's own time
-        // zone, which is the provider's Eastern default on the entries nobody filled in,
-        // so most starts arrive an hour before first pitch (api-recon caveat 22). The zone
-        // it read is stored verbatim two fields down.
-        game.ScheduledStart = ScheduledStartCorrection.Instant(entry.ScheduledStart, entry.TimeZone);
+        // Never lifted: the feed renders a start through the entry's own time zone, which
+        // is the provider's Eastern default on the entries nobody filled in, so most
+        // starts arrive an hour before first pitch (api-recon caveat 22). The league's own
+        // record settles it where we hold one, and the curated correction covers the rest.
+        // Recomputed on every snapshot rather than left alone, so a league record ingested
+        // since the last poll reaches the column without waiting for anything.
+        game.ScheduledStart = GameStart.Resolve(game.LeagueStart, entry.ScheduledStart, entry.TimeZone);
         game.CompletedAt = entry.CompletedAt;
         game.SourceUpdatedAt = entry.UpdatedAt ?? game.SourceUpdatedAt;
         game.HomeScore = entry.HomeScore;

@@ -1,4 +1,5 @@
 @page "/games/{GameId}"
+@using System.Globalization
 @using Microsoft.EntityFrameworkCore
 @using WpblStats.Core.Domain
 @using WpblStats.Data
@@ -23,6 +24,55 @@
 <p class="game-status">
     <GameTime Start="_game.ScheduledStart" /> — @_game.Status
 </p>
+
+@* The stadium as the league publishes it, which is the only source that names it the same
+   way twice: the feed's own venue strings are blank on 29 of 33 games and disagree with
+   each other on the rest (api-recon caveat 5, issue #76). A game the league has no record
+   of simply has no line — the feed's strings are not good enough to fall back to. *@
+@if (_game.LeagueVenue is { } venue)
+{
+    <p class="game-venue" data-game-venue>
+        @if (venue.MapUrl.Length > 0)
+        {
+            <a href="@venue.MapUrl" rel="nofollow noopener">@venue.Name</a>
+        }
+        else
+        {
+            @venue.Name
+        }
+        @if (Display.VenueLocation(venue) is { Length: > 0 } location)
+        {
+            @($" · {location}")
+        }
+        @if (venue.Capacity is { } capacity)
+        {
+            @($" · Capacity {capacity.ToString("N0", CultureInfo.InvariantCulture)}")
+        }
+    </p>
+}
+
+@* Tickets and broadcasts, on a game that has not been played. The league leaves
+   ticket_status at on_sale on games that finished weeks ago, so finality decides this
+   here rather than their field: a ticket link on a played game is an invitation to buy
+   nothing. *@
+@if (!GameStatus.IsFinal(_game.Status) &&
+     (TicketsOnSale || _game.WatchEspnPlusUrl.Length > 0 || _game.WatchYouTubeUrl.Length > 0))
+{
+    <p class="game-tickets" data-game-tickets>
+        @if (TicketsOnSale)
+        {
+            <a href="@_game.TicketUrl" rel="nofollow noopener">Tickets</a>
+        }
+        @if (_game.WatchEspnPlusUrl.Length > 0)
+        {
+            <a href="@_game.WatchEspnPlusUrl" rel="nofollow noopener">Watch on ESPN+</a>
+        }
+        @if (_game.WatchYouTubeUrl.Length > 0)
+        {
+            <a href="@_game.WatchYouTubeUrl" rel="nofollow noopener">Watch on YouTube</a>
+        }
+    </p>
+}
 
 @if (_awayLinescore is null || _homeLinescore is null)
 {
@@ -184,11 +234,21 @@ else
     private int InningCount => Math.Max(
         _awayLinescore?.InningRuns.Count ?? 0, _homeLinescore?.InningRuns.Count ?? 0);
 
+    /// <summary>
+    /// Whether to offer a ticket. The league's own word decides it, not merely the
+    /// presence of a URL: the field is theirs and its vocabulary is open, so anything
+    /// other than <c>on_sale</c> — sold out, cancelled, a value they invent next season —
+    /// reads as "not on sale" rather than as a link we send a reader to.
+    /// </summary>
+    private bool TicketsOnSale =>
+        _game is { TicketStatus: "on_sale" } && _game.TicketUrl.Length > 0;
+
     protected override async Task OnInitializedAsync()
     {
         _game = await Db.Games.AsNoTracking()
             .Include(g => g.HomeTeam)
             .Include(g => g.AwayTeam)
+            .Include(g => g.LeagueVenue)
             .SingleOrDefaultAsync(g => g.ProviderId == GameId);
 
         if (_game is null)

@@ -8,6 +8,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<Season> Seasons => Set<Season>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<Game> Games => Set<Game>();
+    public DbSet<Venue> Venues => Set<Venue>();
     public DbSet<Player> Players => Set<Player>();
     public DbSet<Linescore> Linescores => Set<Linescore>();
     public DbSet<BattingLine> BattingLines => Set<BattingLine>();
@@ -44,6 +45,14 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
                 .OnDelete(DeleteBehavior.Restrict);
             game.HasOne(g => g.AwayTeam).WithMany().HasForeignKey(g => g.AwayTeamId)
                 .OnDelete(DeleteBehavior.Restrict);
+            game.HasOne(g => g.LeagueVenue).WithMany().HasForeignKey(g => g.LeagueVenueId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Venue>(venue =>
+        {
+            // The league's WordPress post id, which is what a game record names.
+            venue.HasIndex(v => v.LeaguePostId).IsUnique();
         });
 
         modelBuilder.Entity<Player>(player =>

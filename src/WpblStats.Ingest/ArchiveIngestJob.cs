@@ -62,10 +62,19 @@ public sealed class ArchiveIngestJob(
                     "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
                 ingested += await IngestNewSnapshotsAsync(
                     "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
-                // Last, and from a different provider: the league's player directory only
-                // decorates players the boxscores above created, so nothing waits on it.
+                // Last, and from a different provider: the league's own records only
+                // decorate what the snapshots above created, so nothing waits on them.
+                // Their order among themselves is the reference order — a game record
+                // names its venue and its two teams, so those land first and the common
+                // case never needs the healing that a late one would rely on.
                 ingested += await IngestNewSnapshotsAsync(
                     "wp/players/", IngestPlayerDirectorySnapshotAsync, stoppingToken);
+                ingested += await IngestNewSnapshotsAsync(
+                    "wp/venues/", IngestLeagueVenueSnapshotAsync, stoppingToken);
+                ingested += await IngestNewSnapshotsAsync(
+                    "wp/teams/", IngestLeagueTeamSnapshotAsync, stoppingToken);
+                ingested += await IngestNewSnapshotsAsync(
+                    "wp/games/", IngestLeagueGameSnapshotAsync, stoppingToken);
 
                 if (!caughtUp)
                 {
@@ -196,5 +205,44 @@ public sealed class ArchiveIngestJob(
         // game has produced yet.
         return $"{matched} players updated, {unmatched} unmatched, " +
                $"{payload.SkippedWithoutStatsId} without a stats id";
+    }
+
+    private async Task<string> IngestLeagueVenueSnapshotAsync(string key, CancellationToken cancellationToken)
+    {
+        var payload = LeagueVenuePayload.Parse(await _store.ReadAsync(key, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        var count = await new LeagueVenueIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
+            .IngestAsync(payload, cancellationToken);
+
+        return $"{count} venues";
+    }
+
+    private async Task<string> IngestLeagueTeamSnapshotAsync(string key, CancellationToken cancellationToken)
+    {
+        var payload = LeagueTeamPayload.Parse(await _store.ReadAsync(key, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        var (matched, unmatched) = await new LeagueTeamIngestor(
+                scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ILogger<LeagueTeamIngestor>>())
+            .IngestAsync(payload, cancellationToken);
+
+        return $"{matched} teams updated, {unmatched} unmatched";
+    }
+
+    private async Task<string> IngestLeagueGameSnapshotAsync(string key, CancellationToken cancellationToken)
+    {
+        var payload = LeagueGamePayload.Parse(await _store.ReadAsync(key, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        var (matched, unmatched) = await new LeagueGameIngestor(
+                scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ILogger<LeagueGameIngestor>>())
+            .IngestAsync(payload, cancellationToken);
+
+        // Unmatched is the number to watch: it is games the league has published and the
+        // feed has not, which is normal a month out and a shape change if it grows.
+        return $"{matched} games updated, {unmatched} unmatched";
     }
 }

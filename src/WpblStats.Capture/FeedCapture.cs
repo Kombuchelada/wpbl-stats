@@ -42,7 +42,7 @@ public static class FeedCapture
         // Ordering matters: the lock is taken before anything opens a socket.
         services.AddHostedService<WorkingCopyLock>();
         services.AddHostedService<ScheduleWatcher>();
-        services.AddHostedService<PlayerDirectoryCapture>();
+        services.AddHostedService<LeagueSiteCapture>();
         services.AddHostedService<ArchiveSync>();
         return services;
     }

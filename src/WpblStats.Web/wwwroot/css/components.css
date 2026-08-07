@@ -167,6 +167,22 @@
         max-inline-size: 65ch;
     }
 
+    /* A game's context lines: the stadium the league names, and — before it is played —
+       where to buy a ticket or watch. Both are meta about the game rather than part of
+       it, so they read at the weight of the status line above them, not the data below. */
+    .game-venue,
+    .game-tickets {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin-block-start: calc(var(--space-xs) * -1);
+    }
+
+    .game-tickets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+    }
+
     /* Style guide scaffolding. */
     .swatch-grid,
     .space-list {

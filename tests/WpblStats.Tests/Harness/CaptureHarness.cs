@@ -68,7 +68,7 @@ public sealed class CaptureHarness : IAsyncDisposable
             // The league's site is a second host in production; point it at the fake so
             // no test can reach the real one, and run it on the same wound-down clock.
             ["Capture:LeagueSiteUrl"] = presto.BaseUrl,
-            ["Capture:PlayerDirectoryHours"] = "0.0001",
+            ["Capture:LeagueRecordHours"] = "0.0001",
             ["Capture:PollSeconds"] = "0.2",
             ["Capture:SnapshotSeconds"] = "0.5",
             ["Capture:ReconciliationSnapshotSeconds"] = "0.5",

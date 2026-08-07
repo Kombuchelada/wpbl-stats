@@ -117,7 +117,7 @@ public sealed class PlayerDirectoryTests(PostgresFixture postgres)
         await site.IngestBoxscoreAsync(FinalBoxscore);
 
         await site.ArchiveFixtureAsync(
-            PlayerDirectoryCapture.SnapshotKey("20260805T190528.000000Z", 1), Directory);
+            LeagueCollection.Players.SnapshotKey("20260805T190528.000000Z", 1), Directory);
 
         await site.WaitForPageAsync($"/players/{GianelloniId}",
             html => html.Contains("data-player-portrait"));

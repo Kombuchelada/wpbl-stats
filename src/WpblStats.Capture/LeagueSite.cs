@@ -3,9 +3,10 @@ using System.Globalization;
 namespace WpblStats.Capture;
 
 /// <summary>
-/// The league's own marketing site, as capture sees it: pages of WordPress player records
-/// over HTTP. Like <see cref="PrestoFeed"/> it hands back the bytes that arrived and never
-/// a parsed object — nothing may interpret a response before it is archived.
+/// The league's own marketing site, as capture sees it: pages of WordPress records — the
+/// player directory, and the game, venue and team collections — over HTTP. Like
+/// <see cref="PrestoFeed"/> it hands back the bytes that arrived and never a parsed
+/// object; nothing may interpret a response before it is archived.
 /// </summary>
 /// <remarks>
 /// A different host from the stats proxy, with a different etiquette. Their
@@ -20,14 +21,16 @@ public sealed class LeagueSite(HttpClient http, CaptureOptions options) : IDispo
     public const string TotalPagesHeader = "X-WP-TotalPages";
 
     /// <summary>Records per request — WordPress's own maximum for <c>per_page</c>, so the
-    /// whole directory is two requests rather than seven.</summary>
+    /// whole player directory is two requests rather than seven, and the other three
+    /// collections are one each.</summary>
     private const int PageSize = 100;
 
-    /// <summary>One page of the player directory: the status, the body, and how many pages exist.</summary>
-    public async Task<(int Status, byte[] Body, int TotalPages)> GetPlayerDirectoryPageAsync(
-        int page, CancellationToken cancellationToken)
+    /// <summary>One page of a collection: the status, the body, and how many pages exist.</summary>
+    /// <param name="postType">The <c>wp/v2</c> post type — see <see cref="LeagueCollection.All"/>.</param>
+    public async Task<(int Status, byte[] Body, int TotalPages)> GetCollectionPageAsync(
+        string postType, int page, CancellationToken cancellationToken)
     {
-        var url = $"{options.LeagueSiteUrl}/wp-json/wp/v2/wpbl_player?per_page={PageSize}&page={page}";
+        var url = $"{options.LeagueSiteUrl}/wp-json/wp/v2/{postType}?per_page={PageSize}&page={page}";
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Accept", "application/json");

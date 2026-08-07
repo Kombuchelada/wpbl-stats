@@ -32,14 +32,10 @@ public sealed partial class PlayerDirectoryPayload
     public static PlayerDirectoryPayload Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-            throw new FormatException(
-                "Player directory payload is not an array of records; WordPress serializes an " +
-                $"error as an object ('{Truncate(json)}').");
 
         var records = new List<LeaguePlayerRecord>();
         var skipped = 0;
-        foreach (var element in document.RootElement.EnumerateArray())
+        foreach (var element in Acf.Records(document, "player directory"))
         {
             var record = ToRecord(element);
             if (record is null)
@@ -57,7 +53,7 @@ public sealed partial class PlayerDirectoryPayload
         if (!element.TryGetProperty("acf", out var acf) || acf.ValueKind != JsonValueKind.Object)
             return null;
 
-        var statsPlayerId = Field(acf, "stats_player_id");
+        var statsPlayerId = Acf.Field(acf, "stats_player_id");
         if (statsPlayerId.Length == 0)
             return null;
 
@@ -66,18 +62,18 @@ public sealed partial class PlayerDirectoryPayload
             StatsPlayerId = statsPlayerId,
             Name = Name(element, acf),
             PortraitUrl = PortraitUrl(acf),
-            Bio = Field(acf, "bio"),
-            Birthdate = Birthdate(Field(acf, "birthdate")),
-            HometownCity = Field(acf, "city"),
-            HometownState = Field(acf, "state"),
-            HometownCountry = Field(acf, "country"),
-            Jersey = Field(acf, "jersey_number"),
-            PrimaryPosition = Field(acf, "primary_position"),
-            ProfileUrl = Text(element, "link"),
-            Instagram = Social(Field(acf, "instagram_account"), "instagram.com", handlePrefix: ""),
-            Twitter = Social(Field(acf, "twitter_account"), "x.com", handlePrefix: ""),
-            TikTok = Social(Field(acf, "tiktok_account"), "tiktok.com", handlePrefix: "@"),
-            YouTube = Social(Field(acf, "youtube_account"), "youtube.com", handlePrefix: "@",
+            Bio = Acf.Field(acf, "bio"),
+            Birthdate = Birthdate(Acf.Field(acf, "birthdate")),
+            HometownCity = Acf.Field(acf, "city"),
+            HometownState = Acf.Field(acf, "state"),
+            HometownCountry = Acf.Field(acf, "country"),
+            Jersey = Acf.Field(acf, "jersey_number"),
+            PrimaryPosition = Acf.Field(acf, "primary_position"),
+            ProfileUrl = Acf.ProfileUrl(element),
+            Instagram = Social(Acf.Field(acf, "instagram_account"), "instagram.com", handlePrefix: ""),
+            Twitter = Social(Acf.Field(acf, "twitter_account"), "x.com", handlePrefix: ""),
+            TikTok = Social(Acf.Field(acf, "tiktok_account"), "tiktok.com", handlePrefix: "@"),
+            YouTube = Social(Acf.Field(acf, "youtube_account"), "youtube.com", handlePrefix: "@",
                 requireAtHandle: true),
         };
     }
@@ -89,12 +85,12 @@ public sealed partial class PlayerDirectoryPayload
     /// </summary>
     private static string Name(JsonElement element, JsonElement acf)
     {
-        var composed = $"{Field(acf, "first_name")} {Field(acf, "last_name")}".Trim();
+        var composed = $"{Acf.Field(acf, "first_name")} {Acf.Field(acf, "last_name")}".Trim();
         if (composed.Length > 0)
             return composed;
 
         return element.TryGetProperty("title", out var title)
-            ? StripHtml(Text(title, "rendered"))
+            ? Acf.StripHtml(Acf.Text(title, "rendered"))
             : "";
     }
 
@@ -108,7 +104,7 @@ public sealed partial class PlayerDirectoryPayload
         if (!acf.TryGetProperty("headshot", out var headshot))
             return "";
 
-        var match = SrcAttribute().Match(Text(headshot, "simple_value_formatted"));
+        var match = SrcAttribute().Match(Acf.Text(headshot, "simple_value_formatted"));
         return match.Success ? WebUtility.HtmlDecode(match.Groups[1].Value) : "";
     }
 
@@ -156,31 +152,8 @@ public sealed partial class PlayerDirectoryPayload
         return Handle().IsMatch(handle) ? $"https://{host}/{handlePrefix}{handle}" : "";
     }
 
-    /// <summary>An ACF field's clean scalar value, as text. Absent fields read as empty.</summary>
-    private static string Field(JsonElement acf, string name) =>
-        acf.TryGetProperty(name, out var field) ? Text(field, "value") : "";
-
-    private static string Text(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value)
-            ? value.ValueKind switch
-            {
-                JsonValueKind.String => value.GetString() ?? "",
-                JsonValueKind.Number => value.GetRawText(),
-                _ => "",
-            }
-            : "";
-
-    private static string StripHtml(string html) =>
-        WebUtility.HtmlDecode(Tag().Replace(html, "")).Trim();
-
-    private static string Truncate(string json) =>
-        json.Length <= 120 ? json : json[..120] + "…";
-
     [GeneratedRegex("src=\"([^\"]+)\"")]
     private static partial Regex SrcAttribute();
-
-    [GeneratedRegex("<[^>]+>")]
-    private static partial Regex Tag();
 
     /// <summary>What every one of these platforms allows in a handle, and nothing else.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9._-]{2,30}$")]

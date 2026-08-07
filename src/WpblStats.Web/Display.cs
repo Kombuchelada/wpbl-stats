@@ -47,6 +47,18 @@ public static class Display
     }
 
     /// <summary>
+    /// Where a stadium is, as much of it as the league recorded. The street address when
+    /// there is one — it already ends in the city, state and postcode, so pairing it with
+    /// the separate city/state fields would say Springfield twice — and those fields alone
+    /// when there is not. Same rule as <see cref="HometownLabel"/>: a stray comma reads
+    /// worse than a short line.
+    /// </summary>
+    public static string VenueLocation(Venue venue) =>
+        venue.Address.Length > 0
+            ? venue.Address
+            : string.Join(", ", new[] { venue.City, venue.State }.Where(part => part.Length > 0));
+
+    /// <summary>
     /// Where she is from, as much of it as the league recorded: city, state and country
     /// are each missing for some players, and a stray comma reads worse than a short line.
     /// </summary>

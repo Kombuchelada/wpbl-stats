@@ -1,0 +1,115 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace WpblStats.Core.League;
+
+/// <summary>
+/// Reading Advanced Custom Fields off a WordPress record, which is how every collection on
+/// the league's site publishes its detail. Each field arrives as
+/// <c>{value, value_formatted, simple_value_formatted, field}</c>, and <c>value</c> is the
+/// clean scalar — <c>simple_value_formatted</c> is rendered HTML for several of them and
+/// <c>field</c> is the form definition, not data (docs/api-recon.md § "Player bios and
+/// portraits").
+/// </summary>
+/// <remarks>
+/// Shared by the four payloads rather than copied into each: the shape is the provider's,
+/// not any one collection's, and a provider that changes it changes it everywhere at once.
+/// </remarks>
+internal static partial class Acf
+{
+    /// <summary>The record's <c>acf</c> object, or a JSON null if it has none.</summary>
+    public static JsonElement Fields(JsonElement record) =>
+        record.TryGetProperty("acf", out var acf) && acf.ValueKind == JsonValueKind.Object
+            ? acf
+            : default;
+
+    /// <summary>An ACF field's clean scalar value, as text. Absent fields read as empty.</summary>
+    public static string Field(JsonElement acf, string name) =>
+        acf.ValueKind == JsonValueKind.Object && acf.TryGetProperty(name, out var field)
+            ? Text(field, "value")
+            : "";
+
+    /// <summary>
+    /// An ACF link field's URL. These arrive as an object — <c>{title, url, target}</c> —
+    /// rather than a scalar, so <see cref="Field"/> reads them as empty.
+    /// </summary>
+    public static string LinkUrl(JsonElement acf, string name)
+    {
+        if (acf.ValueKind != JsonValueKind.Object ||
+            !acf.TryGetProperty(name, out var field) ||
+            !field.TryGetProperty("value", out var value) ||
+            value.ValueKind != JsonValueKind.Object)
+            return "";
+
+        return HttpUrl(Text(value, "url"));
+    }
+
+    /// <summary>
+    /// A plain text field holding a URL — the shape the ticket link and the map link take,
+    /// where <see cref="LinkUrl"/>'s fields are ACF link objects. Same filter: anything
+    /// that is not an http(s) URL is nothing, because a dead link on a page is worse than
+    /// no link at all.
+    /// </summary>
+    public static string Url(JsonElement acf, string name) => HttpUrl(Field(acf, name));
+
+    /// <summary>
+    /// A whole number, or null. Everything numeric arrives as a string (api-recon caveat
+    /// 6), and a field nobody filled in arrives as an empty one.
+    /// </summary>
+    public static int? Number(JsonElement acf, string name) =>
+        int.TryParse(Field(acf, name), out var number) ? number : null;
+
+    /// <summary>
+    /// The record's own page on the league's site — the credit link that hotlinked detail
+    /// owes them, and the one field that is not an ACF field.
+    /// </summary>
+    public static string ProfileUrl(JsonElement record) => HttpUrl(Text(record, "link"));
+
+    /// <summary>The post title, which WordPress publishes as rendered HTML.</summary>
+    public static string Title(JsonElement record) =>
+        record.TryGetProperty("title", out var title) ? StripHtml(Text(title, "rendered")) : "";
+
+    public static string Text(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+            ? value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString() ?? "",
+                JsonValueKind.Number => value.GetRawText(),
+                _ => "",
+            }
+            : "";
+
+    public static string StripHtml(string html) =>
+        WebUtility.HtmlDecode(Tag().Replace(html, "")).Trim();
+
+    /// <summary>
+    /// The array of records, or a <see cref="FormatException"/> naming what arrived
+    /// instead: WordPress serializes an error as an object, and a page that says so beats
+    /// one that reads it as an empty collection and quietly publishes nothing.
+    /// </summary>
+    public static JsonElement.ArrayEnumerator Records(JsonDocument document, string collection)
+    {
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new FormatException(
+                $"The league's {collection} payload is not an array of records; WordPress " +
+                $"serializes an error as an object ('{Truncate(document.RootElement.GetRawText())}').");
+
+        return document.RootElement.EnumerateArray();
+    }
+
+    /// <summary>
+    /// A URL we would put in an <c>href</c>, or nothing. These fields are hand-entered and
+    /// a dead or non-http link on a page is worse than no link at all.
+    /// </summary>
+    private static string HttpUrl(string stored) =>
+        Uri.TryCreate(stored.Trim(), UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? stored.Trim()
+            : "";
+
+    private static string Truncate(string json) => json.Length <= 120 ? json : json[..120] + "…";
+
+    [GeneratedRegex("<[^>]+>")]
+    private static partial Regex Tag();
+}

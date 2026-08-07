@@ -280,6 +280,16 @@ namespace WpblStats.Data.Migrations
                     b.Property<bool>("IsWeatherDelay")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("LeagueProfileUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("LeagueStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LeagueVenueId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("text");
@@ -302,6 +312,14 @@ namespace WpblStats.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TicketStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TicketUrl")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -329,11 +347,21 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("WatchEspnPlusUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("WatchYouTubeUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AwayTeamId");
 
                     b.HasIndex("HomeTeamId");
+
+                    b.HasIndex("LeagueVenueId");
 
                     b.HasIndex("ProviderId")
                         .IsUnique();
@@ -829,7 +857,23 @@ namespace WpblStats.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Abbreviation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeaguePostId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeagueProfileUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PrimaryColor")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -839,6 +883,10 @@ namespace WpblStats.Data.Migrations
 
                     b.Property<int>("SeasonId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SecondaryColor")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -980,6 +1028,53 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("TrackingActivities");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.Venue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeaguePostId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeagueProfileUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("MapUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeaguePostId")
+                        .IsUnique();
+
+                    b.ToTable("Venues");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.BattingLine", b =>
                 {
                     b.HasOne("WpblStats.Core.Domain.Game", "Game")
@@ -1075,6 +1170,11 @@ namespace WpblStats.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("WpblStats.Core.Domain.Venue", "LeagueVenue")
+                        .WithMany()
+                        .HasForeignKey("LeagueVenueId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("WpblStats.Core.Domain.Season", "Season")
                         .WithMany()
                         .HasForeignKey("SeasonId")
@@ -1084,6 +1184,8 @@ namespace WpblStats.Data.Migrations
                     b.Navigation("AwayTeam");
 
                     b.Navigation("HomeTeam");
+
+                    b.Navigation("LeagueVenue");
 
                     b.Navigation("Season");
                 });

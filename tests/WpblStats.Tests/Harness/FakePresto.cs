@@ -60,15 +60,27 @@ public sealed class FakePresto : IAsyncDisposable
     public ConcurrentQueue<DateTimeOffset> Pings { get; } = new();
 
     /// <summary>
-    /// Bodies served for the league's WordPress player directory, one per page in page
-    /// order. That is a second provider on a second host in production; it is served here
-    /// so no test reaches the real marketing site, and left empty by default so a capture
-    /// test that is not about it captures nothing from it.
+    /// Bodies served for the league's WordPress collections, keyed by post type, one per
+    /// page in page order. That is a second provider on a second host in production; it is
+    /// served here so no test reaches the real marketing site, and left empty by default
+    /// so a capture test that is not about it captures nothing from it.
     /// </summary>
-    public IList<byte[]> PlayerDirectoryPages { get; } = [];
+    public IDictionary<string, IList<byte[]>> LeaguePages { get; } =
+        new ConcurrentDictionary<string, IList<byte[]>>();
 
-    /// <summary>Each directory request's page number and user-agent, in order.</summary>
-    public ConcurrentQueue<(int Page, string UserAgent)> PlayerDirectoryRequests { get; } = new();
+    /// <summary>The player directory's pages — the collection most tests mean.</summary>
+    public IList<byte[]> PlayerDirectoryPages => PagesFor("wpbl_player");
+
+    /// <summary>Each league-site request's post type, page number and user-agent, in order.</summary>
+    public ConcurrentQueue<(string PostType, int Page, string UserAgent)> LeagueRequests { get; } = new();
+
+    /// <summary>The pages configured for a post type, created empty on first mention.</summary>
+    public IList<byte[]> PagesFor(string postType)
+    {
+        if (!LeaguePages.TryGetValue(postType, out var pages))
+            LeaguePages[postType] = pages = [];
+        return pages;
+    }
 
     public int Connections => Volatile.Read(ref _connections);
 
@@ -95,18 +107,19 @@ public sealed class FakePresto : IAsyncDisposable
             presto.Boxscores.TryGetValue(gameId, out var body)
                 ? Results.Bytes(body, "application/json")
                 : Results.NotFound());
-        app.MapGet("/wp-json/wp/v2/wpbl_player", (HttpContext http) =>
+        app.MapGet("/wp-json/wp/v2/{postType}", (HttpContext http, string postType) =>
         {
             var page = int.TryParse(http.Request.Query["page"], out var requested) ? requested : 1;
-            presto.PlayerDirectoryRequests.Enqueue((page, http.Request.Headers.UserAgent.ToString()));
-            if (page < 1 || page > presto.PlayerDirectoryPages.Count)
+            presto.LeagueRequests.Enqueue((postType, page, http.Request.Headers.UserAgent.ToString()));
+
+            var pages = presto.LeaguePages.TryGetValue(postType, out var configured) ? configured : [];
+            if (page < 1 || page > pages.Count)
                 return Results.NotFound();
 
             // WordPress's own pagination header, which is how capture learns there is a
             // second page without guessing.
-            http.Response.Headers[LeagueSite.TotalPagesHeader] =
-                presto.PlayerDirectoryPages.Count.ToString();
-            return Results.Bytes(presto.PlayerDirectoryPages[page - 1], "application/json");
+            http.Response.Headers[LeagueSite.TotalPagesHeader] = pages.Count.ToString();
+            return Results.Bytes(pages[page - 1], "application/json");
         });
         app.MapGet("/ping", () =>
         {

@@ -279,7 +279,14 @@ turns up a new one, record it here — code comments cite these items by name.
    provenance stamp — a later blank overwrites, because holding one snapshot's venue
    under another's key would break the stronger promise (CONTEXT.md, "Provenance") and
    the Archive keeps the older bytes regardless. No venue field has in fact ever changed
-   across the 5,653 archived snapshots. Nothing renders any of this yet.
+   across the 5,653 archived snapshots.
+
+   **Resolved as of #76, from the other provider.** The league's `wpbl_venue` record names
+   the stadium once, completely and consistently (§ "The league's game records"), and each
+   league game record points at it by post id. That is what a box score renders —
+   `Game.LeagueVenue` — and none of the fields above is rendered anywhere. They stay
+   ingested regardless: they are what the feed said, and a season where the feed starts
+   filling them in properly is one where they matter again.
 
    Alongside them, `presto_data.eventType` carries flags; four are modelled
    (`IsWeatherDelay`, `IsPostSeason`, `IsSuspended`, `IsNoContest`) and the rest are
@@ -450,7 +457,12 @@ turns up a new one, record it here — code comments cite these items by name.
     entries name the venue's zone. That is the check that closes this, not an inference
     from two games. Ingest re-stamps the wall clock in the venue's zone
     (`ScheduledStartCorrection`, issue #73) and stores the provider's zone string beside it
-    unchanged. Capture reads `scheduled_start` raw and stays that way: it holds the
+    unchanged. **As of #76 that correction is the fallback rather than the answer**: where
+    the league's own game record has been ingested for a game, its stated start wins
+    outright (`GameStart.Resolve` holds the precedence, `Game.LeagueStart` the value). The
+    two agree 33 times out of 33, so this changes no rendered time today — what it retires
+    is the assumption underneath the correction, which is that every game is played in one
+    Central-time stadium. That is true of the inaugural season and is not a rule. Capture reads `scheduled_start` raw and stays that way: it holds the
     irreplaceable half of the pipeline (ADR-0003), so it keeps the tolerant parse and pays
     an hour of early socket instead. That makes its 45-minute pre-game lead an hour longer,
     and the two windows it measures from a start when `completed_at` is absent — the
@@ -565,16 +577,59 @@ the 33 schedule entries the feed carries, these settle **33 of 33** in favour of
 corrected start and 4 of 33 in favour of the feed's own. The whole league runs on three
 start times: `13:00`, `17:00`, `18:30`.
 
-`stats_game_id` — the field that would join a league record to a Presto `game_id` — is
-**declared but empty on every record**, so joining is on date (one or two games a day, and
-the pair on a shared date are distinguishable by teams). Two consequences: the join is
-weaker than the players' `stats_player_id` one, and it may start working without warning.
+`stats_game_id` — the field that joins a league record to a Presto `game_id` — **starts
+empty and is filled in when a game goes final.** It was empty on all 31 records when this
+section was first written and, hours later, was filled on all 4 records whose games had
+gone final and on none of the 27 that had not; each of the four matches a real Presto id.
+So the strong join exists exactly where the record is most worth having, and everything
+still to be played is matched on the record's start plus its two teams. That fallback is
+exact rather than approximate because `wpbl_team` publishes `stats_team_id` (below): two
+given teams meet at most once on a date, so the one two-game date in the schedule tells
+itself apart. `LeagueGameIngestor` holds both tiers, and treats an ambiguous match as no
+match.
 
-The records also carry fields the feed has nowhere at all — `attendance`, `game_duration`,
-`weather_conditions`, `game_mvp`, `player_of_game_note`, `notable_moments`, `game_recap`,
-the broadcast fields, and starting/winning/losing/save pitchers. Issue #55 went looking
-for most of those in the feed and concluded they don't exist; they exist here. Nothing
-reads any of it yet.
+**The fields issue #76 was filed for are declared and empty on every record.**
+`attendance`, `game_duration`, `weather_conditions`, `game_mvp`, `player_of_game_note`,
+`notable_moments`, `game_recap`, `away_starting_pitcher`, `home_starting_pitcher`,
+`winning_pitcher`, `losing_pitcher`, `save_pitcher`, `game_broadcast_tv` and
+`game_watch_scripps` are empty in `value`, `value_formatted` *and*
+`simple_value_formatted`, on all 31 records, in the list endpoint and in a single-post
+fetch alike — including on the four games that went final days earlier and whose other
+fields the league did come back and fill in. Their ACF definitions show why they look
+promising: `attendance` and `game_duration` carry `conditional_logic` gating them on
+`game_status == final`, and `game_duration` documents its own format (`"Format: 2:47"`).
+The league has built the form and not filled it in. They are the same category as the
+player directory's `height`, `weight_lb`, `school` and `scouting_report` — treat them as
+nonexistent rather than as data to wait for, and note that the league's own game pages
+render none of them either. `LeagueGameRecord.UnpublishedFields` measures this on every
+record captured, so the day it stops being true is a failing test rather than a discovery
+nobody makes.
+
+What the records **do** carry that the feed does not: the start above, `game_venue` (a
+`wpbl_venue` post id — see below), `ticket_status` and `ticket_url` (30 of 31, a per-game
+TicketReturn link), and two watch links that are all but constant — the YouTube one is the
+league's channel on every record, and the ESPN+ one is the same catalog page on 18 of the
+20 that have it, with only two naming a specific stream. There is also `game_description`,
+a 30-to-50-word preview paragraph on 30 of 31 records; it is league-authored editorial
+prose, and putting that on a stats reference site is a separate decision from putting
+numbers on it. Nothing reads it.
+
+### `wpbl_venue` and `wpbl_team`
+
+`wpbl_venue` has one record — Robin Roberts Stadium, `1415 N Grand Ave E, Springfield, IL
+62702, United States`, capacity 5,000, with a Google Maps URL and the stadium's own
+website. **This is the fix for caveat 5**, where the feed's per-game venue strings are
+blank on 29 of 33 entries and no two of the filled ones agree. The site renders this one
+and never those.
+
+`wpbl_team` has four, and each publishes **`stats_team_id`** — the same kind of exact,
+league-published join key as the players' `stats_player_id`, and what makes the game
+records' date match exact. They also carry `team_abbreviation`, the club's official hex
+colours, an Instagram handle and a logo attachment id. The record's own title is the city
+alone ("New York") where the feed gives the full club name ("New York Heights"), so this
+collection is **not** a naming authority the way the player directory is — `Team.Name`
+keeps coming from the feed. The colours are stored and rendered nowhere; team colour on a
+stat page is a design decision (ADR-0004), not an ingest one.
 
 ## Implications for ingestion
 

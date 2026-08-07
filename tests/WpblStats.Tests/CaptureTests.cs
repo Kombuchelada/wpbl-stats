@@ -20,6 +20,9 @@ public sealed class CaptureTests
     private const string BoxscoreFixture = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
     private const string FramesFixture = "presto-ws-frames.jsonl";
     private const string DirectoryFixture = "wp-players-20260805T190528Z.json";
+    private const string GamesFixture = "wp-games-20260807T212528Z.json";
+    private const string VenuesFixture = "wp-venues-20260807T212528Z.json";
+    private const string TeamsFixture = "wp-teams-20260807T212528Z.json";
 
     [Fact]
     public async Task RestResponses_AreArchivedExactlyAsServed()
@@ -460,17 +463,56 @@ public sealed class CaptureTests
         await using var capture = await CaptureHarness.StartAsync(presto);
 
         await CaptureHarness.WaitForAsync(
-            () => !presto.PlayerDirectoryRequests.IsEmpty, "a player directory request");
+            () => !presto.LeagueRequests.IsEmpty, "a league site request");
 
         // Their robots.txt allows generic agents and names AI crawlers to disallow them;
         // ours must be neither one of those nor a browser wearing a disguise.
-        Assert.True(presto.PlayerDirectoryRequests.TryDequeue(out var request));
+        Assert.True(presto.LeagueRequests.TryDequeue(out var request));
         var userAgent = request.UserAgent;
         Assert.Contains("wpbl-stats", userAgent, StringComparison.Ordinal);
         Assert.Contains("github.com/Kombuchelada/wpbl-stats", userAgent, StringComparison.Ordinal);
         Assert.DoesNotContain("Mozilla", userAgent, StringComparison.OrdinalIgnoreCase);
         foreach (var crawler in new[] { "ClaudeBot", "GPTBot", "CCBot", "bot/", "spider", "crawler" })
             Assert.DoesNotContain(crawler, userAgent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TheGameVenueAndTeamRecords_AreArchivedUnderTheirOwnPrefixes()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.PagesFor("wpbl_game").Add(await FixtureBytesAsync(GamesFixture));
+        presto.PagesFor("wpbl_venue").Add(await FixtureBytesAsync(VenuesFixture));
+        presto.PagesFor("wpbl_team").Add(await FixtureBytesAsync(TeamsFixture));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        foreach (var (prefix, served) in new[]
+                 {
+                     ("wp/games/", presto.PagesFor("wpbl_game")[0]),
+                     ("wp/venues/", presto.PagesFor("wpbl_venue")[0]),
+                     ("wp/teams/", presto.PagesFor("wpbl_team")[0]),
+                 })
+        {
+            var body = await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, prefix);
+            Assert.Equal(served, body);
+        }
+    }
+
+    [Fact]
+    public async Task OneCollectionFailing_DoesNotCostTheOthersTheirCapture()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        // The player directory 404s — no pages configured — while the venue collection is
+        // served. They are four independent collections sharing a host, so one going away
+        // must not take the other three with it (#76).
+        presto.PagesFor("wpbl_venue").Add(await FixtureBytesAsync(VenuesFixture));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        Assert.Equal(
+            presto.PagesFor("wpbl_venue")[0],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "wp/venues/"));
+        Assert.Empty(DirectoryKeys(capture));
     }
 
     [Fact]

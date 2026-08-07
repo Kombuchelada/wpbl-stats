@@ -60,11 +60,12 @@ public sealed class CaptureOptions
     public double ReconciliationSnapshotSeconds { get; init; } = 3600;
 
     /// <summary>
-    /// Hours between captures of the league's player directory. Daily: this is roster
-    /// metadata, it changes on the scale of signings, and their robots position asks for
-    /// a reference-use cadence, not a poll. Zero or less turns the capture off.
+    /// Hours between captures of the league's WordPress records — players, venues, teams
+    /// and games. Daily: this is roster and schedule metadata, it changes on the scale of
+    /// signings, and their robots position asks for a reference-use cadence, not a poll.
+    /// Zero or less turns the capture off.
     /// </summary>
-    public double PlayerDirectoryHours { get; init; } = 24;
+    public double LeagueRecordHours { get; init; } = 24;
 
     /// <summary>Seconds between disk-to-bucket sync cycles.</summary>
     public double SyncSeconds { get; init; } = 60;
@@ -159,7 +160,7 @@ public sealed class CaptureOptions
             ReconciliationDays = capture.GetValue("ReconciliationDays", defaults.ReconciliationDays),
             ReconciliationSnapshotSeconds = capture.GetValue(
                 "ReconciliationSnapshotSeconds", defaults.ReconciliationSnapshotSeconds),
-            PlayerDirectoryHours = capture.GetValue("PlayerDirectoryHours", defaults.PlayerDirectoryHours),
+            LeagueRecordHours = capture.GetValue("LeagueRecordHours", defaults.LeagueRecordHours),
             SyncSeconds = capture.GetValue("SyncSeconds", defaults.SyncSeconds),
             LiveSyncSeconds = capture.GetValue("LiveSyncSeconds", defaults.LiveSyncSeconds),
             ReconnectSeconds = capture.GetValue("ReconnectSeconds", defaults.ReconnectSeconds),

@@ -45,6 +45,16 @@ public class Game
     public string VenueZip { get; set; } = "";
 
     /// <summary>
+    /// The stadium as the league publishes it, which is the one that gets rendered: the
+    /// fields above are the feed's hand-typed strings and are blank far more often than
+    /// not (issue #76). Null until the league's game record for this game has been
+    /// ingested, or for a game it has no record of.
+    /// </summary>
+    public int? LeagueVenueId { get; set; }
+
+    public Venue? LeagueVenue { get; set; }
+
+    /// <summary>
     /// IANA time zone of the event. The provider defaults it to America/New_York and
     /// corrects it to the venue's zone only on entries someone filled in — don't render
     /// local times from it without a better source.
@@ -66,6 +76,36 @@ public class Game
 
     /// <summary>The provider's free-text event note. Empty on every entry archived so far.</summary>
     public string Notes { get; set; } = "";
+
+    /// <summary>
+    /// When the league says the game starts — its own wall clock in its own zone, which is
+    /// the pair the feed renders wrongly (api-recon caveat 22). This is the authority
+    /// <see cref="ScheduledStart"/> prefers when there is one;
+    /// <see cref="Curation.GameStart"/> holds the precedence.
+    /// </summary>
+    public DateTimeOffset? LeagueStart { get; set; }
+
+    /// <summary>
+    /// Whether tickets are on sale, as the league's own word — <c>on_sale</c> is the only
+    /// value seen. Stored verbatim rather than as a flag: it is their vocabulary, and a
+    /// second value would otherwise arrive as a silent false.
+    /// </summary>
+    public string TicketStatus { get; set; } = "";
+
+    /// <summary>Where to buy a ticket, per game. Their ticketing partner, not us.</summary>
+    public string TicketUrl { get; set; } = "";
+
+    /// <summary>
+    /// Where to watch. Both are near-constant across the schedule — the YouTube link is
+    /// the league's channel on every record and the ESPN+ one is a catalog page on all but
+    /// two — so they are a service to a reader, not a fact about a game.
+    /// </summary>
+    public string WatchEspnPlusUrl { get; set; } = "";
+
+    public string WatchYouTubeUrl { get; set; } = "";
+
+    /// <summary>The game's page on the league's own site — the credit link.</summary>
+    public string LeagueProfileUrl { get; set; } = "";
 
     /// <summary>The provider's <c>updated_at</c> — games get corrected post-hoc, so track their clock.</summary>
     public DateTimeOffset? SourceUpdatedAt { get; set; }
