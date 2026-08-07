@@ -25,6 +25,41 @@ public class Game
     public DateTimeOffset? ScheduledStart { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
+    /// <summary>
+    /// Venue context as the provider hand-typed it per event — filled for only some
+    /// games, inconsistent when filled ("Robin Roberts" / "Robin Roberts Stadium",
+    /// "Il" / "Illinois"), and kept verbatim rather than normalized (api-recon caveat 5).
+    /// Every game of the inaugural season is at Robin Roberts Stadium regardless.
+    /// </summary>
+    public string Venue { get; set; } = "";
+    public string VenueAddress { get; set; } = "";
+    public string VenueCity { get; set; } = "";
+    public string VenueState { get; set; } = "";
+    public string VenueZip { get; set; } = "";
+
+    /// <summary>
+    /// IANA time zone of the event. The provider defaults it to America/New_York and
+    /// corrects it to the venue's zone only on entries someone filled in — don't render
+    /// local times from it without a better source.
+    /// </summary>
+    public string TimeZone { get; set; } = "";
+
+    /// <summary>
+    /// The feed's only structured weather fact, and the durable one: a game that ended
+    /// after a rain delay read "Final - Weather Delay" for five days and then plain
+    /// "Final", while this flag stayed true (api-recon caveat 16).
+    /// </summary>
+    public bool IsWeatherDelay { get; set; }
+
+    /// <summary>False for every game of the inaugural regular season; the postseason is what it is for.</summary>
+    public bool IsPostSeason { get; set; }
+
+    public bool IsSuspended { get; set; }
+    public bool IsNoContest { get; set; }
+
+    /// <summary>The provider's free-text event note. Empty on every entry archived so far.</summary>
+    public string Notes { get; set; } = "";
+
     /// <summary>The provider's <c>updated_at</c> — games get corrected post-hoc, so track their clock.</summary>
     public DateTimeOffset? SourceUpdatedAt { get; set; }
 

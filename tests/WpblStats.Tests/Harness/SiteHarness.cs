@@ -159,6 +159,16 @@ public sealed class SiteHarness : IAsyncDisposable
     private static string FixtureKey(string fixtureFileName) => $"fixture://{fixtureFileName}";
 
     /// <summary>
+    /// Runs a read against the running site's database, for asserting rows no page
+    /// shows — tracking activities are stored for a later consumer, not rendered.
+    /// </summary>
+    public async Task<T> QueryAsync<T>(Func<WpblDbContext, Task<T>> query)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<WpblDbContext>());
+    }
+
+    /// <summary>
     /// Runs an ingestor against the running site's own database registration, rather than
     /// a second one opened alongside it: connections pooled outside the host outlive it,
     /// and the container every test shares has a connection limit (issue #56).

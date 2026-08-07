@@ -53,6 +53,8 @@ is Presto's, `fetched_at` is the proxy's. Both matter for reconciliation.
   `fouls`, `balls`, `strikes`
 - **`pitch_events[]`** — per pitch: `{sequence, code, type, description}`, e.g.
   `{1, "F", "foul", "Foul"}`. Pitch *sequence and outcome*, not measurement.
+- **`tracking_activity[]`** — TrackMan measurements, on the few games where tracking ran,
+  arriving days after finality and capped at the newest 200 items — see § TrackMan.
 
 Note `plays[]` carries `batter_name` / `pitcher_name` as strings, not ids — joining plays
 to `players[].id` requires name matching, which will break on duplicate or changed names.
@@ -75,7 +77,7 @@ Same host, no auth, channels comma-joined and URL-encoded. Observed envelope typ
 | `boxscore_updated` | boxscore | boxscore change (see below — not a patch) |
 | `status_changed` | game | `entity_type: game_state`, scalar diff, e.g. `"In Progress - Top of 3rd"` → `"…Bottom of 3rd"` |
 | `score_changed` | game | `entity_type: game_state`, scalar diff |
-| `tracking_activity_updated` | boxscore | TrackMan item, in `data.new_value` — never observed |
+| `tracking_activity_updated` | boxscore | TrackMan item, in `data.new_value` — see § TrackMan; arrives in a reconciliation burst days after finality |
 
 `status_changed` and `score_changed` were not visible in the JS bundle and only
 turned up once a capture was left running against a live game. Assume the list above
@@ -120,28 +122,80 @@ view of a game as it happens, and the one thing that cannot be backfilled.
 
 ## TrackMan
 
-The panel reads `boxscore.tracking_activity`. That field is **absent from every payload
-observed so far** — both a completed game and a game live in the top of the 3rd. No
-`trackman`, `velocity`, `spin`, `launch`, or `release` string appears anywhere in either
-response.
+**It lit up.** (Recon 2026-08-07; the paragraphs below supersede the original 2026-08-02
+finding that tracking was off at the source.) TrackMan data exists for two of the four
+completed games, and it is Statcast-grade: per-pitch release speed, spin rate, extension,
+vertical/horizontal break, and plate location; per-batted-ball exit speed, launch angle,
+horizontal angle, and (sometimes) distance.
 
-But the renderer's expected fields are unambiguous, and they are Statcast-grade:
+**How it arrives: reconciliation, days after finality.** `8alsgvzc90ypwphl` (played
+Aug 1) got its data on 2026-08-03T14:32Z as a burst of ~526 `tracking_activity_updated`
+frames over four seconds, each tagged `event_type: "rest_reconciliation"`, followed by
+`boxscore.tracking_activity` appearing in the REST payload two minutes later.
+`qk2oug9ikob2a1hl`'s list appeared sometime between Aug 3 and Aug 6. The two games played
+Aug 5–6 have nothing yet as of Aug 7 — arrival lag is days and per-game, so "no tracking"
+never means "no tracking coming".
+
+One activity, shortened (`kind: "pitch"`; a `"hit"` adds `hit_type`, `exit_speed`,
+`launch_angle_deg`, `horizontal_angle_deg`, sometimes `distance` — *alongside* the pitch
+fields, because a hit activity carries the pitch that produced it):
 
 ```
-release_speed, speed_unit, spin_rate_rpm, exit_speed, launch_angle_deg,
-distance, distance_unit, strike_zone_decision, batter_name, pitcher_name,
-occurred_at, kind, event_type
+{"activity_id": "<session uuid>:<play uuid>", "provider": "trackman",
+ "session_id": "…", "play_id": "…", "event_type": "rest_reconciliation",
+ "kind": "pitch", "sequence": 219, "occurred_at": "2026-08-02T01:05:49.43575Z",
+ "inning": 4, "half": "top",
+ "pitcher_id": "n4n9isveqnhvmxn1", "provider_pitcher_id": "1000589389",
+ "pitcher_name": "Kim, Rakyung", "batter_id": "…", "batter_name": "…",
+ "pitch_type": "Fastball", "release_speed": 70.7023, "speed_unit": "mph",
+ "spin_rate_rpm": 1936.7773, "extension": 5.67178, "distance_unit": "feet",
+ "vertical_break": -45.13758, "horizontal_break": -3.23532,
+ "plate_location_height": 1.19814, "plate_location_side": 0.17601,
+ "created_at": "…", "updated_at": "…"}
 ```
 
-**Confirmed off at the source**: visiting Presto directly in a browser also shows tracking
-as not on, so this is not a proxy gap — the league is not currently publishing TrackMan
-data at all.
+Reading notes, all verified against both games' lists:
 
-So the schema and the `tracking_activity_updated` channel both exist, unpopulated. No
-action needed: `tools/capture.py` already subscribes to the boxscore channel that would
-carry it, so if tracking is ever switched on mid-season we capture it from the first
-frame. That code path is written but unexercised — worth eyeballing the first frames if
-it ever does light up, rather than assuming.
+- **`pitcher_id`/`batter_id` are Presto player ids** — the same key space as
+  `players[].id`, so tracking joins the roster exactly. `provider_*_id` are TrackMan's
+  own ids (a different number space; one pitcher appears as 8-digit where everyone else
+  is 10-digit). Ids are sometimes absent; so are `inning`/`half`/names on about a
+  quarter of activities — warm-up or between-play measurements, served placement-less.
+- **Names are `"Last, First"`, with the league's spellings, not the feed's** — the same
+  woman is `Foxx, Maggie` here and `Maggie Fox` in the boxscore (caveat 17 inverted:
+  tracking agrees with the league's directory). It has its own corruption too:
+  `Sato, Ayami Sato`. Join on the ids, never the names.
+- **`play_id` is a TrackMan uuid, not Presto's play `sequence`** — there is no key
+  joining an activity to `plays[]`; any matching must be derived from inning/half,
+  `occurred_at` order, and the player ids.
+- **`sequence` is not game order** (inning-4 activities carry sequences 5–526 in
+  overlapping ranges); order by `occurred_at`.
+- **`occurred_at` is the only *actual* game time the feed exposes anywhere** — first and
+  last activity bracket the real first and last pitch, where game metadata only ever
+  says `scheduled_start`.
+- `pitch_type` vocabulary so far: `Fastball`, `FourSeamFastBall`, `Curveball`, `Slider`,
+  `ChangeUp`, `Splitter`, `Undefined`, or absent. `hit_type`: `GroundBall`, `FlyBall`,
+  `LineDrive`, `Undefined`. Open vocabularies; store verbatim.
+- `strike_zone_decision`, which the JS renderer declares, has not appeared.
+
+**The list is capped at the newest 200 activities, and the cap is the whole game.** Both
+tracked games serve exactly 200 items whose coverage starts mid-game (inning 4 of 7) —
+the burst emitted ~526 activities and everything before the last 200 is served nowhere
+afterwards: not in the REST payload, not in `boxscore_snapshot` on a fresh websocket
+subscribe (verified — the snapshot carries the same capped list, and no replay). The
+only complete copy is the live frame stream at the moment reconciliation fires. Our
+socket caught the first 130 frames of 8als's burst (innings 1–2 — they exist only in
+`ws/8alsgvzc90ypwphl/2026-08-03.jsonl`, ingestable per #69); qk2's burst fired with no
+socket open, so its innings 1–3 tracking is gone — including from the provider. Capture
+stops watching final games (the quirk-16 finality rule), which is exactly backwards for
+a feed that reconciles after finality; #68 is the capture-side fix, and a one-off manual
+capture (2026-08-07) secured both games' capped tails in the Archive meanwhile.
+
+**Ingest models these as accumulate-only rows** (`TrackingActivity`, upserted by
+`BoxscoreIngestor`): an activity absent from the newest snapshot fell off the cap and is
+never deleted, and a snapshot that lost the staleness race still contributes activities
+we have not seen (add-only) — reconciliation does not advance the boxscore's
+`source_updated_at`, so tracking can never afford to wait on it.
 
 ## The Presto origin is not directly reachable
 
@@ -197,8 +251,37 @@ turns up a new one, record it here — code comments cite these items by name.
    `streak`, `conference_record`, `color`, `division` are empty strings — even after a
    completed game. Live records appear in `boxscore.teams[].record` instead. Derive
    standings ourselves; don't trust that collection.
-5. **`venue` is empty** on game metadata, despite the whole inaugural season being played
-   at Robin Roberts Stadium.
+5. **Venue context is hand-typed per event, mostly blank, and inconsistent when filled.**
+   (Updated 2026-08-07; originally "`venue` is empty".) `presto_data` carries `venue`,
+   `address`, `city`, `stateCountry`, `zipCode`, `timeZone`, `timeZoneDisplay`, and the
+   proxy's top-level `venue` passes the first through. As of Aug 7, 4 of 33 entries have
+   any venue at all, and no two agree: `Robin Roberts Stadium` vs `Robin Roberts`,
+   `1415 E North Grand Ave.` vs `1415 N Grand Ave E`, `Il` vs `Illinois`, zip present or
+   absent — for a league that plays every game of the season and postseason in the one
+   stadium. `timeZone` is `America/New_York` on unfilled entries (a Presto default, not
+   a fact — Springfield IL is Central) and `America/Chicago` on filled ones, so don't
+   render local times from it. Ingest stores the strings verbatim on the game
+   (`Venue`/`VenueAddress`/…/`TimeZone`), each snapshot's values under that snapshot's
+   provenance stamp — a later blank overwrites, because holding one snapshot's venue
+   under another's key would break the stronger promise (CONTEXT.md, "Provenance") and
+   the Archive keeps the older bytes regardless. No venue field has in fact ever changed
+   across the 5,653 archived snapshots. Nothing renders any of this yet.
+
+   Alongside them, `presto_data.eventType` carries flags; four are modelled
+   (`IsWeatherDelay`, `IsPostSeason`, `IsSuspended`, `IsNoContest`) and the rest are
+   constants across all 33 games — `isOverall`/`statsCount` true for every entry,
+   `isConference`/`isDivision`/`isNational`/`isRegional`/`isNeutral` false for every
+   entry — so they distinguish nothing and stay in the Archive only. Same for `notes`
+   (modelled, empty everywhere so far), `tba` (false everywhere), `ranks` and `links`
+   (empty), and `startDateTime`/`lastUpdatedDateTime`/`timeZoneDisplay`/`eventTypeCode`
+   (redundant with fields already stored).
+
+   The feed carries no stadium *features* anywhere — no surface, no dimensions, no
+   outfield depth — and no weather beyond the status prose and `eventType.isWeatherDelay`
+   (see caveat 16); no attendance, no umpires, no game duration. Of everything issue #55
+   hoped for, venue strings and TrackMan are what actually exists. Note the league plays
+   every game of the 2026 season *and postseason* at Robin Roberts Stadium, so per-game
+   venue is a constant the feed happens to report badly rather than a real variable.
 6. **Everything numeric is a string.** Parse defensively.
 7. **Names with diacritics are corrupted upstream.** The Boston pitcher renders as
    `Ma��ka Dumais` — two U+FFFD replacement characters where one accented
@@ -267,6 +350,10 @@ turns up a new one, record it here — code comments cite these items by name.
     charged to the pitcher who let the runner reach (verified across every archived
     final game). The derivation parser (`GameDerivation`) treats any unrecognized
     clause as a quarantining problem — extend its grammar deliberately, never loosely.
+    Forms added since: a pickoff ruled as caught stealing, `Rakyung Kim out at second
+    p to 1b, picked off, caught stealing.` (first seen 2026-08-06, `tcvtrxvuqrl488nu`,
+    `event_type: caught_stealing`) — the runner is charged a CS, and the clause must be
+    matched whole or the CS lands on a phantom name.
 
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
@@ -274,6 +361,12 @@ turns up a new one, record it here — code comments cite these items by name.
     does) therefore holds a websocket open on a finished game indefinitely; `Schedule.ShouldCapture`
     checks finality first for that reason. Match on `final`/`complete` before anything else,
     and never assume the status vocabulary is closed.
+    *Update 2026-08-06:* "forever" lasted five days — the status then flipped to plain
+    `Final`, while `eventType.isWeatherDelay` stayed `true`. The flag, not the prose, is
+    the durable record that a delay happened. (The quirk-16 bug in `tools/capture.py`
+    accidentally paid for itself first: the socket it wrongly held open on this "finished"
+    game is the only reason innings 1–2 of its TrackMan burst were captured — see
+    § TrackMan.)
 17. **The feed misspells names the league spells correctly.** Beyond the mojibake of
     caveat 7, the stats feed and the league's own WordPress records disagree on ordinary
     spelling: `8alsgvzc90ypwphl` has "Maggie Fox" where the league has "Maggie Foxx",
@@ -297,6 +390,26 @@ turns up a new one, record it here — code comments cite these items by name.
     as a link has to be reduced to a plausible handle first and dropped otherwise — a dead
     link on a player page is worse than no link. `PlayerDirectoryPayload.Social` is that
     rule.
+
+20. **The tracking list is a 200-item window, and reconciliation doesn't touch the
+    boxscore clock.** `boxscore.tracking_activity` serves at most the newest 200
+    activities (both tracked games: exactly 200, starting mid-game), and a payload whose
+    tracking changed carries an unchanged `source_updated_at` — the reconciliation that
+    adds tracking days after finality does not advance it. So that clock, which ranks
+    every other part of a boxscore, cannot rank tracking at all: two snapshots days
+    apart routinely carry the same one. Consequences for ingest, all in
+    `BoxscoreIngestor.UpsertTrackingActivitiesAsync`: tracking rows accumulate and are
+    never deleted for being absent from the newest snapshot; a snapshot that loses the
+    staleness race still contributes activities not yet seen; and which of two snapshots
+    is newer is settled by **the Archive key**, which is a capture stamp and therefore
+    monotonic, never by `source_updated_at`. Full recon in § TrackMan; capture-side gap
+    is #68, the ws-held early innings are #69.
+21. **Tracking names disagree with boxscore names, by design of neither.** Tracking
+    activities carry `"Last, First"` names using the league's spellings (`Foxx, Maggie`
+    where the boxscore says `Maggie Fox`, caveat 17), plus corruption of their own
+    (`Sato, Ayami Sato`). Player identity joins on `pitcher_id`/`batter_id` — Presto
+    ids, same key space as `players[].id` — and treats every name field as display-only
+    decoration from whichever source wrote it.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

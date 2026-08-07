@@ -14,6 +14,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<PitchingLine> PitchingLines => Set<PitchingLine>();
     public DbSet<Play> Plays => Set<Play>();
     public DbSet<Pitch> Pitches => Set<Pitch>();
+    public DbSet<TrackingActivity> TrackingActivities => Set<TrackingActivity>();
     public DbSet<DerivedBattingLine> DerivedBattingLines => Set<DerivedBattingLine>();
     public DbSet<DerivedPitchingLine> DerivedPitchingLines => Set<DerivedPitchingLine>();
     public DbSet<SeasonBattingLine> SeasonBattingLines => Set<SeasonBattingLine>();
@@ -130,6 +131,13 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
         {
             pitch.HasIndex(p => new { p.PlayId, p.Sequence }).IsUnique();
             pitch.HasOne(p => p.Play).WithMany(p => p.Pitches).HasForeignKey(p => p.PlayId);
+        });
+
+        modelBuilder.Entity<TrackingActivity>(activity =>
+        {
+            activity.HasIndex(a => new { a.GameId, a.ActivityId }).IsUnique();
+            activity.HasOne(a => a.Game).WithMany().HasForeignKey(a => a.GameId);
+            activity.Property(a => a.Half).HasConversion<string>();
         });
     }
 }

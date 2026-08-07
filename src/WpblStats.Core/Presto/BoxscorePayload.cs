@@ -29,6 +29,14 @@ public sealed class BoxscorePayload
     public required IReadOnlyList<BoxscorePlay> Plays { get; init; }
 
     /// <summary>
+    /// TrackMan measurements, absent from most payloads: tracking arrives by
+    /// reconciliation days after a game is final, and only for games where TrackMan
+    /// ran. The provider serves at most the newest 200 — this is a window, not the
+    /// game's full tracking record (docs/api-recon.md, "TrackMan").
+    /// </summary>
+    public required IReadOnlyList<BoxscoreTrackingActivity> TrackingActivities { get; init; }
+
+    /// <summary>
     /// The provider serves pre-game "empty shell" boxscores for unplayed (and ghost)
     /// games: blank team ids and codes, null line/players/starters. A shell carries
     /// nothing to ingest — it is not an error, and not proof the game hasn't started
@@ -57,6 +65,59 @@ public sealed class BoxscorePayload
             AwayTeam = isShell ? null : ToTeam(wire, "away"),
             HomeTeam = isShell ? null : ToTeam(wire, "home"),
             Plays = isShell ? [] : (wire.Plays ?? []).Select(p => ToPlay(p, wire.GameId)).ToList(),
+            TrackingActivities = (wire.TrackingActivity ?? [])
+                .Select(t => ToTrackingActivity(t, wire.GameId)).ToList(),
+        };
+    }
+
+    private static BoxscoreTrackingActivity ToTrackingActivity(WireTrackingActivity wire, string gameId)
+    {
+        if (string.IsNullOrEmpty(wire.ActivityId))
+            throw new FormatException($"Tracking activity is missing 'activity_id' (game_id: '{gameId}').");
+
+        return new BoxscoreTrackingActivity
+        {
+            ActivityId = wire.ActivityId,
+            TrackingSource = wire.Provider ?? "",
+            SessionId = wire.SessionId ?? "",
+            PlayId = wire.PlayId ?? "",
+            EventType = wire.EventType ?? "",
+            Kind = wire.Kind ?? "",
+            Sequence = wire.Sequence,
+            OccurredAt = wire.OccurredAt ?? throw new FormatException(
+                $"Tracking activity '{wire.ActivityId}' is missing 'occurred_at' (game_id: '{gameId}')."),
+            Inning = wire.Inning,
+            // Unlike a play's half, a tracking half is often absent — the provider serves
+            // a quarter of the activities with no game placement at all.
+            Half = wire.Half switch
+            {
+                null => null,
+                "top" => InningHalf.Top,
+                "bottom" => InningHalf.Bottom,
+                _ => throw new FormatException(
+                    $"Tracking activity '{wire.ActivityId}' has unrecognized half '{wire.Half}' (game_id: '{gameId}')."),
+            },
+            PitcherProviderId = wire.PitcherId ?? "",
+            BatterProviderId = wire.BatterId ?? "",
+            TrackingPitcherId = wire.ProviderPitcherId ?? "",
+            TrackingBatterId = wire.ProviderBatterId ?? "",
+            PitcherName = wire.PitcherName ?? "",
+            BatterName = wire.BatterName ?? "",
+            PitchType = wire.PitchType ?? "",
+            HitType = wire.HitType ?? "",
+            ReleaseSpeed = wire.ReleaseSpeed,
+            SpinRateRpm = wire.SpinRateRpm,
+            Extension = wire.Extension,
+            VerticalBreak = wire.VerticalBreak,
+            HorizontalBreak = wire.HorizontalBreak,
+            PlateLocationHeight = wire.PlateLocationHeight,
+            PlateLocationSide = wire.PlateLocationSide,
+            ExitSpeed = wire.ExitSpeed,
+            LaunchAngleDeg = wire.LaunchAngleDeg,
+            HorizontalAngleDeg = wire.HorizontalAngleDeg,
+            Distance = wire.Distance,
+            SpeedUnit = wire.SpeedUnit ?? "",
+            DistanceUnit = wire.DistanceUnit ?? "",
         };
     }
 
@@ -194,6 +255,45 @@ public sealed class BoxscorePayload
         [JsonPropertyName("source_updated_at")] public DateTimeOffset? SourceUpdatedAt { get; set; }
         [JsonPropertyName("teams")] public List<WireTeam>? Teams { get; set; }
         [JsonPropertyName("plays")] public List<WirePlay>? Plays { get; set; }
+        [JsonPropertyName("tracking_activity")] public List<WireTrackingActivity>? TrackingActivity { get; set; }
+    }
+
+    // Measurements arrive as real JSON numbers, unlike the stat groups' strings — but
+    // caveat 6 ("everything numeric is a string") has earned permanent defensiveness.
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    private sealed class WireTrackingActivity
+    {
+        [JsonPropertyName("activity_id")] public string? ActivityId { get; set; }
+        [JsonPropertyName("provider")] public string? Provider { get; set; }
+        [JsonPropertyName("session_id")] public string? SessionId { get; set; }
+        [JsonPropertyName("play_id")] public string? PlayId { get; set; }
+        [JsonPropertyName("event_type")] public string? EventType { get; set; }
+        [JsonPropertyName("kind")] public string? Kind { get; set; }
+        [JsonPropertyName("sequence")] public int Sequence { get; set; }
+        [JsonPropertyName("occurred_at")] public DateTimeOffset? OccurredAt { get; set; }
+        [JsonPropertyName("inning")] public int? Inning { get; set; }
+        [JsonPropertyName("half")] public string? Half { get; set; }
+        [JsonPropertyName("pitcher_id")] public string? PitcherId { get; set; }
+        [JsonPropertyName("batter_id")] public string? BatterId { get; set; }
+        [JsonPropertyName("provider_pitcher_id")] public string? ProviderPitcherId { get; set; }
+        [JsonPropertyName("provider_batter_id")] public string? ProviderBatterId { get; set; }
+        [JsonPropertyName("pitcher_name")] public string? PitcherName { get; set; }
+        [JsonPropertyName("batter_name")] public string? BatterName { get; set; }
+        [JsonPropertyName("pitch_type")] public string? PitchType { get; set; }
+        [JsonPropertyName("hit_type")] public string? HitType { get; set; }
+        [JsonPropertyName("release_speed")] public double? ReleaseSpeed { get; set; }
+        [JsonPropertyName("spin_rate_rpm")] public double? SpinRateRpm { get; set; }
+        [JsonPropertyName("extension")] public double? Extension { get; set; }
+        [JsonPropertyName("vertical_break")] public double? VerticalBreak { get; set; }
+        [JsonPropertyName("horizontal_break")] public double? HorizontalBreak { get; set; }
+        [JsonPropertyName("plate_location_height")] public double? PlateLocationHeight { get; set; }
+        [JsonPropertyName("plate_location_side")] public double? PlateLocationSide { get; set; }
+        [JsonPropertyName("exit_speed")] public double? ExitSpeed { get; set; }
+        [JsonPropertyName("launch_angle_deg")] public double? LaunchAngleDeg { get; set; }
+        [JsonPropertyName("horizontal_angle_deg")] public double? HorizontalAngleDeg { get; set; }
+        [JsonPropertyName("distance")] public double? Distance { get; set; }
+        [JsonPropertyName("speed_unit")] public string? SpeedUnit { get; set; }
+        [JsonPropertyName("distance_unit")] public string? DistanceUnit { get; set; }
     }
 
     private sealed class WirePlay
@@ -333,6 +433,47 @@ public sealed class BoxscorePlay
     public required int Balls { get; init; }
     public required int Strikes { get; init; }
     public required int Fouls { get; init; }
+}
+
+/// <summary>
+/// One TrackMan measurement from the payload's <c>tracking_activity</c> list — a pitch,
+/// or a batted ball carrying the pitch that produced it. Field semantics as on
+/// <see cref="Domain.TrackingActivity"/>; empty strings and nulls are the provider's
+/// omissions, kept as such.
+/// </summary>
+public sealed class BoxscoreTrackingActivity
+{
+    public required string ActivityId { get; init; }
+    public required string TrackingSource { get; init; }
+    public required string SessionId { get; init; }
+    public required string PlayId { get; init; }
+    public required string EventType { get; init; }
+    public required string Kind { get; init; }
+    public required int Sequence { get; init; }
+    public required DateTimeOffset OccurredAt { get; init; }
+    public required int? Inning { get; init; }
+    public required InningHalf? Half { get; init; }
+    public required string PitcherProviderId { get; init; }
+    public required string BatterProviderId { get; init; }
+    public required string TrackingPitcherId { get; init; }
+    public required string TrackingBatterId { get; init; }
+    public required string PitcherName { get; init; }
+    public required string BatterName { get; init; }
+    public required string PitchType { get; init; }
+    public required string HitType { get; init; }
+    public required double? ReleaseSpeed { get; init; }
+    public required double? SpinRateRpm { get; init; }
+    public required double? Extension { get; init; }
+    public required double? VerticalBreak { get; init; }
+    public required double? HorizontalBreak { get; init; }
+    public required double? PlateLocationHeight { get; init; }
+    public required double? PlateLocationSide { get; init; }
+    public required double? ExitSpeed { get; init; }
+    public required double? LaunchAngleDeg { get; init; }
+    public required double? HorizontalAngleDeg { get; init; }
+    public required double? Distance { get; init; }
+    public required string SpeedUnit { get; init; }
+    public required string DistanceUnit { get; init; }
 }
 
 public sealed class BoxscoreBattingLine

@@ -268,6 +268,22 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("HomeTeamId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsNoContest")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPostSeason")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSuspended")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsWeatherDelay")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("ProviderId")
                         .IsRequired()
                         .HasColumnType("text");
@@ -286,6 +302,30 @@ namespace WpblStats.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Venue")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenueAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenueCity")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenueState")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VenueZip")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -808,6 +848,138 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("Teams");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.TrackingActivity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActivityId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("BatterName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("BatterProviderId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("Distance")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("DistanceUnit")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("ExitSpeed")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Extension")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Half")
+                        .HasColumnType("text");
+
+                    b.Property<string>("HitType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("HorizontalAngleDeg")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("HorizontalBreak")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("Inning")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("LaunchAngleDeg")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PitchType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PitcherName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PitcherProviderId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("PlateLocationHeight")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PlateLocationSide")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("PlayId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("ReleaseSpeed")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SnapshotKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SpeedUnit")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("SpinRateRpm")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("TrackingBatterId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TrackingPitcherId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TrackingSource")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("VerticalBreak")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId", "ActivityId")
+                        .IsUnique();
+
+                    b.ToTable("TrackingActivities");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.BattingLine", b =>
                 {
                     b.HasOne("WpblStats.Core.Domain.Game", "Game")
@@ -1055,6 +1227,17 @@ namespace WpblStats.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Season");
+                });
+
+            modelBuilder.Entity("WpblStats.Core.Domain.TrackingActivity", b =>
+                {
+                    b.HasOne("WpblStats.Core.Domain.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
                 });
 
             modelBuilder.Entity("WpblStats.Core.Domain.Play", b =>

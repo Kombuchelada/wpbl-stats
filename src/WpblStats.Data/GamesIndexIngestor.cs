@@ -95,6 +95,25 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         game.HomeScore = entry.HomeScore;
         game.AwayScore = entry.AwayScore;
 
+        // Venue context is taken from each snapshot as it comes, blanks included. The
+        // tempting alternative — keeping a nonempty value a later snapshot blanked, as
+        // TeamNames.ShouldReplace does for names — would leave the row holding one
+        // snapshot's venue under another's provenance stamp, and the stamp is the
+        // stronger promise (CONTEXT.md, "Provenance"). Nothing is lost either way: the
+        // Archive holds every snapshot that ever carried the string. No venue field has
+        // ever changed across the 5,653 archived snapshots regardless.
+        game.Venue = entry.Venue;
+        game.VenueAddress = entry.VenueAddress;
+        game.VenueCity = entry.VenueCity;
+        game.VenueState = entry.VenueState;
+        game.VenueZip = entry.VenueZip;
+        game.TimeZone = entry.TimeZone;
+        game.IsWeatherDelay = entry.IsWeatherDelay;
+        game.IsPostSeason = entry.IsPostSeason;
+        game.IsSuspended = entry.IsSuspended;
+        game.IsNoContest = entry.IsNoContest;
+        game.Notes = entry.Notes;
+
         // Stamped after the staleness guard above, so the key always names the snapshot
         // whose values the row is actually holding.
         game.GamesIndexSnapshotKey = snapshotKey;

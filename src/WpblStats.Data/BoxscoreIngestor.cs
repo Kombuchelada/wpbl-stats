@@ -38,11 +38,22 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
             ?? throw new InvalidOperationException(
                 $"Game '{payload.GameId}' has not been ingested from the games index yet.");
 
-        // Out-of-order snapshot; the provider's per-game clock decides which state is
-        // newest, and an unstamped snapshot never overrides a stamped one.
+        // Out-of-order snapshot; the provider's per-game clock decides which *stats* are
+        // newest, and an unstamped snapshot never overrides a stamped one. Tracking
+        // activities are exempt from the guard: reconciliation does not advance
+        // source_updated_at (caveat 20), so this clock cannot rank them, and an older
+        // snapshot can hold activities the provider's 200-item cap has since rolled off.
         if (game.BoxscoreUpdatedAt is not null &&
             !(payload.SourceUpdatedAt >= game.BoxscoreUpdatedAt))
+        {
+            if (payload.TrackingActivities.Count == 0)
+                return; // The hot path — thousands of snapshots per game carry no tracking.
+
+            await UpsertTrackingActivitiesAsync(game, payload, snapshotKey, cancellationToken);
+            await DataVersions.BumpIfChangedAsync(db, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             return;
+        }
 
         var players = await db.Players.ToDictionaryAsync(p => p.ProviderId, cancellationToken);
         var linescores = await db.Linescores.Where(l => l.GameId == game.Id)
@@ -55,6 +66,7 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         UpsertTeam(game, ResolveTeam(game, payload.AwayTeam.TeamId, "Boxscore team"), payload.AwayTeam, players, linescores, battingLines, pitchingLines);
         UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
         await UpsertPlaysAsync(game, payload, cancellationToken);
+        await UpsertTrackingActivitiesAsync(game, payload, snapshotKey, cancellationToken);
         await DeriveAndReconcileAsync(game, payload, players, cancellationToken);
 
         // Lines the newest snapshot no longer contains are stale corrections.
@@ -303,6 +315,77 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         foreach (var stale in existing.Values)
             db.Pitches.RemoveRange(stale.Pitches);
         db.Plays.RemoveRange(existing.Values);
+    }
+
+    /// <summary>
+    /// Upserts the payload's tracking activities, keyed on the provider's activity id.
+    /// Accumulate-only, unlike everything else in this ingest: the provider serves at
+    /// most the newest 200 activities, so one absent from this payload fell off the cap
+    /// — deleting it would erase the only queryable copy of an early inning.
+    /// </summary>
+    private async Task UpsertTrackingActivitiesAsync(
+        Game game, BoxscorePayload payload, string snapshotKey, CancellationToken cancellationToken)
+    {
+        if (payload.TrackingActivities.Count == 0)
+            return; // The common case: no tracking arrived, so nothing to load or write.
+
+        var existing = await db.TrackingActivities.Where(t => t.GameId == game.Id)
+            .ToDictionaryAsync(t => t.ActivityId, cancellationToken);
+
+        foreach (var entry in payload.TrackingActivities)
+        {
+            if (existing.TryGetValue(entry.ActivityId, out var activity))
+            {
+                // Which snapshot is newer is decided by the Archive key, not by the
+                // provider's clock: reconciliation leaves source_updated_at untouched
+                // (caveat 20), so two snapshots days apart can carry the same one. Keys
+                // for a game share a prefix and end in a capture stamp, making them
+                // ordinally comparable — and monotonic, which the clock is not.
+                if (string.CompareOrdinal(snapshotKey, activity.SnapshotKey) < 0)
+                    continue;
+            }
+            else
+            {
+                activity = new TrackingActivity { Game = game, ActivityId = entry.ActivityId };
+                db.TrackingActivities.Add(activity);
+                existing.Add(entry.ActivityId, activity);
+            }
+
+            activity.TrackingSource = entry.TrackingSource;
+            activity.SessionId = entry.SessionId;
+            activity.PlayId = entry.PlayId;
+            activity.EventType = entry.EventType;
+            activity.Kind = entry.Kind;
+            activity.Sequence = entry.Sequence;
+            activity.OccurredAt = entry.OccurredAt;
+            activity.Inning = entry.Inning;
+            activity.Half = entry.Half;
+            activity.PitcherProviderId = entry.PitcherProviderId;
+            activity.BatterProviderId = entry.BatterProviderId;
+            activity.TrackingPitcherId = entry.TrackingPitcherId;
+            activity.TrackingBatterId = entry.TrackingBatterId;
+            activity.PitcherName = entry.PitcherName;
+            activity.BatterName = entry.BatterName;
+            activity.PitchType = entry.PitchType;
+            activity.HitType = entry.HitType;
+            activity.ReleaseSpeed = entry.ReleaseSpeed;
+            activity.SpinRateRpm = entry.SpinRateRpm;
+            activity.Extension = entry.Extension;
+            activity.VerticalBreak = entry.VerticalBreak;
+            activity.HorizontalBreak = entry.HorizontalBreak;
+            activity.PlateLocationHeight = entry.PlateLocationHeight;
+            activity.PlateLocationSide = entry.PlateLocationSide;
+            activity.ExitSpeed = entry.ExitSpeed;
+            activity.LaunchAngleDeg = entry.LaunchAngleDeg;
+            activity.HorizontalAngleDeg = entry.HorizontalAngleDeg;
+            activity.Distance = entry.Distance;
+            activity.SpeedUnit = entry.SpeedUnit;
+            activity.DistanceUnit = entry.DistanceUnit;
+
+            // Per row rather than the game's wholesale key: this row keeps holding these
+            // values after newer snapshots whose lists no longer contain it.
+            activity.SnapshotKey = snapshotKey;
+        }
     }
 
     private void UpsertPitchingLine(

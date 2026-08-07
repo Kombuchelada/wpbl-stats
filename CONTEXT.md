@@ -96,9 +96,12 @@ _Avoid_: upload, backup, push (for the Archive→Homelab direction, say _pull_)
 
 **Provenance**:
 The Archive key of the Snapshot a derived row came from — the answer to "which captured
-response produced this number". It is recorded per game rather than per row, because one
-Snapshot rewrites a game's rows wholesale, and it names the Snapshot whose values the row
-is actually holding, never a superseded one that changed nothing. Bio fields that are not
+response produced this number". It is usually recorded per game, because one Snapshot
+rewrites a game's rows wholesale, and it names the Snapshot whose values the row is
+actually holding, never a superseded one that changed nothing. Where a Snapshot does
+*not* rewrite the rows wholesale the key belongs on the row instead: tracking activities
+accumulate across Snapshots, because the provider serves only a window of the newest
+ones, so each row outlives the game's key and carries its own. Bio fields that are not
 game-scoped (a player's uniform, a team's name) have none yet (#64) — and neither does
 anything from the league's player directory, which is a second provider whose records
 decorate a player rather than rewriting a game's rows, so there is no game to stamp.
