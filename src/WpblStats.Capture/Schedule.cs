@@ -38,8 +38,9 @@ public static class Schedule
     /// and late corrections are real.</summary>
     private static readonly TimeSpan PostGameGrace = TimeSpan.FromMinutes(30);
 
-    /// <summary>Don't camp forever on a schedule entry that never transitions (the ghost
-    /// entries in docs/api-recon.md).</summary>
+    /// <summary>Stop capturing a schedule entry that never transitions (the ghost entries
+    /// in docs/api-recon.md) as though it were live. It is still watched for
+    /// reconciliation after this, on the slow cadence, until the window closes.</summary>
     private static readonly TimeSpan StaleGameCutoff = TimeSpan.FromHours(8);
 
     public static IReadOnlyList<ScheduledGame> Parse(ReadOnlySpan<byte> body)
@@ -95,16 +96,20 @@ public static class Schedule
         if (game.ScheduledStart is not { } start)
             return CaptureIntent.None;
 
-        // Deliberately no reconciliation watch on this branch, and it is a real limit: a
-        // game whose status never reaches "final" is let go at the stale cutoff and gets
-        // no watch, so any burst it reconciles later is missed. The entries that reach the
-        // cutoff are the ghosts of docs/api-recon.md — games that never started, and never
-        // will have tracking — and there is nothing in the payload that tells one of those
-        // apart from a played game the provider forgot to close out. Camping on every
-        // ghost for days to cover the second is the wrong side of that trade.
-        return start - PreGameLead <= now && now <= start + StaleGameCutoff
-            ? CaptureIntent.Live
-            : CaptureIntent.None;
+        if (now < start - PreGameLead)
+            return CaptureIntent.None;
+
+        if (now <= start + StaleGameCutoff)
+            return CaptureIntent.Live;
+
+        // Past the stale cutoff with a status that never reached "final" — either a game
+        // the provider forgot to close out, or one of the ghost entries that never starts
+        // at all (docs/api-recon.md). Nothing in the payload tells the two apart, so both
+        // get the watch: a ghost costs a quiet socket for a few days, and the game that
+        // was really played would otherwise reconcile its tracking into an empty room.
+        // The window runs from the scheduled start here, there being no completion to
+        // measure from.
+        return now - start < reconciliationWindow ? CaptureIntent.Reconciliation : CaptureIntent.None;
     }
 
     private static string? Text(JsonElement game, string name) =>

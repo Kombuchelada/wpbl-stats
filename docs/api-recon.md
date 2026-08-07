@@ -197,9 +197,11 @@ is re-snapshotted hourly (`Capture:ReconciliationSnapshotSeconds`). The REST hal
 partial cover by construction, not belt and braces: if a burst fires while the socket
 happens to be reconnecting, it recovers the newest 200 activities and nothing earlier.
 The window is bounded because a watch is a socket that will be silent for days, which is
-the dead-socket shape `Capture__CaptureAll` is kept out of production for. Two known
-gaps remain: a game whose status never reaches `final` is let go at the stale cutoff and
-never watched, and a burst later than `ReconciliationDays` is missed entirely.
+the dead-socket shape `Capture__CaptureAll` is kept out of production for. A game whose
+status never reaches `final` is watched too, measured from its scheduled start instead —
+nothing in the payload distinguishes one the provider forgot to close out from a ghost
+entry, so the ghosts are watched as well and cost a quiet socket each. The gap that
+remains: a burst later than `ReconciliationDays` is missed entirely.
 
 **Ingest models these as accumulate-only rows** (`TrackingActivity`, upserted by
 `BoxscoreIngestor`): an activity absent from the newest snapshot fell off the cap and is

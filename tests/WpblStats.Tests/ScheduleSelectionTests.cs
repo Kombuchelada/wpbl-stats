@@ -77,7 +77,7 @@ public sealed class ScheduleSelectionTests
     }
 
     [Fact]
-    public async Task AGameAboutToStart_IsConnectedToAhead_ButAGhostEntryIsNot()
+    public async Task AGameAboutToStart_IsConnectedToAhead_AndAGhostEntryIsNotCampedOnAsLive()
     {
         // gnja1cz7onrn3lmt is scheduled for 2026-08-02T23:30Z and never starts.
         var shortlyBefore = DateTimeOffset.Parse("2026-08-02T23:00:00Z").ToUniversalTime();
@@ -85,6 +85,30 @@ public sealed class ScheduleSelectionTests
 
         Assert.Contains("gnja1cz7onrn3lmt", await LiveGamesAsync(shortlyBefore));
         Assert.DoesNotContain("gnja1cz7onrn3lmt", await LiveGamesAsync(theNextDay));
+    }
+
+    [Fact]
+    public async Task AGameWhoseStatusNeverReachesFinal_IsWatchedAnyway_UntilTheWindowCloses()
+    {
+        // The status vocabulary is not closed (api-recon quirk 16), so a game the
+        // provider never closes out is a real possibility — and it would reconcile its
+        // tracking into an empty room. A ghost entry is indistinguishable from one in the
+        // payload, so both are watched: a ghost costs a quiet socket for a few days.
+        var theNextDay = DateTimeOffset.Parse("2026-08-03T18:00:00Z").ToUniversalTime();
+        var theFollowingWeek = DateTimeOffset.Parse("2026-08-10T00:00:00Z").ToUniversalTime();
+
+        Assert.Equal(CaptureIntent.Reconciliation, await IntentAsync("gnja1cz7onrn3lmt", theNextDay));
+        Assert.Equal(CaptureIntent.None, await IntentAsync("gnja1cz7onrn3lmt", theFollowingWeek));
+    }
+
+    [Fact]
+    public async Task AGameStillDaysAway_IsNotConnectedToAtAll()
+    {
+        // The guard on the branch above: the watch is measured from a start that has
+        // passed, so a game whose start is still ahead must not read as one that is over.
+        var daysBefore = DateTimeOffset.Parse("2026-07-30T00:00:00Z").ToUniversalTime();
+
+        Assert.Equal(CaptureIntent.None, await IntentAsync("gnja1cz7onrn3lmt", daysBefore));
     }
 
     private static async Task<IReadOnlyList<string>> LiveGamesAsync(DateTimeOffset now)
