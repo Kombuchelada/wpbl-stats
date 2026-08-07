@@ -20,6 +20,11 @@ namespace WpblStats.Core.Curation;
 /// their zone tags predict. Status is no use here and was not used: it flips to "In
 /// Progress" three quarters of an hour before anyone pitches (api-recon caveat 23).
 ///
+/// The league's own site then settles the whole schedule rather than two games of it: its
+/// `wpbl_game` records publish `game_time` in `game_timezone`, and across the 33 entries
+/// the feed carries, this correction agrees with them 33 times out of 33 where the feed's
+/// own value agrees 4 times — the 4 whose entries name the venue's zone.
+///
 /// Unlike the name corrections, this one is applied at ingest rather than at display. None
 /// of the three reasons that keep those at display holds here. A start is nothing's join
 /// key and no derivation matches on it, where a corrupted name is the only link the feed

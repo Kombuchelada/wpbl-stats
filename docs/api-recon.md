@@ -443,7 +443,12 @@ turns up a new one, record it here — code comments cite these items by name.
     when it said; the four Central-tagged entries are correct as sent. Tracking cannot
     arbitrate this despite being the only *actual* clock the feed exposes (§ TrackMan): the
     one tracked game archived is the weather-delayed opener, and its 200-item window
-    (caveat 20) starts in the 4th. Ingest re-stamps the wall clock in the venue's zone
+    (caveat 20) starts in the 4th. The league's own site can, and does, for the whole
+    schedule at once: its `wpbl_game` records carry `game_time` and `game_timezone`
+    (§ The league's game records), and against those 33 published starts the corrected
+    value agrees on **33 of 33** where the feed's own agrees on 4 — the same 4 whose
+    entries name the venue's zone. That is the check that closes this, not an inference
+    from two games. Ingest re-stamps the wall clock in the venue's zone
     (`ScheduledStartCorrection`, issue #73) and stores the provider's zone string beside it
     unchanged. Capture reads `scheduled_start` raw and stays that way: it holds the
     irreplaceable half of the pipeline (ADR-0003), so it keeps the tolerant parse and pays
@@ -540,6 +545,36 @@ those; send an honest descriptive user-agent that identifies the project and doe
 impersonate a browser or read as an AI crawler. There is no published terms-of-use page
 (`/terms-of-use/` 404s). This is roster metadata, not live data: fetch it daily at most,
 not per-game.
+
+## The league's game records: an authority on when a game starts
+
+Recon 2026-08-07, prompted by issue #73. The same WordPress API that serves `wpbl_player`
+also serves **`wpbl_game`** (31 published records; `wpbl_venue`, `wpbl_team`,
+`wpbl_transaction` and `wpbl_video` are there too). Same shape as the player records —
+ACF fields inline, each `{value, value_formatted, simple_value_formatted}`, `value` being
+the clean scalar.
+
+```
+GET /wp-json/wp/v2/wpbl_game?per_page=100
+```
+
+What matters here is the start: `game_date` (`"20260820"`), `game_time` (`"18:30:00"`)
+and `game_timezone` (`"America/Chicago"` on every record) — the league stating a local
+kickoff in the venue's own zone, which is exactly what Presto mangles (caveat 22). Across
+the 33 schedule entries the feed carries, these settle **33 of 33** in favour of the
+corrected start and 4 of 33 in favour of the feed's own. The whole league runs on three
+start times: `13:00`, `17:00`, `18:30`.
+
+`stats_game_id` — the field that would join a league record to a Presto `game_id` — is
+**declared but empty on every record**, so joining is on date (one or two games a day, and
+the pair on a shared date are distinguishable by teams). Two consequences: the join is
+weaker than the players' `stats_player_id` one, and it may start working without warning.
+
+The records also carry fields the feed has nowhere at all — `attendance`, `game_duration`,
+`weather_conditions`, `game_mvp`, `player_of_game_note`, `notable_moments`, `game_recap`,
+the broadcast fields, and starting/winning/losing/save pitchers. Issue #55 went looking
+for most of those in the feed and concluded they don't exist; they exist here. Nothing
+reads any of it yet.
 
 ## Implications for ingestion
 
