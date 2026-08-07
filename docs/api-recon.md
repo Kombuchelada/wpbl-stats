@@ -253,12 +253,37 @@ turns up a new one, record it here — code comments cite these items by name.
    `8alsgvzc90ypwphl` at `21:00:00Z` (`Final - Weather Delay`). Both appear in `/v1/games`
    with distinct ids. Requesting the ghost's boxscore returns a valid 796-byte empty
    shell, **not** a 404 — so an empty boxscore does not mean "not yet started."
+
+   **It is a pattern, not a one-off** (observed 2026-08-07). `7e3ys466tbcontza` sits at
+   `2026-08-06T22:30:00Z`, permanently `Not Started`, beside `tcvtrxvuqrl488nu` at the same
+   instant which went `Final` — so the twin now shares the start rather than missing it by
+   an hour, and the pair is told apart by status alone. The newer twins also carry their
+   team ids with **blank names**, which is the inverse of caveat 3's shape and means
+   blankness identifies neither the ghost nor the real entry. The one thing that has held
+   across all three is orientation: `7e3ys` lists home/away swapped relative to the game
+   that happened. Don't lean on that either — it is an observation about two entries.
+
+   Consequence for the league's game records: a ghost with team ids is an ordinary `Game`
+   row, so a league record matched on date + teams can find two candidates. That is why
+   `LeagueGameIngestor` treats an ambiguous match as no match — the Aug 1 pair are both
+   LA @ NY within an hour of the league's stated start, and would otherwise be a coin
+   toss. The cost is that a real game beside a ghost silently loses its venue and ticket
+   line until the league fills in its `stats_game_id`; the unmatched count in the ingest
+   log is the only signal.
 3. **Blank records.** `gnja1cz7onrn3lmt` has empty `home_team_name` and `away_team_name`
    and collides on start time with a real game. Don't assume team fields are populated.
    From 2026-08-03T16:35Z the same entry also arrives with empty `home_team_id` and
    `away_team_id` (everything else intact, still `Not Started`). An id-less entry can't
    key a team upsert, so `GamesIndexPayload.Parse` skips it; a previously ingested
    version of the game keeps its last state.
+
+   Updated 2026-08-07: **blank names are no longer confined to that one entry, and no
+   longer imply a bogus one.** Three of the 33 entries now serve blank team names, and two
+   of them — `7e3ys466tbcontza`, `8ohszkk3oa3uxeie` — keep their team *ids* while doing so,
+   one of them blanking a single side (`away_team_name` set, `home_team_name` empty). So
+   the skip rule stays keyed on the ids, which is the only field a team upsert needs;
+   names are recovered from the team records regardless (`TeamNames.ShouldReplace` never
+   downgrades a real name to a blank).
 4. **`/v1/teams` standings are dead.** `wins`, `losses`, `ties` are all `0` and `record`,
    `streak`, `conference_record`, `color`, `division` are empty strings — even after a
    completed game. Live records appear in `boxscore.teams[].record` instead. Derive
@@ -569,6 +594,16 @@ the clean scalar.
 ```
 GET /wp-json/wp/v2/wpbl_game?per_page=100
 ```
+
+**31 records against the feed's 33 entries, and the difference is the feed's own junk.**
+Take out the ghost (`mcns90grkf4vinwa`, caveat 2) and the id-less blank collision
+(`gnja1cz7onrn3lmt`, caveat 3) and the feed describes 31 games — exactly what the league
+publishes. That is independent corroboration that those two entries are not games, from a
+source that has no reason to agree with our reading of the first one.
+
+One of the 31 is a placeholder: the `20260909` record carries a date and nothing else — no
+time, no teams, no venue. It parses like any other record and joins to nothing, which is
+correct; the league has not scheduled that game yet.
 
 What matters here is the start: `game_date` (`"20260820"`), `game_time` (`"18:30:00"`)
 and `game_timezone` (`"America/Chicago"` on every record) — the league stating a local
