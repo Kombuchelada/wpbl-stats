@@ -64,7 +64,13 @@ install -m 0600 /dev/null /etc/wpbl/wpbl.env
 # left to itself, docker makes the bind-mount directory root:root 0755, Caddy writes
 # 0640 files into it, and the nightly pull — which connects as `deploy` — can read
 # none of them. Group-owned by wpbl is what makes that pull work without root SSH.
-install -d -m 0750 -o root -g wpbl /var/log/wpbl/caddy
+#
+# 2750, not 0750 — the setgid bit is the whole trick and it is easy to leave off.
+# Caddy runs as root and creates each log file root:root, so a directory that is
+# merely group-owned by wpbl hands `deploy` a directory it can enter and files it
+# cannot read. Setgid makes new files inherit the group instead. (Verified the hard
+# way on 2026-08-08: the first deploy did exactly this.)
+install -d -m 2750 -o root -g wpbl /var/log/wpbl/caddy
 ```
 
 Replacing the droplet means the old key is dead weight: `gh repo deploy-key list` and

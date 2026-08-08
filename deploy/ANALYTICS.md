@@ -80,8 +80,8 @@ deleting it at write time would be irreversible, so the queries below exclude it
 
 ## Reading it on the box
 
-For a quick look, nothing needs to come down. `jq` may not be installed — `apt-get install
-jq` if not.
+For a quick look, nothing needs to come down. `jq` is on the box, and these connect as
+`deploy` rather than root — the log is group-readable by `wpbl`, which `deploy` is in.
 
 ```sh
 # Top pages today, ignoring the uptime monitor and asset requests
@@ -93,8 +93,8 @@ ssh deploy@wpbl-stats-1 "jq -r '.request.headers.Referer[0]? // empty' /var/log/
 # Errors, with enough context to act on
 ssh deploy@wpbl-stats-1 "jq -c 'select(.level==\"error\") | {ts, uri:.request.uri, status, ua:.request.headers.\"User-Agent\"[0]}' /var/log/wpbl/caddy/access.log"
 
-# The slowest responses we served
-ssh deploy@wpbl-stats-1 "jq -c 'select(.duration>1) | {uri:.request.uri, duration}' /var/log/wpbl/caddy/access.log | sort -t: -k3 -rn | head"
+# The slowest responses we served, worst first
+ssh deploy@wpbl-stats-1 "jq -r '[.duration, .request.uri] | @tsv' /var/log/wpbl/caddy/access.log | sort -rn | head -20"
 ```
 
 ## The long copy, on Homelab
@@ -121,30 +121,38 @@ duckdb   # apt-get install duckdb, or grab the single binary
 ```
 
 ```sql
--- One view over every log file, live and rolled. sample_size=-1 matters: headers are
--- absent from some lines, and DuckDB infers the struct from a sample by default, so a
--- small sample silently drops Referer from the schema entirely.
+-- One view over every log file, live and rolled. sample_size=-1 matters: DuckDB infers
+-- the schema from a sample by default, and a small sample drops headers that only some
+-- requests carry.
 create view access as
 select * from read_json('$WPBL_DATA_ROOT/backups/wpbl-access/access*.log*',
                         format='newline_delimited', sample_size=-1);
 
--- Careful: DuckDB lists are 1-indexed.
+-- Headers are read through JSON paths rather than as struct fields, and that is not
+-- style. DuckDB types request.headers as a struct of exactly the keys it saw, so
+-- `request.headers."Referer"[1]` does not return null when no request carried a
+-- Referer — it fails to bind, and the whole view errors. The JSON path yields null
+-- instead, which is what a header nobody sent actually means. (Found on the first real
+-- query against this log, which held one line and no Referer.)
+--
+-- Two more things that bite: JSON paths are 0-indexed here while DuckDB lists are
+-- 1-indexed, and `at` is a reserved word, hence at_utc.
 create view req as
-select to_timestamp(ts)                          as at,
-       request.uri                               as uri,
-       request.host                              as host,
+select to_timestamp(ts)                                       as at_utc,
+       request.uri                                            as uri,
+       request.host                                           as host,
        status, duration, size,
-       request.headers."Cf-Connecting-Ip"[1]     as ip,
-       request.headers."Cf-Ipcountry"[1]         as country,
-       request.headers."Referer"[1]              as referer,
-       request.headers."User-Agent"[1]           as ua
+       to_json(request.headers) ->> '$."Cf-Connecting-Ip"[0]' as ip,
+       to_json(request.headers) ->> '$."Cf-Ipcountry"[0]'     as country,
+       to_json(request.headers) ->> '$."Referer"[0]'          as referer,
+       to_json(request.headers) ->> '$."User-Agent"[0]'       as ua
 from access
-where uri not like '/health%';
+where request.uri not like '/health%';
 ```
 
 ```sql
 -- Traffic by day, and how much of it was real pages rather than assets
-select at::date as day, count(*) as requests, count(distinct ip) as ips
+select at_utc::date as day, count(*) as requests, count(distinct ip) as ips
 from req group by 1 order by 1;
 
 -- Which players and teams people actually read
@@ -162,7 +170,7 @@ select uri, count(*) c, round(avg(duration)*1000) avg_ms, round(max(duration)*10
 from req group by 1 having c > 20 order by avg_ms desc limit 20;
 
 -- Sessions rather than drive-bys: IPs that read more than one page
-select ip, count(distinct uri) pages, min(at) first_seen
+select ip, count(distinct uri) pages, min(at_utc) first_seen
 from req group by 1 having pages > 1 order by pages desc;
 ```
 
