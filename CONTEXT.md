@@ -32,6 +32,25 @@ Reading the Archive and deriving the database from it. Ingest is repeatable by d
 any run can be redone over the same bytes and must reach the same result.
 _Avoid_: import, sync, load, ETL
 
+**Reconciliation**:
+Proving a game's derived lines against the official boxscore totals for the same game.
+The two must agree exactly; anything the derivation could not interpret counts as a
+disagreement. It is a proof, not a repair — it never adjusts a number, it only decides
+whether the numbers may be published. Note the collision with **Reconciliation watch**
+above, which is the provider's word for something else entirely: their late delivery of
+TrackMan measurements. One is our check, the other is their burst.
+_Avoid_: validation, verification, checksum
+
+**Quarantine**:
+What happens to a game that fails Reconciliation: its derived lines are dropped and it
+is held out of season totals and leaderboards until a later Snapshot reconciles. A
+quarantined game is not hidden — its boxscore still serves the provider's official
+numbers, and the disagreement is listed for anyone to read. It is a statement about our
+confidence, not about the game: the site would rather say nothing than say something
+wrong.
+_Avoid_: rejected, invalid, failed, excluded (a game is quarantined; only its lines are
+excluded)
+
 ### The site
 
 **Reference page**:

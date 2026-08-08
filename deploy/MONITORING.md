@@ -84,14 +84,19 @@ game back forever — so silence is not a sufficient alarm here, and the sweep p
 on a finding as well as on a failure. The ping body names the games, and healthchecks.io
 quotes it in the notification.
 
-**`RECONCILIATION_DAYS` in `/etc/wpbl/reconciliation.env` must match
-`Capture__ReconciliationDays`** (default 12) — the sweep is asserting a fact about when
+**`RECONCILIATION_DAYS` in `/etc/wpbl/reconciliation.env` must match the *running*
+capture's `Capture__ReconciliationDays`** — the sweep is asserting a fact about when
 capture stopped, and if the two disagree it alerts about games still being watched, or
 alerts late about games already past saving. Two settings rather than one because the sweep
 must not need capture's credentials to read a number out of `capture.env`.
 
-The switch is **paused** until the cron is installed; a paused check does not alert and
-un-pauses itself on the first ping.
+**They currently disagree by design, and this is the live gotcha.** The code default became
+12, but CI never deploys capture — the droplet is still running `sha-ca9a603`, whose default
+is 5 — so the installed value is **5**, matching what capture actually does rather than what
+the source says. The next hand-deploy of capture makes it 12 and must change this file in the
+same pass. `docker ps` on the droplet names the running image; the default it carries is
+`CaptureOptions.ReconciliationDays` at that commit. Tracked as **#77**, which carries the
+date the current quarantine makes this urgent.
 
 ## The nightly access-log pull has no switch, and that is the point
 
@@ -302,13 +307,13 @@ created until the site was public.
      2026-08-05 and grows all
      season). `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it.
-   - *wpbl reconciliation* — ⏸ created and **paused**, cron `0 5 * * *` **UTC**, grace 2
-     hours. `RECONCILIATION_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env` on the
-     droplet. Paused deliberately: a check with no cron behind it goes down two hours
-     after its first missed slot and alerts about nothing. It un-pauses itself on the
-     first ping, so installing the cron is the whole of the remaining work. Unlike the
-     three above it also pings `/fail` on a *finding* — see
+   - *wpbl reconciliation* — ✅ wired, cron `0 5 * * *` **UTC**, grace 2 hours.
+     `RECONCILIATION_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env` on the droplet.
+     Unlike the three above it also pings `/fail` on a *finding* — see
      [its section](#the-reconciliation-sweep-is-the-one-watcher-with-something-to-say).
+     It was created paused, because a check with no cron behind it goes down two hours
+     after its first missed slot and alerts about nothing; the first real ping un-paused
+     it, which is the pattern to repeat for any switch created before its job exists.
 
    **Each check's timezone must match the box its cron runs on**, which is not the same
    box twice: the droplet is UTC, Homelab is `America/Los_Angeles`. A nightly check set to
