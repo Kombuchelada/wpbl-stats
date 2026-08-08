@@ -36,6 +36,12 @@ services:
       # The Origin CA certificate and its key, placed on the box by hand from
       # `terraform output origin_certificate` / `origin_private_key`.
       - /etc/wpbl/tls:/etc/caddy/tls:ro
+      # The access log (#62). A bind mount rather than a named volume so the file is a
+      # file: `jq` on the box and rsync from Homelab both reach it without going through
+      # docker, and the DO disk alert counts it like everything else. Docker creates the
+      # directory root-owned on first start, which is what we want — it holds visitor IP
+      # addresses. deploy/ANALYTICS.md is what to do with it.
+      - /var/log/wpbl/caddy:/var/log/caddy
       - caddy-data:/data
       - caddy-config:/config
     restart: unless-stopped

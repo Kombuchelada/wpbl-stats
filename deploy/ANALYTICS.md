@@ -1,0 +1,248 @@
+# Who visits, and how we know
+
+There are two records of traffic to `wpblstats.com`, and neither is a superset of the
+other. Most wrong conclusions about this site's audience have come from forgetting which
+question belongs to which source, so that is the first section rather than the last.
+
+| | Origin access log | Cloudflare |
+| --- | --- | --- |
+| Where | `/var/log/wpbl/caddy/access.log` on the droplet, mirrored to Homelab | GraphQL API, `api.cloudflare.com/client/v4/graphql` |
+| Retention | 30 days on the box, indefinite on Homelab | 8 days detailed, 365 days of daily totals |
+| Sampling | None. Every request that reached us | Adaptive sampling on the detailed datasets |
+| Sees | What people read, how long we took, where they came from | Everything that reached the edge, including what never reached us |
+
+## What only the origin log can answer
+
+- **Where did this traffic come from?** `Referer` is in the log. Cloudflare's
+  `clientRefererHost` is `authz`-denied below Enterprise, so there is no other way to
+  attribute a spike to Hacker News, Reddit or a search engine. This is the single best
+  reason the log exists.
+- **Was it us that was slow?** `duration` is time spent inside Caddy and the web host.
+  Cloudflare reports edge status; only this separates a slow page from a slow network.
+- **What was being requested when that error happened?** The 500 at 07:31Z on 2026-08-05
+  (#61) could not be investigated because nothing on the box recorded requests. Now the
+  access log and the web container's own log share a clock.
+- **What did it look like a season ago?** Cloudflare keeps 8 days of detail. Homelab keeps
+  everything.
+
+## What only Cloudflare can answer
+
+- **Is this a browser or a script?** Two of the tells that have actually worked are
+  invisible here. The visitor's HTTP version — real browsers arrive on h2/h3, crude
+  scrapers on 1.1 — is a property of the visitor's connection to the *edge*; Caddy sees
+  the edge's connection to us and there is no header carrying the original. And "never
+  fetched CSS or JS" breaks because the edge answers those from cache, so a genuine
+  first-time visitor reaches this log looking exactly like a one-shot scraper.
+- **How many were people?** The `/cdn-cgi/rum` beacon is terminated at the edge and will
+  never appear in this file. It remains the honest human count.
+- **What was turned away?** Anything blocked, challenged or rate-limited died at the edge.
+  This log systematically *undercounts* hostile traffic.
+- **What happened when we were down?** The `522`s are, by definition, requests that never
+  arrived.
+- **How much did the edge serve for us?** Cached asset hits never reach the origin, so
+  total request volume and cache hit ratio are edge questions.
+
+## What the log records
+
+One JSON object per request, from the two `https://` site blocks in `Caddyfile` — the
+admin healthcheck is on the admin listener, not a site, so it is excluded by construction
+rather than by a filter. `request.host` tells the apex and `www` apart.
+
+```json
+{
+  "level": "info", "ts": 1786143557.46,
+  "request": {
+    "remote_ip": "172.71.x.x", "client_ip": "172.71.x.x",
+    "proto": "HTTP/2.0", "method": "GET",
+    "host": "wpblstats.com", "uri": "/players/abc123",
+    "headers": {
+      "Cf-Connecting-Ip": ["203.0.113.9"], "Cf-Ipcountry": ["US"],
+      "Cf-Ray": ["a279d12f5ba62eed-LAX"], "Referer": ["https://news.ycombinator.com/"],
+      "User-Agent": ["Mozilla/5.0 …"], "Accept-Language": ["en-US,en;q=0.9"]
+    }
+  },
+  "duration": 0.031, "size": 14203, "status": 200
+}
+```
+
+Three things to know before writing a query against it:
+
+- **Header values are arrays, and keys are canonicalised.** `Cf-Connecting-Ip`, not
+  `CF-Connecting-IP`. Always index the first element.
+- **`remote_ip` and `client_ip` are Cloudflare edge addresses**, on every single line.
+  The visitor is `Cf-Connecting-Ip`, and it is trustworthy only because
+  `terraform/firewall.tf` admits Cloudflare's ranges alone.
+- **`level` is `error` for 5xx**, `info` otherwise — a free filter for the interesting
+  lines.
+
+UptimeRobot's `/health` probe is in here too, 288 times a day. It is real traffic and
+deleting it at write time would be irreversible, so the queries below exclude it instead.
+
+## Reading it on the box
+
+For a quick look, nothing needs to come down. `jq` may not be installed — `apt-get install
+jq` if not.
+
+```sh
+# Top pages today, ignoring the uptime monitor and asset requests
+ssh deploy@wpbl-stats-1 "jq -r 'select(.request.uri|test(\"^/(health|css|js|fonts|favicon)\")|not) | .request.uri' /var/log/wpbl/caddy/access.log | sort | uniq -c | sort -rn | head -20"
+
+# Where visitors came from — the question no Cloudflare plan below Enterprise answers
+ssh deploy@wpbl-stats-1 "jq -r '.request.headers.Referer[0]? // empty' /var/log/wpbl/caddy/access.log | sort | uniq -c | sort -rn"
+
+# Errors, with enough context to act on
+ssh deploy@wpbl-stats-1 "jq -c 'select(.level==\"error\") | {ts, uri:.request.uri, status, ua:.request.headers.\"User-Agent\"[0]}' /var/log/wpbl/caddy/access.log"
+
+# The slowest responses we served
+ssh deploy@wpbl-stats-1 "jq -c 'select(.duration>1) | {uri:.request.uri, duration}' /var/log/wpbl/caddy/access.log | sort -t: -k3 -rn | head"
+```
+
+## The long copy, on Homelab
+
+`scripts/access-log-pull.sh` mirrors the directory nightly at 05:30 into
+`$WPBL_DATA_ROOT/backups/wpbl-access`. It never passes `--delete`, so the droplet's 30-day
+expiry does not propagate into the copy that is supposed to outlive it — read that
+script's header before changing either half of that sentence.
+
+Because rsync mirrors rather than appends, the destination is never double-counted: when
+Caddy rolls, the old lines move into a `.gz` that gets fetched and `access.log` starts
+empty. So a query can safely point at the whole directory.
+
+```sh
+./scripts/access-log-pull.sh            # by hand, any time
+DRY_RUN=1 ./scripts/access-log-pull.sh  # what would transfer
+```
+
+**Query it with DuckDB**, which reads newline-delimited JSON and gzip directly, with no
+server, no port and no login:
+
+```sh
+duckdb   # apt-get install duckdb, or grab the single binary
+```
+
+```sql
+-- One view over every log file, live and rolled. sample_size=-1 matters: headers are
+-- absent from some lines, and DuckDB infers the struct from a sample by default, so a
+-- small sample silently drops Referer from the schema entirely.
+create view access as
+select * from read_json('$WPBL_DATA_ROOT/backups/wpbl-access/access*.log*',
+                        format='newline_delimited', sample_size=-1);
+
+-- Careful: DuckDB lists are 1-indexed.
+create view req as
+select to_timestamp(ts)                          as at,
+       request.uri                               as uri,
+       request.host                              as host,
+       status, duration, size,
+       request.headers."Cf-Connecting-Ip"[1]     as ip,
+       request.headers."Cf-Ipcountry"[1]         as country,
+       request.headers."Referer"[1]              as referer,
+       request.headers."User-Agent"[1]           as ua
+from access
+where uri not like '/health%';
+```
+
+```sql
+-- Traffic by day, and how much of it was real pages rather than assets
+select at::date as day, count(*) as requests, count(distinct ip) as ips
+from req group by 1 order by 1;
+
+-- Which players and teams people actually read
+select uri, count(*) c, count(distinct ip) ips
+from req where uri like '/players/%' or uri like '/teams/%'
+group by 1 order by c desc limit 25;
+
+-- Referrers, excluding our own pages linking to each other
+select referer, count(*) c from req
+where referer is not null and referer not like 'https://wpblstats.com%'
+group by 1 order by c desc;
+
+-- Slowest routes, which is where the output cache stops covering us
+select uri, count(*) c, round(avg(duration)*1000) avg_ms, round(max(duration)*1000) max_ms
+from req group by 1 having c > 20 order by avg_ms desc limit 20;
+
+-- Sessions rather than drive-bys: IPs that read more than one page
+select ip, count(distinct uri) pages, min(at) first_seen
+from req group by 1 having pages > 1 order by pages desc;
+```
+
+## The Cloudflare side
+
+Read-only Analytics token at `~/.config/wpbl/cf-analytics.token` — the Terraform token has
+no analytics scope. Zone `82db33ccc719a5413dbb5be2c4f8e86f`.
+
+**Use `httpRequestsAdaptive`, not `httpRequestsAdaptiveGroups`.** The raw dataset is one
+row per request, is enabled on the Free plan, and exposes fields the grouped one refuses —
+including `clientAsn`, which is how you separate a datacenter from a phone. Every
+investigation before 2026-08-07 used the grouped variant and concluded those fields were
+Pro-only. They are not.
+
+```sh
+TOK=$(cat ~/.config/wpbl/cf-analytics.token)
+curl -s -X POST https://api.cloudflare.com/client/v4/graphql \
+  -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
+  --data '{"query":"{ viewer { zones(filter:{zoneTag:\"82db33ccc719a5413dbb5be2c4f8e86f\"}) { httpRequestsAdaptive(limit:10000, filter:{datetime_geq:\"2026-08-07T00:00:00Z\", datetime_lt:\"2026-08-08T00:00:00Z\"}) { datetime clientIP clientAsn clientASNDescription clientCountryName clientRequestPath clientRequestHTTPProtocol userAgent edgeResponseStatus cacheStatus originResponseDurationMs } } } }"}'
+```
+
+Ask the API for its own limits rather than inferring them from failures:
+
+```graphql
+{ viewer { zones(filter:{zoneTag:"82db33cc…"}) { settings {
+    httpRequestsAdaptive { enabled maxDuration maxNumberOfFields maxPageSize notOlderThan }
+} } } }
+```
+
+On the Free plan, as of 2026-08-07:
+
+| Dataset | Retention | Max query span |
+| --- | --- | --- |
+| `httpRequestsAdaptive` (raw) | 8 days | 1 day |
+| `httpRequestsAdaptiveGroups` | 8 days | 1 day |
+| `httpRequests1hGroups` | 3 days | 3 days |
+| `httpRequests1dGroups` | 365 days | 365 days |
+| `firewallEventsAdaptive` | 15 days | 1 day |
+
+Working on Free: `clientAsn`, `clientASNDescription`, `cacheStatus`, `originResponseStatus`,
+`originResponseDurationMs`, `clientDeviceType`, `clientRequestHTTPProtocol`,
+`clientSSLProtocol`, `securityAction`, `requestSource`.
+
+Denied on Free: `botScore`, `ja3Hash`, `ja4`, `clientRefererHost`, `edgeTimeToFirstByteMs`,
+`edgeResponseContentTypeName`.
+
+Two traps that have cost time: the **1-day query span** means multi-day comparisons need
+one call per day, and **`limit: 50` truncates exactly the long tail of one-shot IPs** that
+most traffic questions are about — use `limit: 10000`.
+
+**Cloudflare's "unique visitors" is unique IPs.** It is not a count of people, and cellular
+addresses rotate. The honest human count is still the RUM beacon.
+
+### Paying Cloudflare does not fix the gaps
+
+Checked 2026-08-07, in case it comes up again. Pro ($20–25/mo) buys Super Bot Fight
+Mode — challenges, no exposed score — and a longer Security Analytics window. Business
+($200–250/mo) buys Instant Logs, a live tail that retains nothing when you close it.
+Logpush, `botScore` and JA3/JA4 fingerprints are **Enterprise-only**, no public price,
+reported entry around $3,000–5,000/mo. The one field genuinely worth money is the
+referrer, and the origin log has it for free.
+
+## Visitor addresses, and how long we keep them
+
+The log contains `Cf-Connecting-Ip`, so it is personal data wherever it sits. Two
+deliberate decisions:
+
+**Thirty days on the droplet** (`roll_keep_for 720h`). It is an internet-facing box, and
+this is the amount that covers an investigation without turning the machine into an
+archive of who read what.
+
+**Indefinitely on Homelab**, which is the point of the pull — season-over-season questions
+need the years. Homelab has no public address and the copy is root-then-owner-readable
+on a disk that already holds the Archive.
+
+The logs deliberately do **not** go to the Spaces bucket. The Archive is the league's
+public record and is pulled to a second machine and read by the site itself; visitor IP
+addresses have no business in it, and #62's "decide deliberately" is decided here.
+
+If keeping addresses ever stops being wanted, truncate them at the source rather than at
+the far end of the pull — `request>headers>Cf-Connecting-Ip ip_mask 24 48` in the
+Caddyfile's filter. Country, referrer and per-route counts all survive that; only the
+"same visitor" join does not.

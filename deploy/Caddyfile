@@ -20,11 +20,87 @@
 	tls /etc/caddy/tls/origin.crt /etc/caddy/tls/origin.key
 }
 
+# The origin's own record of who visits (#62). Cloudflare is no longer the only one:
+# this is the copy we keep on our terms, for as long as we choose, and the only place a
+# request's origin-side latency and its Referer are written down at all. What each
+# source can and cannot answer is deploy/ANALYTICS.md; read that before drawing a
+# conclusion from this file, because its blind spots are not the obvious ones.
+#
+# IMPORTED INTO SITE BLOCKS, NEVER GLOBAL — this is what keeps the admin healthcheck out.
+# That check is 120 lines an hour of `GET /config/` from Wget on 127.0.0.1, and it is
+# what made the container's log useless before. It arrives on the admin listener, which
+# is not a site, so scoping the directive this way excludes it by construction rather
+# than by a filter someone could remove.
+(access_log) {
+	log {
+		# Rolled files are gzipped, and the droplet has a DO disk alert on it (80%,
+		# deploy/MONITORING.md) — an unrotated access log is how that alert eventually
+		# fires for a boring reason. 30 days here; the long-term copy is Homelab's, via
+		# scripts/access-log-pull.sh.
+		#
+		# 0640 with the directory group-owned by `wpbl` (deploy/README.md, once per box)
+		# is what lets scripts/access-log-pull.sh fetch these as the `deploy` user. Get
+		# that wrong and the file is root-only, the nightly pull fails on every file, and
+		# the fix is on the box rather than in this repo.
+		output file /var/log/caddy/access.log {
+			mode 0640
+			roll_size 32MiB
+			roll_keep 12
+			roll_keep_for 720h
+		}
+
+		# A blocklist, not a whitelist, because Caddy's filter can only remove fields.
+		# Everything deleted here is either constant at this position (the edge's TLS
+		# details, the headers Cloudflare adds on every hop) or noise no question has
+		# ever needed. New headers will appear in the log as browsers invent them; that
+		# is cosmetic, and extending this list is a tidy-up rather than a fix.
+		#
+		# What survives is the point of the file: Cf-Connecting-Ip (the visitor —
+		# `remote_ip` is a Cloudflare edge address and always will be), Cf-Ipcountry,
+		# Cf-Ray to join against Cloudflare's own records, Accept-Language, User-Agent,
+		# and **Referer**, which no Cloudflare plan below Enterprise will sell us.
+		#
+		# Cf-Connecting-Ip is only trustworthy because terraform/firewall.tf admits
+		# Cloudflare's ranges alone and nothing else can reach this port — the same
+		# argument that makes UseForwardedHeaders safe in the web host. Open that
+		# firewall and this field silently becomes whatever a caller claims.
+		#
+		# To stop keeping visitor addresses, `request>headers>Cf-Connecting-Ip ip_mask 24 48`
+		# truncates them here rather than at the far end of the pull.
+		format filter {
+			wrap json
+			fields {
+				resp_headers delete
+				request>tls delete
+				request>remote_port delete
+				request>headers>Accept delete
+				request>headers>Accept-Encoding delete
+				request>headers>Accept-Charset delete
+				request>headers>Cookie delete
+				request>headers>Cdn-Loop delete
+				request>headers>Cf-Visitor delete
+				request>headers>X-Forwarded-For delete
+				request>headers>X-Forwarded-Proto delete
+				request>headers>Priority delete
+				request>headers>Upgrade-Insecure-Requests delete
+				request>headers>Sec-Fetch-Dest delete
+				request>headers>Sec-Fetch-Mode delete
+				request>headers>Sec-Fetch-Site delete
+				request>headers>Sec-Fetch-User delete
+				request>headers>Sec-Ch-Ua delete
+				request>headers>Sec-Ch-Ua-Mobile delete
+				request>headers>Sec-Ch-Ua-Platform delete
+			}
+		}
+	}
+}
+
 # Only these two hostnames answer. A request arriving with any other Host — a scanner
 # hitting the origin IP by luck, a stale DNS entry — gets nothing, rather than a copy of
 # the site under a name it should not have.
 https://wpblstats.com {
 	import origin_tls
+	import access_log
 
 	# Bandwidth to the edge; Cloudflare re-compresses for the visitor.
 	encode zstd gzip
@@ -39,7 +115,11 @@ https://wpblstats.com {
 
 # www is a canonical redirect, not a second copy of the site: one set of URLs in search
 # results, one host in the canonical links the pages emit.
+# Logged too, into the same file: `request.host` tells the two apart, and how much
+# traffic still arrives on www is a question about the redirect's usefulness that only
+# this file can answer.
 https://www.wpblstats.com {
 	import origin_tls
+	import access_log
 	redir https://wpblstats.com{uri} permanent
 }

@@ -54,6 +54,19 @@ That is also why the scripts ping success only after verifying: a `pg_dump` that
 an unreadable file, or a pull that transferred nothing it could check, is a job that has
 not done its work, and it stays quiet.
 
+## The nightly access-log pull has no switch, and that is the point
+
+`scripts/access-log-pull.sh` is a fifth unattended job and it is deliberately absent from
+the table above. The four switches exist for work that cannot be redone: a missed
+`pg_dump` is a night with no backup, a missed Archive pull is a night the only second copy
+did not happen. A missed log pull is neither — the droplet is still holding those lines
+for 30 days and tomorrow's run collects them. A fourth alert that fires for something
+self-healing is how people learn to ignore the other three.
+
+The reasoning has a tripwire: it holds only while the droplet's retention comfortably
+exceeds the gap a silent failure could leave. Shorten `roll_keep_for` in
+`deploy/Caddyfile` and this job needs a switch. See [`ANALYTICS.md`](ANALYTICS.md).
+
 ## The uptime monitor probes `/health`, not `/`
 
 Cloudflare sits in front of the origin, and a monitor asking for the front page can be

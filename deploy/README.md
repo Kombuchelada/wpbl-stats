@@ -17,6 +17,7 @@ what follows is the procedure.
 | `capture.sh` | One commit's capture onto the box, by hand, as root, at an hour with no game on. |
 | [`RECOVERY.md`](RECOVERY.md) | Where the dumps are and how to restore one. Read it before an emergency, not during. |
 | [`MONITORING.md`](MONITORING.md) | What watches what, and the two accounts a human still has to create. |
+| [`ANALYTICS.md`](ANALYTICS.md) | Who visits, and how we know: the origin access log, the nightly pull to Homelab, and what only Cloudflare can answer. |
 
 Admin access is Tailscale SSH; there is no public port 22. The droplet's machine name is
 `wpbl-stats`, but **it answers to `wpbl-stats-1`** — an earlier, since-deleted node holds
@@ -58,6 +59,12 @@ git clone git@github.com:Kombuchelada/wpbl-stats /opt/wpbl-stats
 
 install -d -m 0700 /etc/wpbl /etc/wpbl/tls
 install -m 0600 /dev/null /etc/wpbl/wpbl.env
+
+# Where Caddy writes the access log (#62). Create it *before* the first compose up:
+# left to itself, docker makes the bind-mount directory root:root 0755, Caddy writes
+# 0640 files into it, and the nightly pull — which connects as `deploy` — can read
+# none of them. Group-owned by wpbl is what makes that pull work without root SSH.
+install -d -m 0750 -o root -g wpbl /var/log/wpbl/caddy
 ```
 
 Replacing the droplet means the old key is dead weight: `gh repo deploy-key list` and
