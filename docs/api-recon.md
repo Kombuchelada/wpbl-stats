@@ -355,6 +355,15 @@ turns up a new one, record it here — code comments cite these items by name.
    stat sub-objects. There is nothing to key on, so boxscore ingestion drops them; the
    player universe only accumulates players who actually appear. (`starters[]` entries
    carry no ids either — only name/uniform/position/spot.)
+   **The stat-line half of that rule is not safe.** For twenty-two minutes after the
+   2026-08-07 game went final (`qik38y6p8336rqzc`, snapshots `20260808T020354Z` through
+   `20260808T022557Z`) Peyton Coria arrived with a full pitching line and `id: ""` — the
+   provider published her stats before it assigned her an id, then healed. So an id-less
+   entry may carry stats, and treating that as impossible is a trap in both directions:
+   throwing blocks every later snapshot of the game behind a defect that resolves itself,
+   and dropping it silently hides a real line. Parsing keeps such entries off the roster
+   (still nothing to key on) and lists them on `BoxscoreTeam.UnidentifiedPlayers`, which
+   reconciliation reports — the game quarantines until the id arrives.
 10. **`so` is total strikeouts; `kl` is the looking subset.** Verified against the
     2026-08-02 SF@BOS play-by-play: away narratives show 4 strikeouts (3 looking,
     1 swinging) against totals `so: 4, kl: 3`; home shows 6 (4 looking) against
@@ -400,6 +409,18 @@ turns up a new one, record it here — code comments cite these items by name.
     p to 1b, picked off, caught stealing.` (first seen 2026-08-06, `tcvtrxvuqrl488nu`,
     `event_type: caught_stealing`) — the runner is charged a CS, and the clause must be
     matched whole or the CS lands on a phantom name.
+    Two more from 2026-08-07 (`qik38y6p8336rqzc`), both showing that **a clause can carry
+    two events and that the second one can hide inside the first's name group**:
+    `Jua Park stole third, scored on an error by c, unearned.` is a steal *and* the run it
+    led to, so steals are now matched before runs — matching the run first stops the lazy
+    name group at that inner ` scored` and credits "Jua Park stole third," to a phantom,
+    losing the runner her SB and her R and leaving the run uncharged to any pitcher.
+    `Maggie Foxx singled down the lf line, out at second lf to ss (1-1 BK).` puts the
+    batter's out *in the batter clause*, not in the trailing runner clause an out normally
+    arrives in: the hit still counts and so does the out, and missing it leaves the
+    half-inning an out short for every play after it — which surfaces as a run of
+    `outs field says N but N-1 were derived` problems rather than as anything naming the
+    play that caused it.
 
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
@@ -501,6 +522,20 @@ turns up a new one, record it here — code comments cite these items by name.
     "In Progress - Top of 1st" with an empty `plays` through the whole pregame. The flip is
     a pregame state, not a start, so it can date nothing; `plays` appearing is the earliest
     honest signal that a game is under way, and it lags real time by a couple of minutes.
+
+24. **`pitcher_name` can miss a relief stint entirely, and the plays never name the
+    reliever.** In the 2026-08-07 game (`qik38y6p8336rqzc`) the official boxscore credits
+    Peyton Coria 2.0 IP over 11 batters faced — and no play in the game carries her as
+    `pitcher_name`, nor mentions her in any narrative, nor records the change to her.
+    Every one of those batters is stamped with the pitcher she relieved, Kelsie Whitmore,
+    whose official line is 3.0 IP over 19. The substitution narratives around it are
+    garbled too: `Niki Eckert to p for Jua Park.` names a position player who never
+    pitched, and `Rosi del Castillo to p.` repeats the change before it.
+    **Nothing derivable fixes this** — the innings are simply absent from the only
+    complete record the feed has (caveat 8), so the derived pitching lines cannot be made
+    to agree with the official ones and the game quarantines. Reconciliation is doing its
+    job here; the gap is upstream. A pitching line that appears in the boxscore and in no
+    play is the signature to look for.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

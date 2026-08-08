@@ -203,6 +203,15 @@ public static class GameDerivation
                 // The batter's own run; charged to the pitcher who served it.
                 ScoreRun(_play.BatterName, _play.PitcherName, unearned: batterClause.Contains("unearned"), fromRunnerClause: false);
             }
+            else if (ThrownOutStretchingPattern.IsMatch(batterClause))
+            {
+                // "Maggie Foxx singled down the lf line, out at second lf to ss" — the
+                // hit stands and the batter is out stretching it, in one batter clause
+                // rather than the trailing runner clause the out would normally arrive
+                // in (caveat 15). Missing the out leaves the half-inning an out short
+                // for every play after it.
+                Outs(1);
+            }
             else
             {
                 Reached(_play.BatterName);
@@ -229,17 +238,22 @@ public static class GameDerivation
                 if (segment.Length == 0)
                     continue; // One archived play carries an empty narrative (caveat 1).
 
-                if (Match(segment, ScoredPattern) is { } scored)
-                {
-                    var name = scored.Groups["name"].Value;
-                    ScoreRun(name, ResponsiblePitcher(name), unearned: scored.Groups["rest"].Value.Contains("unearned"), fromRunnerClause: true);
-                }
-                else if (Match(segment, StolePattern) is { } stole)
+                // Steals are matched before runs: one clause can carry both — "Jua Park
+                // stole third, scored on an error by c, unearned" — and the lazy name
+                // group of ScoredPattern would otherwise stop at that inner " scored"
+                // and credit the run to "Jua Park stole third,", a name no roster has
+                // (caveat 15). Testing the steal first keeps the name whole.
+                if (Match(segment, StolePattern) is { } stole)
                 {
                     var name = stole.Groups["name"].Value;
                     BattingFor(name).StolenBases++;
-                    if (stole.Groups["base"].Value == "home")
+                    if (stole.Groups["base"].Value == "home" || StoleAndScoredPattern.IsMatch(segment))
                         ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
+                }
+                else if (Match(segment, ScoredPattern) is { } scored)
+                {
+                    var name = scored.Groups["name"].Value;
+                    ScoreRun(name, ResponsiblePitcher(name), unearned: scored.Groups["rest"].Value.Contains("unearned"), fromRunnerClause: true);
                 }
                 else if (Match(segment, CaughtStealingPattern) is { } caught)
                 {
@@ -379,6 +393,10 @@ public static class GameDerivation
         private static readonly Regex ReachedOnErrorPattern = new(@"^.+? reached (?:\w+ )?on an? (?:\w+ )?error\b", RegexOptions.Compiled);
         private static readonly Regex ScoredPattern = new(@"^(?<name>.+?) scored\b(?<rest>.*)$", RegexOptions.Compiled);
         private static readonly Regex StolePattern = new(@"^(?<name>.+?) stole (?<base>second|third|home)\b", RegexOptions.Compiled);
+        /// <summary>A steal the runner scored on, both in one clause (caveat 15).</summary>
+        private static readonly Regex StoleAndScoredPattern = new(@"^.+? stole (?:second|third|home)\b.*, scored\b", RegexOptions.Compiled);
+        /// <summary>The batter out stretching his own hit, in the batter clause (caveat 15).</summary>
+        private static readonly Regex ThrownOutStretchingPattern = new(@", out at (?:first|second|third|home)\b", RegexOptions.Compiled);
         // The third form is a pickoff ruled as caught stealing — "out at second p to 1b,
         // picked off, caught stealing" (caveat 15). It must be spelled out here: the lazy
         // name group would otherwise swallow "… out at second p to 1b, picked off," on its

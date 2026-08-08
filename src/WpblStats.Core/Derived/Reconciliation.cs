@@ -18,6 +18,9 @@ public static class Reconciliation
 
         foreach (var team in new[] { payload.AwayTeam!, payload.HomeTeam! })
         {
+            foreach (var name in team.UnidentifiedPlayers)
+                discrepancies.Add($"Boxscore player '{name}' carries a stat line but no id");
+
             var totals = derived.Teams.Single(t => t.TeamProviderId == team.TeamId);
             CompareTeam(team, totals, discrepancies);
             CompareBatting(team, derived, discrepancies);

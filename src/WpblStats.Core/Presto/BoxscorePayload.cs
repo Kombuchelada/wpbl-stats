@@ -178,8 +178,17 @@ public sealed class BoxscorePayload
             // Bench players who never appeared come through with an empty id and no stat
             // sections; without a provider id there is nothing to upsert, so drop them.
             Players = (team.Players ?? [])
-                .Where(p => !string.IsNullOrEmpty(p.Id) || p.Hitting is not null || p.Pitching is not null)
+                .Where(p => !string.IsNullOrEmpty(p.Id))
                 .Select(ToPlayer)
+                .ToList(),
+            // An id-less entry that *does* carry a stat line is not a bench player but a
+            // provider defect (caveat 9): it appeared with a line we cannot key to
+            // anyone. Dropping it silently would hide a real line, and throwing would
+            // block every later snapshot of the game — so it is carried through as a
+            // reconciliation problem, and the game quarantines until the id arrives.
+            UnidentifiedPlayers = (team.Players ?? [])
+                .Where(p => string.IsNullOrEmpty(p.Id) && (p.Hitting is not null || p.Pitching is not null))
+                .Select(p => p.Name ?? "")
                 .ToList(),
         };
     }
@@ -369,6 +378,14 @@ public sealed class BoxscoreTeam
     public required int Hits { get; init; }
     public required int Errors { get; init; }
     public required IReadOnlyList<BoxscorePlayer> Players { get; init; }
+
+    /// <summary>
+    /// Names of players the provider gave a stat line but no id (docs/api-recon.md
+    /// caveat 9). There is nothing to key their line to, so they are not on
+    /// <see cref="Players"/>; reconciliation reports them, which quarantines the game.
+    /// Normally empty.
+    /// </summary>
+    public IReadOnlyList<string> UnidentifiedPlayers { get; init; } = [];
 }
 
 /// <summary>One player's boxscore entry. Bench players carry neither a batting nor a pitching line.</summary>

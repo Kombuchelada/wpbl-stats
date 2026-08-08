@@ -66,6 +66,61 @@ public sealed class ReconciliationTests
     }
 
     [Fact]
+    public void StealAndScoreInOneClause_CreditBothToTheRunnerWhoseNameOpensIt()
+    {
+        // 2026-08-07 (qik38y6p8336rqzc) put a steal and the run it led to in a single
+        // clause: "Jua Park stole third, scored on an error by c, unearned." Matching
+        // the run first lets the lazy name group stop at that inner " scored" and
+        // credit "Jua Park stole third," — a phantom — so the steal is matched first
+        // (api-recon caveat 15).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260808T015753Z.json")));
+
+        var park = Batting(derived, "Jua Park");
+        Assert.Equal(1, park.StolenBases);
+        Assert.Equal(1, park.Runs);
+        Assert.DoesNotContain(derived.Batting, b => b.PlayerName.Contains("stole"));
+
+        // The run is charged to the pitcher who let Park reach, and it is unearned.
+        var sato = Pitching(derived, "Ayami Sato");
+        Assert.Equal(1, sato.Runs);
+        Assert.Equal(0, sato.EarnedRuns);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void BatterThrownOutStretchingHisHit_KeepsTheHitAndCountsTheOut()
+    {
+        // Same game: "Maggie Foxx singled down the lf line, out at second lf to ss."
+        // The out rides in the batter clause rather than a trailing runner clause, so
+        // missing it leaves the half-inning an out short for every play after it.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260808T015753Z.json")));
+
+        Assert.Equal(2, Batting(derived, "Maggie Foxx").Hits);
+        Assert.Equal(3, Pitching(derived, "Rosi del Castillo").Outs);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void PlayerWithAStatLineButNoId_QuarantinesRatherThanFailingTheSnapshot()
+    {
+        // The corruption here is the provider's own: for twenty-two minutes after the
+        // 2026-08-07 game went final it served Peyton Coria's pitching line with
+        // `id: ""`. Caveat 9's bench-player rule drops id-less entries, but one
+        // carrying a stat line is a defect — parsing must not throw (that would block
+        // every later snapshot of the game) and must not drop it silently.
+        var payload = ArchiveBoxscores.Load(FixturePath("boxscore-corrupted-coria-missing-id.json"));
+
+        Assert.DoesNotContain(payload.AwayTeam!.Players, p => p.Name == "Peyton Coria");
+        Assert.Contains("Peyton Coria", payload.AwayTeam.UnidentifiedPlayers);
+
+        var report = Reconciliation.Reconcile(payload);
+        Assert.False(report.IsClean);
+        Assert.Contains(report.Discrepancies, d => d.Contains("Peyton Coria") && d.Contains("no id"));
+    }
+
+    [Fact]
     public void CorruptedBoxscore_ReportsTheSpecificDiscrepancy()
     {
         // A real payload with one official stat tampered: Gianelloni's hits 3 → 4.
