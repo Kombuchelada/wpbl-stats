@@ -39,15 +39,26 @@ public sealed class CaptureOptions
     /// reconciliation burst that arrives days after it ended (#68). Zero or less turns the
     /// watch off, leaving capture stopping at finality as it did before.
     /// <para>
-    /// Five days covers every arrival observed so far with room to spare — 8als
-    /// reconciled 1.7 days after its final, qk2 within 4 — and the lag is per-game, so
-    /// "nothing yet" never means "nothing coming". The bound is the point: a watch is a
-    /// socket that will be silent for days, which is the dead-socket shape
-    /// <see cref="CaptureAll"/> is kept out of production for, and only a window that
-    /// closes keeps it from accumulating one per game played, forever.
+    /// Twelve days, raised from five on 2026-08-08. Five was set against the arrivals
+    /// known then — 8als reconciled 1.7 days after its final, qk2 within 4 — and 8als
+    /// went on to be revised at <em>+5.40 days</em>, past a window that would have closed
+    /// at five. That revision was cosmetic (a diacritic repair, caveat 7) and every
+    /// substantive change to it landed by +3.37 days, so this is not evidence that
+    /// corrections routinely run long; it is evidence that the observed range is wider
+    /// than the bound drawn around it, and the bound was drawn from two games. Note the
+    /// only reason that arrival was seen at all is capture.py holding a live socket on a
+    /// "Final - Weather Delay" game forever — the bug <see cref="Schedule.IntentFor"/>
+    /// fixes — so five days was never tested by anything that would have caught it.
+    /// </para>
+    /// <para>
+    /// The bound is still the point: a watch is a socket that will be silent for days,
+    /// which is the dead-socket shape <see cref="CaptureAll"/> is kept out of production
+    /// for, and only a window that closes keeps it from accumulating one per game played,
+    /// forever. Twelve days of hourly REST snapshots is ~288 objects per game — the price
+    /// of a wider net on the one thing that cannot be re-captured.
     /// </para>
     /// </summary>
-    public double ReconciliationDays { get; init; } = 5;
+    public double ReconciliationDays { get; init; } = 12;
 
     /// <summary>
     /// Seconds between REST boxscore snapshots of a game being watched for reconciliation.

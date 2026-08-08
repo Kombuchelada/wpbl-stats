@@ -157,6 +157,11 @@ verify_holds() {
 # $1 is the suffix, and is omitted for the success ping — hence `${1:-}` rather
 # than `$1`, which `set -u` turns into a failure at the exact moment the script
 # is reporting that it succeeded.
+#
+# $2 is an optional body, POSTed and kept by healthchecks.io as the ping's log,
+# which is what the notification quotes. Only worth sending when the job has
+# something to say beyond "it ran" — reconciliation-check.sh names the games it
+# found. Omitting it sends the same bare GET the other two switches always have.
 heartbeat() {
     local url="${HEARTBEAT_URL:-}"
     if [ -z "$url" ]; then
@@ -170,6 +175,12 @@ heartbeat() {
     # A dry run must not touch the switch: it reports a start it will never
     # finish, which reads as "the nightly pull is overdue" to whoever is paged.
     [ "${DRY_RUN:-0}" != "1" ] || return 0
-    curl -fsS -m 10 --retry 3 -o /dev/null "${url%/}${1:-}" \
+    # Built as an empty array and only then filled: `("${2:+--data-raw}")` looks
+    # equivalent and is not — with no body it yields a one-element array holding
+    # an empty string, which curl reads as a second, empty URL and rejects,
+    # taking the two switches that never pass a body down with it.
+    local body=()
+    [ -z "${2:-}" ] || body=(--data-raw "$2")
+    curl -fsS -m 10 --retry 3 -o /dev/null ${body[@]+"${body[@]}"} "${url%/}${1:-}" \
         || log "WARNING: dead-man's-switch ping '${1:-success}' did not land"
 }

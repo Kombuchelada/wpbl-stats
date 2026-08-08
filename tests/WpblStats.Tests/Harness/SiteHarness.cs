@@ -27,6 +27,12 @@ public sealed class SiteHarness : IAsyncDisposable
     private HttpClient _client = null!;
     private ServerLogCapture _logs = null!;
 
+    /// <summary>
+    /// Every error the site has logged since it started. Exposed so a test can assert on
+    /// what was logged and — the reason this exists — on what was logged only *once*.
+    /// </summary>
+    public IReadOnlyList<string> Errors => _logs.Errors;
+
     private SiteHarness(string connectionString, string archiveRoot, Action<IServiceCollection>? configureServices)
     {
         _connectionString = connectionString;
@@ -132,8 +138,12 @@ public sealed class SiteHarness : IAsyncDisposable
     {
         var payload = BoxscorePayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        await IngestAsync(db => new BoxscoreIngestor(db)
-            .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
+        // With the host's own logger, not the null default: what this ingestor logs —
+        // a quarantine arriving, a quarantine lifting — is behaviour, and a test can
+        // only assert on it if the lines reach ServerLogCapture like they do in production.
+        await IngestAsync((db, services) =>
+            new BoxscoreIngestor(db, services.GetRequiredService<ILogger<BoxscoreIngestor>>())
+                .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
     }
 
     /// <summary>
@@ -205,10 +215,13 @@ public sealed class SiteHarness : IAsyncDisposable
     /// a second one opened alongside it: connections pooled outside the host outlive it,
     /// and the container every test shares has a connection limit (issue #56).
     /// </summary>
-    private async Task IngestAsync(Func<WpblDbContext, Task> ingest)
+    private Task IngestAsync(Func<WpblDbContext, Task> ingest) =>
+        IngestAsync((db, _) => ingest(db));
+
+    private async Task IngestAsync(Func<WpblDbContext, IServiceProvider, Task> ingest)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        await ingest(scope.ServiceProvider.GetRequiredService<WpblDbContext>());
+        await ingest(scope.ServiceProvider.GetRequiredService<WpblDbContext>(), scope.ServiceProvider);
     }
 
     private static Task<string> ReadFixtureAsync(string fixtureFileName) =>

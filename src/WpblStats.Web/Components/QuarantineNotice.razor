@@ -1,0 +1,60 @@
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Data
+@inject IServiceScopeFactory Scopes
+@inject ILogger<QuarantineNotice> Logger
+
+@* The footer's standing disclosure that season totals are not simply "every game
+   played". A reader comparing our numbers against someone else's needs to know a game
+   can be held back, and needs it wherever they are rather than only on /about. *@
+<p data-quarantine-notice>
+    @if (_quarantined > 0)
+    {
+        <text>
+            @(_quarantined == 1 ? "One game is" : $"{_quarantined} games are") currently
+            excluded from season totals and leaderboards — the play-by-play disagrees with
+            the official boxscore.
+        </text>
+    }
+    else
+    {
+        <text>
+            Season totals exclude any game whose play-by-play disagrees with the official
+            boxscore@(_quarantined == 0 ? "; none are excluded right now" : "").
+        </text>
+    }
+    <a href="/quarantine">Quarantined games</a>.
+</p>
+
+@code {
+    /// <summary>Null when the count could not be read — the notice then claims nothing.</summary>
+    private int? _quarantined;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Its own scope, not the request's injected WpblDbContext. This renders in
+            // the layout, so it renders *alongside* the page component and Blazor has
+            // both OnInitializedAsync calls in flight at once; sharing the request's
+            // scoped context means two concurrent operations on one DbContext, which
+            // throws whenever the page's own query has not already finished. It fails
+            // with connection-pool warmth rather than reliably — the shape of #56.
+            // Scope-per-unit-of-work, as WpblDatabase does it.
+            await using var scope = Scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
+
+            // Same in-memory filter as /quarantine: the season is ~32 games, and a
+            // list-count predicate is not worth teaching the provider to translate.
+            var games = await db.Games.AsNoTracking().Select(g => g.QuarantineReasons).ToListAsync();
+            _quarantined = games.Count(reasons => reasons.Count > 0);
+        }
+        catch (Exception ex)
+        {
+            // This renders in the layout, so it renders on /Error too. A footer note is
+            // not worth failing a page over — least of all the page that exists to be
+            // shown when something else already failed. Degrade to the standing sentence.
+            Logger.LogWarning(ex, "Could not count quarantined games for the footer notice");
+            _quarantined = null;
+        }
+    }
+}

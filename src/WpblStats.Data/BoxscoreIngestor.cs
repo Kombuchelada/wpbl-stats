@@ -67,7 +67,7 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
         await UpsertPlaysAsync(game, payload, cancellationToken);
         await UpsertTrackingActivitiesAsync(game, payload, snapshotKey, cancellationToken);
-        await DeriveAndReconcileAsync(game, payload, players, cancellationToken);
+        await DeriveAndReconcileAsync(game, payload, players, snapshotKey, cancellationToken);
 
         // Lines the newest snapshot no longer contains are stale corrections.
         db.BattingLines.RemoveRange(battingLines.Values);
@@ -94,18 +94,33 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
     /// corrected snapshot reconciles.
     /// </summary>
     private async Task DeriveAndReconcileAsync(
-        Game game, BoxscorePayload payload, Dictionary<string, Player> players, CancellationToken cancellationToken)
+        Game game, BoxscorePayload payload, Dictionary<string, Player> players, string snapshotKey,
+        CancellationToken cancellationToken)
     {
         DerivedGame? derived = null;
         if (GameStatus.IsFinal(payload.GameStatus))
         {
+            // Read before the assignment below overwrites it: what is worth logging is
+            // the *transition*, not the state. A final game is re-ingested on every
+            // snapshot the reconciliation watch takes — hourly, for as many days as
+            // Capture__ReconciliationDays — so logging the state would repeat one
+            // quarantine a few hundred times and bury the night it happened.
+            var wasQuarantined = game.IsQuarantined;
+
             var report = Reconciliation.Reconcile(payload);
             game.QuarantineReasons = report.Discrepancies.ToList();
             derived = report.IsClean ? report.Derived : null;
-            if (!report.IsClean)
+
+            if (!report.IsClean && !wasQuarantined)
                 logger?.LogError(
                     "Game {GameId} QUARANTINED — derived totals disagree with the official boxscore: {Discrepancies}",
                     game.ProviderId, string.Join("; ", report.Discrepancies));
+            else if (report.IsClean && wasQuarantined)
+                // The recovery the nightly sweep exists to stop waiting for, and the
+                // only record that it happened: nothing else marks a game going quiet.
+                logger?.LogInformation(
+                    "Game {GameId} reconciles again — quarantine lifted by snapshot {SnapshotKey}",
+                    game.ProviderId, snapshotKey);
         }
         else
         {

@@ -49,6 +49,66 @@ public sealed class QuarantineTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task TheFooterOfEveryPage_CountsTheQuarantinedGamesAndLinksToThem()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(CorruptedBoxscore);
+
+        // Not on /quarantine, where a reader already knows: the notice exists for the
+        // reader comparing a leaderboard against someone else's numbers.
+        var html = await site.GetPageAsync("/leaders/batting");
+
+        var notice = Notice(html);
+        Assert.Contains("One game is", notice);
+        Assert.Contains("href=\"/quarantine\"", notice);
+    }
+
+    [Fact]
+    public async Task TheFooterNotice_ClaimsNothingIsExcludedWhenNothingIs()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        var html = await site.GetPageAsync("/leaders/batting");
+
+        var notice = Notice(html);
+        Assert.Contains("none are excluded right now", notice);
+        Assert.Contains("href=\"/quarantine\"", notice);
+    }
+
+    [Fact]
+    public async Task AQuarantineIsLoggedOnceWhenItHappens_NotOnEveryLaterSnapshot()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+
+        // The reconciliation watch re-ingests a final game hourly for as many days as
+        // the window is long. Logging the quarantine *state* would repeat one event a
+        // few hundred times and bury the night it happened, so only the transition is
+        // logged — the same snapshot arriving again says nothing new.
+        await site.IngestBoxscoreAsync(CorruptedBoxscore, snapshotKey: "rest/boxscore/x/1.json");
+        await site.IngestBoxscoreAsync(CorruptedBoxscore, snapshotKey: "rest/boxscore/x/2.json");
+        await site.IngestBoxscoreAsync(CorruptedBoxscore, snapshotKey: "rest/boxscore/x/3.json");
+
+        var quarantineErrors = site.Errors.Count(e => e.Contains("QUARANTINED", StringComparison.Ordinal));
+        Assert.Equal(1, quarantineErrors);
+
+        // Still quarantined, for all that it only said so once.
+        Assert.Contains("data-quarantined-game-id", await site.GetPageAsync("/quarantine"));
+    }
+
+    /// <summary>The footer's quarantine paragraph, so a failure quotes what it said.</summary>
+    private static string Notice(string html)
+    {
+        var start = html.IndexOf("<p data-quarantine-notice>", StringComparison.Ordinal);
+        Assert.True(start >= 0, "No footer quarantine notice was rendered.");
+        var end = html.IndexOf("</p>", start, StringComparison.Ordinal);
+        return html[start..(end + 4)];
+    }
+
+    [Fact]
     public async Task CorrectedSnapshot_LiftsTheQuarantine()
     {
         await using var site = await SiteHarness.StartAsync(postgres);

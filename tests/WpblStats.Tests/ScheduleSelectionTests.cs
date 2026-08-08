@@ -95,10 +95,16 @@ public sealed class ScheduleSelectionTests
         // tracking into an empty room. A ghost entry is indistinguishable from one in the
         // payload, so both are watched: a ghost costs a quiet socket for a few days.
         var theNextDay = DateTimeOffset.Parse("2026-08-03T18:00:00Z").ToUniversalTime();
-        var theFollowingWeek = DateTimeOffset.Parse("2026-08-10T00:00:00Z").ToUniversalTime();
+
+        // Measured off the configured window rather than a date of its own: this asserts
+        // that the watch *closes*, which is the property, and raising
+        // ReconciliationDays must not read as a broken test.
+        var start = (await ScheduledGamesAsync())
+            .Single(game => game.GameId == "gnja1cz7onrn3lmt").ScheduledStart!.Value;
+        var afterTheWindow = start + ReconciliationWindow + TimeSpan.FromDays(1);
 
         Assert.Equal(CaptureIntent.Reconciliation, await IntentAsync("gnja1cz7onrn3lmt", theNextDay));
-        Assert.Equal(CaptureIntent.None, await IntentAsync("gnja1cz7onrn3lmt", theFollowingWeek));
+        Assert.Equal(CaptureIntent.None, await IntentAsync("gnja1cz7onrn3lmt", afterTheWindow));
     }
 
     [Fact]

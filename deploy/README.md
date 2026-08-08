@@ -15,6 +15,7 @@ what follows is the procedure.
 | `docker-compose.capture.yml` | Capture, alone, in a compose project of its own. Never deployed by CI. |
 | `capture.env.example` | Template for `/etc/wpbl/capture.env` — capture's read-write Spaces key and its dead-man's-switch URL, root-only. |
 | `capture.sh` | One commit's capture onto the box, by hand, as root, at an hour with no game on. |
+| `reconciliation.env.example` | Template for `/etc/wpbl/reconciliation.env` — the nightly reconciliation sweep's switch URL and window, root-only. |
 | [`RECOVERY.md`](RECOVERY.md) | Where the dumps are and how to restore one. Read it before an emergency, not during. |
 | [`MONITORING.md`](MONITORING.md) | What watches what, and the two accounts a human still has to create. |
 | [`ANALYTICS.md`](ANALYTICS.md) | Who visits, and how we know: the origin access log, the nightly pull to Homelab, and what only Cloudflare can answer. |

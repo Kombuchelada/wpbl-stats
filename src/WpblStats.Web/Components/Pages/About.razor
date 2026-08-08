@@ -25,10 +25,33 @@
         and can be rebuilt from it at any time. Every stat on the site traces back to a
         specific captured response.
     </p>
+    <h2>How a game is checked, and what happens when it fails</h2>
     <p>
-        When a game's numbers don't add up — a box score whose official totals disagree
-        with the sum of its own plays — the game is <a href="/quarantine">quarantined</a>
-        and held out of season totals rather than published wrong.
+        The official box score leaves out any stat that is zero, so the play-by-play is
+        the only complete record of a game. Every stat line here is rebuilt from that
+        play-by-play, play by play, and then checked against the official totals the feed
+        publishes for the same game. The two have to agree exactly. If they don't — a
+        pitcher credited with more outs than the plays account for, a run charged to
+        nobody — the game is <a href="/quarantine">quarantined</a>: its rebuilt lines are
+        dropped and it is held out of season totals and leaderboards rather than published
+        wrong. Its box score stays up, showing the league's official numbers, and the
+        <a href="/quarantine">quarantine page</a> lists exactly which figures disagree.
+    </p>
+    <p>
+        A quarantine is usually temporary. The league's feed keeps revising a game for
+        days after it ends — corrections arrive, and a game that failed the check on the
+        night is often reconciled by itself a day or two later, at which point it rejoins
+        the season totals automatically. So for a period after each game we keep listening
+        and keep re-checking.
+    </p>
+    <p>
+        If that period ends and the official numbers still haven't been corrected, the
+        game stops waiting on the league and is corrected by hand instead: we work out
+        what the play-by-play actually says, fix it against the recorded data, and return
+        the game to the season totals. Nothing is left permanently excluded because the
+        feed had a bad night. Any game corrected this way is still reconciled against the
+        official totals — a hand correction changes how the record is read, never what it
+        is allowed to say.
     </p>
     <p>
         Player portraits and biographical details come from the league's site and are
