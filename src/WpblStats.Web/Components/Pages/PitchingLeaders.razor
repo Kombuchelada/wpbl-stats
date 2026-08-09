@@ -1,5 +1,6 @@
 @page "/leaders/pitching"
 @using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Derived
 @using WpblStats.Core.Domain
 @using WpblStats.Data
 @inject WpblDbContext Db
@@ -42,8 +43,15 @@
         <tbody>
             @foreach (var row in _rows)
             {
+                var shortBy = _withheld.ForPlayer(row.PlayerId);
                 <tr data-leaderboard-player-id="@row.Player!.ProviderId">
-                    <td><a href="/players/@row.Player!.ProviderId">@Display.PlayerLabel(row.Player!)</a></td>
+                    <td>
+                        <a href="/players/@row.Player!.ProviderId">@Display.PlayerLabel(row.Player!)</a>
+                        @if (shortBy.Count > 0)
+                        {
+                            <WithheldRowMarker Games="shortBy" />
+                        }
+                    </td>
                     @foreach (var column in Columns.Skip(1))
                     {
                         <td>@column.Cell(row)</td>
@@ -53,6 +61,9 @@
         </tbody>
     </table>
 </StatTable>
+
+<LeaderboardWithheldNote PlayersShort="PlayersShort" PlayersAbsent="_playersAbsent"
+                         Games="WithheldLine.Games(_withheld.Lines)" />
 
 <StatLegend Keys="LegendKeys" />
 
@@ -90,6 +101,23 @@
     private bool _descending;
     private IReadOnlyList<SeasonPitchingLine> _rows = [];
 
+    /// <summary>
+    /// Every pitching line the site could not prove, across the seasons this board renders
+    /// (#81). The pitching counterpart of the batting board's, and the hole is wider here:
+    /// a season pitching total is a handful of starts, so one withheld game is a large
+    /// fraction of a row.
+    /// </summary>
+    private WithheldSeason _withheld = WithheldSeason.None;
+
+    /// <summary>
+    /// Pitchers with a withheld line and no season line at all, so no row here can carry
+    /// the disclosure. Counted before qualification filters the board — a pitcher kept off
+    /// by the innings threshold is a different thing, and #82's.
+    /// </summary>
+    private int _playersAbsent;
+
+    private int PlayersShort => _rows.Count(row => _withheld.ForPlayer(row.PlayerId).Count > 0);
+
     protected override async Task OnInitializedAsync()
     {
         _sort = Columns.FirstOrDefault(c => c.Key == SortKey) ?? Columns.First(c => c.Key == "era");
@@ -104,6 +132,10 @@
             .Include(l => l.Player)
             .Include(l => l.Team)
             .ToListAsync();
+
+        _withheld = await WithheldLines.ForSeasonsAsync(
+            Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Pitching);
+        _playersAbsent = _withheld.PlayerIds.Except(lines.Select(l => l.PlayerId)).Count();
 
         if (!ShowAll)
         {

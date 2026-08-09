@@ -1,0 +1,36 @@
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+
+@* A game log row for an appearance whose line was withheld — the game, the opponent, and
+   dashes where the numbers would have been (#81). The log is the only surface that can
+   name the specific game, and this puts the disclosure exactly where the missing thing
+   would have stood, in date order with everything around it.
+
+   It carries no figures on purpose. We hold the official line for this appearance, so
+   filling these cells from it looks free — but the official line omits every zero-valued
+   stat (api-recon caveat 8), it is not the same kind of thing as the rebuilt lines above
+   and below it, and printing it here would publish as proven a line we have just said we
+   could not prove (ADR-0005). *@
+<tr data-log-withheld-game-id="@Line.Game.ProviderId">
+    <td><a href="/games/@Line.Game.ProviderId"><GameTime Start="Line.Game.ScheduledStart" /></a></td>
+    <td>
+        @Display.OpponentLabel(Line.Game, Line.TeamId)
+        <a class="withheld-marker" href="@Display.QuarantineHref([Line.Game])">withheld</a>
+    </td>
+    @foreach (var _ in Enumerable.Range(0, StatColumns))
+    {
+        <td>—</td>
+    }
+</tr>
+
+@code {
+    /// <summary>
+    /// The line that is missing. It carries the team she played this game for rather than
+    /// the one her season line names, so the opponent reads the way the rows around it do
+    /// even for a player who changed teams mid-season.
+    /// </summary>
+    [Parameter] public required WithheldLine Line { get; set; }
+
+    /// <summary>How many stat columns follow the opponent — the row has to keep the grid.</summary>
+    [Parameter] public required int StatColumns { get; set; }
+}

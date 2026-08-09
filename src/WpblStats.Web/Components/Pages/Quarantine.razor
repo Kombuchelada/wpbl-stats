@@ -1,49 +1,98 @@
 @page "/quarantine"
 @using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Curation
+@using WpblStats.Core.Derived
 @using WpblStats.Core.Domain
 @using WpblStats.Data
 @inject WpblDbContext Db
 
-<PageTitle>Quarantined games</PageTitle>
-<PageMetadata Title="Quarantined games"
-              Description="Operator view: games whose derived totals disagree with the official boxscore."
+<PageTitle>Withheld stat lines — WPBL stats</PageTitle>
+<PageMetadata Title="Withheld stat lines"
+              Description="Which WPBL stat lines this site could not prove against the official box score, what went wrong in each game, and whose season totals are short as a result."
               Path="/quarantine" />
 
-<h1>Quarantined games</h1>
+<h1>Withheld stat lines</h1>
 
-<p>
-    A game is quarantined when its play-by-play-derived totals disagree with the official
-    boxscore. Quarantined games are excluded from season aggregates and leaderboards
-    until a corrected snapshot reconciles.
+@* A reference page, so it opens with a line of orientation (CONTEXT.md): a reader arrives
+   here from a marker under someone's season total, having been told a number is short and
+   not what that means. It stopped being the operator view it called itself the moment
+   player pages started sending readers to it (#81). *@
+<p class="page-intro">
+    Every stat line on this site is rebuilt from a game's play-by-play and then checked
+    against the league's official box score. The two have to agree exactly; what does not
+    agree is withheld rather than published, which keeps it out of season totals,
+    leaderboards and team pages. The game's own box score still shows the league's official
+    numbers throughout. Below is every game currently holding a line back — what went wrong
+    in it, whose numbers are short because of it, and the figures that disagree.
 </p>
 
 @if (_games.Count == 0)
 {
-    <p data-quarantine-empty>No quarantined games — every final game reconciles.</p>
+    <p data-quarantine-empty>Nothing is withheld — every final game reconciles.</p>
 }
 else
 {
     @foreach (var game in _games)
     {
-        <section data-quarantined-game-id="@game.ProviderId">
+        var withheld = Withheld(game);
+
+        @* The id is the link target — /quarantine#qik38y6p8336rqzc is what a season
+           marker links to — and is separate from the data attribute beside it, which is a
+           test hook and not a thing to point a URL at (docs/agents/styling.md). *@
+        <section id="@game.ProviderId" data-quarantined-game-id="@game.ProviderId">
             <h2>
                 <a href="/games/@game.ProviderId">
                     @Display.TeamLabel(game.AwayTeam) at @Display.TeamLabel(game.HomeTeam),
                     <GameTime Start="game.ScheduledStart" />
                 </a>
             </h2>
-            <ul>
-                @foreach (var reason in game.QuarantineReasons)
-                {
-                    <li>@Display.Prose(reason)</li>
-                }
-            </ul>
+
+            @* The cause first, in plain English, because it is what a reader came for. It
+               explains and never corrects: no number on this page moves because of what is
+               written here, and a well-explained line stays withheld (ADR-0005). *@
+            <p data-quarantine-cause>@QuarantineCauses.Explain(game.ProviderId, game.QuarantineReasons)</p>
+
+            @* Named, because a reader arriving from a player's page came here to find her
+               and a list of comparison strings is not somewhere anyone can find anybody. *@
+            @if (withheld.Count > 0)
+            {
+                <p>Lines this game is holding back:</p>
+                <ul data-quarantine-players="@withheld.Count">
+                    @foreach (var line in withheld)
+                    {
+                        <li>
+                            <a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a>
+                            — @Display.FamilyLabel(line.Family)
+                        </li>
+                    }
+                </ul>
+            }
+
+            @* The raw comparisons the site made, kept and demoted: they are the evidence
+               for the sentence above rather than an explanation anyone can read cold. *@
+            <details data-quarantine-evidence="@game.QuarantineReasons.Count">
+                <summary>The figures that disagree (@game.QuarantineReasons.Count)</summary>
+                <ul>
+                    @foreach (var reason in game.QuarantineReasons)
+                    {
+                        <li>@Display.Prose(reason)</li>
+                    }
+                </ul>
+            </details>
         </section>
     }
 }
 
 @code {
     private IReadOnlyList<Game> _games = [];
+
+    /// <summary>
+    /// Who each listed game leaves short, in reading order. Held per game because that is
+    /// how the page is grouped — the game is the unit of cause, and the players are what a
+    /// reader arriving from one of their pages is looking for.
+    /// </summary>
+    private IReadOnlyDictionary<int, IReadOnlyList<WithheldLine>> _withheld =
+        new Dictionary<int, IReadOnlyList<WithheldLine>>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -55,5 +104,18 @@ else
             .OrderBy(g => g.ScheduledStart)
             .ToListAsync();
         _games = games.Where(g => g.IsQuarantined).ToList();
+
+        _withheld = (await WithheldLines.ForGamesAsync(Db, _games))
+            .Where(line => line.Player is not null)
+            .GroupBy(line => line.Game.Id)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<WithheldLine>)group
+                    .OrderBy(line => Display.PlayerLabel(line.Player!), StringComparer.Ordinal)
+                    .ThenBy(line => line.Family)
+                    .ToList());
     }
+
+    private IReadOnlyList<WithheldLine> Withheld(Game game) =>
+        _withheld.GetValueOrDefault(game.Id, []);
 }

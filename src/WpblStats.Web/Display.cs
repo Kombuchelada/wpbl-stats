@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Components;
 using WpblStats.Core.Curation;
+using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 
 namespace WpblStats.Web;
@@ -97,11 +98,40 @@ public static class Display
     /// </summary>
     public static string Games(int count) => count == 1 ? "one game" : $"{count} games";
 
+    /// <summary>
+    /// A count of withheld stat lines, spelled the same way as <see cref="Games"/>. A team
+    /// total sums lines rather than games, so two players held out of one game is two holes
+    /// in it — saying "one game" there would understate what the column is short.
+    /// </summary>
+    public static string Lines(int count) => count == 1 ? "one line" : $"{count} lines";
+
+    /// <summary>
+    /// A count of players, for a leaderboard saying how many of its rows are short and how
+    /// many players it cannot show at all.
+    /// </summary>
+    public static string Players(int count) => count == 1 ? "one player" : $"{count} players";
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId
             ? $"vs {TeamLabel(game.AwayTeam)}"
             : $"at {TeamLabel(game.HomeTeam)}";
+
+    /// <summary>
+    /// Which of a player's two lines something is about, in the glossary's own word
+    /// (CONTEXT.md, "Stat family").
+    /// </summary>
+    public static string FamilyLabel(StatFamily family) =>
+        family == StatFamily.Batting ? "batting" : "pitching";
+
+    /// <summary>
+    /// Where a disclosure sends a reader: the section for the one game that explains it, or
+    /// the list when several do. Shared because every marker and note on the site makes the
+    /// same choice, and a deep link that stopped matching <c>/quarantine</c>'s section ids
+    /// would fail silently — the page would simply open at the top.
+    /// </summary>
+    public static string QuarantineHref(IReadOnlyList<Game> games) =>
+        games.Count == 1 ? $"/quarantine#{games[0].ProviderId}" : "/quarantine";
 
     /// <summary>A stat-table cell; bold marks a league lead, Baseball-Reference style.</summary>
     public static MarkupString StatCell(string text, bool isLeagueLead) =>

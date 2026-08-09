@@ -13,6 +13,8 @@ public sealed class QuarantineTests(PostgresFixture postgres)
     // its derived totals cannot reconcile.
     private const string CorruptedBoxscore = "boxscore-corrupted-gianelloni-hits.json";
 
+    private const string GianelloniId = "v3d0akr1chosb9hc";
+
     [Fact]
     public async Task MismatchedGame_IsQuarantinedAndListedWithItsDiscrepancy()
     {
@@ -33,6 +35,37 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         // skip entirely: a tripwire on the response, which streaming rendering trips every
         // time.
         Assert.DoesNotContain("data-quarantine-empty", html);
+    }
+
+    [Fact]
+    public async Task AListedGame_ExplainsItselfAboveTheEvidenceAndNamesWhoIsShort()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(CorruptedBoxscore);
+
+        var html = await site.GetPageAsync("/quarantine");
+        var section = Section(html);
+
+        // A section a marker under someone's season total can link straight to. The id is
+        // the link target; the data attribute beside it is a test hook and not a URL.
+        Assert.Contains($"id=\"{GameId}\"", section);
+
+        // The cause comes first and in prose. This game's discrepancy is a bare comparison,
+        // which carries no cause — so the page says that rather than inventing one.
+        var cause = section.IndexOf("data-quarantine-cause", StringComparison.Ordinal);
+        var evidence = section.IndexOf("data-quarantine-evidence", StringComparison.Ordinal);
+        Assert.True(cause >= 0 && cause < evidence, "The cause must be rendered above the evidence.");
+        Assert.Contains("has not been established", section);
+
+        // Named, so a reader who arrived from Gianelloni's page finds her — and told which
+        // of her two lines it is, because the other one published.
+        Assert.Contains("data-quarantine-players=\"1\"", section);
+        Assert.Contains($"/players/{GianelloniId}", section);
+        Assert.Contains("batting", section);
+
+        // The raw comparisons are kept, demoted beneath the explanation.
+        Assert.Contains("derived 3, boxscore 4", section);
     }
 
     [Fact]
@@ -101,6 +134,15 @@ public sealed class QuarantineTests(PostgresFixture postgres)
 
         // Still quarantined, for all that it only said so once.
         Assert.Contains("data-quarantined-game-id", await site.GetPageAsync("/quarantine"));
+    }
+
+    /// <summary>The page's section for the one listed game, so a failure quotes that game only.</summary>
+    private static string Section(string html)
+    {
+        var start = html.IndexOf("<section", StringComparison.Ordinal);
+        Assert.True(start >= 0, "No quarantined-game section was rendered.");
+        var end = html.IndexOf("</section>", start, StringComparison.Ordinal);
+        return html[start..(end + 10)];
     }
 
     /// <summary>The footer's quarantine paragraph, so a failure quotes what it said.</summary>

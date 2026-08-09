@@ -35,6 +35,9 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
     private const string WhitmoreId = "5htcb87cbshse09e";
     private const string GianelloniId = "v3d0akr1chosb9hc";
 
+    /// <summary>Whitmore's team, so a team table can be asked what her withheld start cost it.</summary>
+    private const string SanFranciscoId = "vhubhz8li07tmgq8";
+
     /// <summary>The clean SF@BOS final, then the rematch whose one disagreement is Whitmore's pitching.</summary>
     private static async Task<SiteHarness> StartWithRematchAsync(PostgresFixture postgres)
     {
@@ -80,11 +83,139 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
         Assert.Contains("data-season-pitching-withheld=\"1\"", html);
         Assert.Contains("one game", html);
 
-        // And it says it once, about that table only. Her batting is complete across both
-        // games and provably so; a second marker anywhere on the page would be claiming
-        // otherwise, which is the asymmetry this is a marker for rather than a banner.
-        Assert.Single(Regex.Matches(html, "-withheld"));
+        // And nothing on her batting side says anything at all. It is complete across both
+        // games and provably so; a marker over it would be claiming otherwise, which is the
+        // asymmetry this is a per-table marker for rather than a page banner.
+        Assert.DoesNotContain("data-season-batting-withheld", html);
+        Assert.DoesNotContain("withheld", HtmlAssert.Table(html, "data-batting-log"));
         Assert.Equal("2", HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-batting"))[0]);
+    }
+
+    [Fact]
+    public async Task AWithheldAppearance_StandsInItsOwnPlaceInTheGameLog()
+    {
+        await using var site = await StartWithRematchAsync(postgres);
+
+        var log = HtmlAssert.Table(await site.GetPageAsync($"/players/{WhitmoreId}"), "data-pitching-log");
+        var row = HtmlAssert.TableRow(log, "data-log-withheld-game-id", RematchGameId);
+        var cells = HtmlAssert.Cells(row);
+
+        // Date, opponent, and then nothing. We hold her official line for that game — the
+        // tampered one this fixture exists for — and putting any of it here would publish
+        // as rebuilt a figure the page has just said could not be rebuilt.
+        Assert.All(cells.Skip(2), cell => Assert.Equal("—", cell));
+        Assert.Contains("withheld", cells[1]);
+        Assert.Contains($"/quarantine#{RematchGameId}", row);
+
+        // In date order among the games it sits between, which is the whole reason it is a
+        // row rather than a sentence: the gap is where a reader looks for the game.
+        Assert.Equal(
+            [SfBosGameId, RematchGameId],
+            Regex.Matches(log, "data-log(?:-withheld)?-game-id=\"([^\"]+)\"")
+                .Select(match => match.Groups[1].Value));
+    }
+
+    [Fact]
+    public async Task ATeamTotalShortALine_SaysSoUnderTheTableItIsShortOn()
+    {
+        await using var site = await StartWithRematchAsync(postgres);
+
+        // Whitmore pitches for San Francisco, so the rematch costs their pitching column
+        // one line and their batting column nothing.
+        var html = await site.GetPageAsync($"/teams/{SanFranciscoId}");
+
+        Assert.Contains("data-team-pitching-withheld=\"1\"", html);
+        Assert.Contains("one line", html);
+        Assert.Contains($"/quarantine#{RematchGameId}", html);
+        Assert.DoesNotContain("data-team-batting-withheld", html);
+    }
+
+    [Fact]
+    public async Task ALeaderboard_MarksTheRowsThatAreShortAndCountsThePlayersItCannotShow()
+    {
+        await using var site = await StartWithRematchAsync(postgres);
+
+        var pitching = await site.GetPageAsync("/leaders/pitching?players=all");
+        var row = HtmlAssert.TableRow(pitching, "data-leaderboard-player-id", WhitmoreId);
+
+        // Her row is on the board and short one game, and the board says the order it is
+        // presenting depends on that. Nobody is missing outright: her other start proved.
+        Assert.Contains("data-row-withheld=\"1\"", row);
+        Assert.Contains($"/quarantine#{RematchGameId}", row);
+        Assert.Contains("data-leaderboard-withheld=\"1\"", pitching);
+        Assert.Contains("data-leaderboard-absent=\"0\"", pitching);
+
+        // The batting board is built from the same two games and is complete, so it claims
+        // nothing — the two families are disclosed independently all the way up.
+        Assert.DoesNotContain("data-leaderboard-withheld", await site.GetPageAsync("/leaders/batting?players=all"));
+    }
+
+    [Fact]
+    public async Task APlayerWithNoLineLeft_IsCountedByTheBoardThatCannotShowHer()
+    {
+        // Gianelloni's only game is the one whose tampered stat is hers, so her batting is
+        // withheld in all of it: no season line, no row, and no row to mark. The count in
+        // the note is the only place on the board she exists.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync("boxscore-corrupted-gianelloni-hits.json");
+
+        var html = await site.GetPageAsync("/leaders/batting?players=all");
+
+        Assert.DoesNotContain($"data-leaderboard-player-id=\"{GianelloniId}\"", html);
+        Assert.Contains("data-leaderboard-absent=\"1\"", html);
+        Assert.Contains("missing from", html);
+
+        // The home strip counts her the same way, and in the other column: she cannot lead
+        // anything and cannot be marked, so a sentence about totals built from fewer games
+        // would not be true of her.
+        var home = await site.GetHomePageAsync();
+        Assert.Contains("data-leaders-withheld=\"0\"", home);
+        Assert.Contains("data-leaders-absent=\"1\"", home);
+    }
+
+    [Fact]
+    public async Task TheLeadersStrip_SaysWhenTheTotalsBehindItAreShort()
+    {
+        await using var site = await StartWithRematchAsync(postgres);
+
+        var html = await site.GetHomePageAsync();
+
+        // One player's total is short, and the strip says so whether or not she is on it:
+        // a league lead is a claim about every line, not only the six shown. She still has
+        // a total to be ranked by, so she is short rather than absent — the two clauses are
+        // counted apart because only one of them can be true of a given player.
+        Assert.Contains("data-leaders-withheld=\"1\"", html);
+        Assert.Contains("data-leaders-absent=\"0\"", html);
+
+        // And it points at the game rather than the list, there being one game to point at.
+        Assert.Contains($"/quarantine#{RematchGameId}", html);
+
+        // The standings are game results rather than derived lines, so nothing there moves.
+        Assert.DoesNotContain("withheld", HtmlAssert.Table(html, "data-standings"));
+    }
+
+    [Fact]
+    public async Task AGameStillBeingPlayed_IsShortOfNothingAnywhere()
+    {
+        // Official lines are written for every snapshot, including a game in progress, so
+        // every player in one has an official line and no derived line beside it. Without
+        // the finality gate the whole site would announce a hole in a game nobody has
+        // finished playing.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-20260803T004813Z.json");
+        await site.IngestBoxscoreAsync("boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json");
+
+        foreach (var path in new[]
+            {
+                "/", "/leaders/batting?players=all", "/leaders/pitching?players=all",
+                $"/players/{WhitmoreId}", $"/teams/{SanFranciscoId}", "/quarantine",
+            })
+        {
+            // On the attribute rather than the word: the footer's standing sentence says
+            // "withheld" on every page of the site, and says nothing about this game.
+            Assert.DoesNotContain("-withheld", await site.GetPageAsync(path));
+        }
     }
 
     [Fact]
@@ -127,7 +258,7 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
                 .ToListAsync();
             Assert.NotEmpty(benched);
 
-            var found = new List<Game>();
+            var found = new List<WithheldLine>();
             foreach (var playerId in benched)
                 found.AddRange(
                     await WithheldLines.ForPlayerAsync(db, playerId, game.SeasonId, StatFamily.Batting));

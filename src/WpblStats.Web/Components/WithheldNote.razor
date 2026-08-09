@@ -1,0 +1,40 @@
+@using WpblStats.Core.Domain
+
+@* What a table is short, said under the table it is short on rather than over the page it
+   sits on (#81). A page-level banner would put a reader's doubt on every number there,
+   including the ones that are complete and provably so — a player's batting can be exact
+   while her pitching is short a start.
+
+   The wording is each caller's, because only the caller knows what a short total costs
+   there. What is shared is the shape: the count stated as fact, the consequence hedged,
+   and a link to the game that explains it. One withheld game deep-links to its own section
+   on /quarantine; several land the reader on the list. *@
+<p class="withheld-note" @attributes="HookAttribute">
+    @ChildContent
+    <a href="@Display.QuarantineHref(Games)">What could not be proved</a>.
+</p>
+
+@code {
+    /// <summary>
+    /// The test hook this note carries, e.g. <c>data-season-pitching-withheld</c>. Named by
+    /// the caller because what a test wants to find is "the marker on *that* table", and
+    /// its value is the count so a test can read the claim rather than restate it.
+    /// </summary>
+    [Parameter] public required string Hook { get; set; }
+
+    /// <summary>The games the note is about — the count, and where the link goes.</summary>
+    [Parameter] public required IReadOnlyList<Game> Games { get; set; }
+
+    /// <summary>
+    /// What the hook reports, when the count that matters is not the number of games —
+    /// a leaderboard counts players, a team table counts lines.
+    /// </summary>
+    [Parameter] public int? Count { get; set; }
+
+    [Parameter] public required RenderFragment ChildContent { get; set; }
+
+    private IReadOnlyDictionary<string, object> HookAttribute => new Dictionary<string, object>
+    {
+        [Hook] = Count ?? Games.Count,
+    };
+}

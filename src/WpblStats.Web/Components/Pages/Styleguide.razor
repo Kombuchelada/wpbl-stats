@@ -105,7 +105,8 @@
         <ul>
             <li class="batting"><a href="/styleguide">AVG</a><a href="/styleguide">Example Leader</a><span>.412</span></li>
             <li class="batting"><a href="/styleguide">HR</a><a href="/styleguide">Example Slugger</a><span>12</span></li>
-            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><span>1.98</span></li>
+            @* The third tile carries the marker a leader whose own total is short gets. *@
+            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><span>1.98</span><a class="withheld-marker" href="/styleguide">short one game</a></li>
         </ul>
     </div>
 </section>
@@ -131,12 +132,28 @@
                     <td>Example Ace</td><td>24.1</td>
                     <td><strong title="League leader">1.98</strong></td><td>31</td>
                 </tr>
+                @* A game log's placeholder row: the appearance, in date order, with
+                   dashes where the numbers it could not prove would have been. *@
+                <tr>
+                    <td>
+                        Example Ace
+                        <a class="withheld-marker" href="/styleguide">withheld</a>
+                    </td>
+                    <td>—</td><td>—</td><td>—</td>
+                </tr>
             </tbody>
         </table>
     </StatTable>
     <p class="withheld-note">
         Excludes one game: her pitching there could not be proved against the official box
         score, so it is withheld. Her rate stats would move if that changes.
+        <a href="/styleguide">What could not be proved</a>.
+    </p>
+    <p class="withheld-note">
+        2 players on this board have season totals built from fewer games than the league
+        has played — their rows are marked. The order here would change if those games
+        reconcile. One player is missing from this board entirely: every line the site
+        could have shown her is withheld.
         <a href="/styleguide">What could not be proved</a>.
     </p>
 </section>

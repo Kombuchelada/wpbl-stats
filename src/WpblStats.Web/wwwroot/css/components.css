@@ -178,6 +178,15 @@
         max-inline-size: 65ch;
     }
 
+    /* The same disclosure where there is no room for a sentence: on a leaderboard row, a
+       leaders-strip tile, or a game log's placeholder. It has to be findable beside the
+       number it qualifies without competing with it, so it reads at the note's size and
+       keeps its link colour — it is the way to the explanation, not a warning sign. */
+    .withheld-marker {
+        font-size: var(--text-sm);
+        white-space: nowrap;
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */

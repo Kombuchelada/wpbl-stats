@@ -1,5 +1,6 @@
 @page "/teams/{TeamId}"
 @using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Derived
 @using WpblStats.Core.Domain
 @using WpblStats.Data
 @inject WpblDbContext Db
@@ -51,6 +52,20 @@
     </table>
 </StatTable>
 
+@if (_battingWithheld.Count > 0)
+{
+    @* Per table, like the player page's: the two families fail independently, and a
+       banner over both would put the complete one under the same doubt. Counts lines
+       rather than games — a team total sums lines, so two players held out of one game
+       leaves two holes in this row. *@
+    <WithheldNote Hook="data-team-batting-withheld" Games="BattingWithheldGames" Count="_battingWithheld.Count">
+        Excludes @Display.Lines(_battingWithheld.Count) from
+        @Display.Games(BattingWithheldGames.Count): they could not be proved against the
+        official box score, so they are withheld. These totals and rates would move if
+        that changes.
+    </WithheldNote>
+}
+
 <StatTable Label="Team pitching">
     <table class="pitching" data-team-pitching>
         <thead>
@@ -74,6 +89,16 @@
         </tbody>
     </table>
 </StatTable>
+
+@if (_pitchingWithheld.Count > 0)
+{
+    <WithheldNote Hook="data-team-pitching-withheld" Games="PitchingWithheldGames" Count="_pitchingWithheld.Count">
+        Excludes @Display.Lines(_pitchingWithheld.Count) from
+        @Display.Games(PitchingWithheldGames.Count): they could not be proved against the
+        official box score, so they are withheld. These totals and rates would move if
+        that changes.
+    </WithheldNote>
+}
 
 <StatLegend Keys="LegendKeys" />
 
@@ -138,6 +163,17 @@
     private SeasonBattingLine _batting = new();
     private SeasonPitchingLine _pitching = new();
 
+    /// <summary>
+    /// The lines these totals are short: a player of this team has an official line for
+    /// the game and the site could not prove its own (#81). Per family, because the two
+    /// tables are summed separately and fail separately.
+    /// </summary>
+    private IReadOnlyList<WithheldLine> _battingWithheld = [];
+    private IReadOnlyList<WithheldLine> _pitchingWithheld = [];
+
+    private IReadOnlyList<Game> BattingWithheldGames => WithheldLine.Games(_battingWithheld);
+    private IReadOnlyList<Game> PitchingWithheldGames => WithheldLine.Games(_pitchingWithheld);
+
     protected override async Task OnInitializedAsync()
     {
         // Team rows are season-scoped and provider team ids recur across seasons.
@@ -201,6 +237,11 @@
             _pitching.Walks += line.Walks;
             _pitching.Strikeouts += line.Strikeouts;
         }
+
+        _battingWithheld = (await WithheldLines.ForSeasonAsync(Db, _team.SeasonId, StatFamily.Batting))
+            .ForTeam(_team.Id);
+        _pitchingWithheld = (await WithheldLines.ForSeasonAsync(Db, _team.SeasonId, StatFamily.Pitching))
+            .ForTeam(_team.Id);
     }
 
     private string ResultLabel(Game game)

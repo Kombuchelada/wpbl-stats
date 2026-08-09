@@ -205,6 +205,14 @@ So the routes out are policy, not parser:
    this game by itself: the ingest ledger never re-reads a snapshot it has already
    ingested (#72), so the stored lines only change when a *new* snapshot arrives or an
    operator deletes the ledger rows and restarts `web`.
+
+   ✅ **Disclosure landed on `impl/81-withheld-disclosure`.** Every surface built from
+   derived lines now says what it is short — season lines, game logs, team totals, both
+   leaderboards, the home strip — and `/quarantine` explains each game in prose above its
+   discrepancies and names the players it leaves short. **This game's note is written**
+   (`QuarantineCauses`, from caveat 24), so a reader who lands on
+   `/quarantine#qik38y6p8336rqzc` is told the relief stint is missing upstream rather than
+   being handed twelve comparison strings. Nothing here changes a number — ADR-0005.
 3. **A manual override** (**#78**) — an operator-supplied correction, provenance-stamped
    and shown as such. This is what the about page already promises and nothing implements.
 4. **Reword the about page** (**#78**) so it stops promising a mechanism that does not

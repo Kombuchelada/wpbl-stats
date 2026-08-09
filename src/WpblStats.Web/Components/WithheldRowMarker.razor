@@ -1,0 +1,16 @@
+@using WpblStats.Core.Domain
+
+@* The mark on a leaderboard row whose total is short. It sits in the player cell rather
+   than in a column of its own: the row is sortable by every stat it shows, and a column
+   that says "incomplete" would be one more thing to sort by rather than a caveat on the
+   number beside it (#81).
+
+   The count is stated as fact — we know exactly how many games are missing. What the note
+   under the table hedges is the consequence, which is the ordering. *@
+<a class="withheld-marker" href="@Display.QuarantineHref(Games)" data-row-withheld="@Games.Count"
+   title="This total excludes @Display.Games(Games.Count) the site could not prove">short @Display.Games(Games.Count)</a>
+
+@code {
+    /// <summary>The games her total is short — never empty; the caller renders nothing instead.</summary>
+    [Parameter] public required IReadOnlyList<Game> Games { get; set; }
+}

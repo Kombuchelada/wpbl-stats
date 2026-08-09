@@ -1,0 +1,45 @@
+@using WpblStats.Core.Domain
+
+@* What a leaderboard is short, under the board it is short on (#81). Two different things
+   are wrong with a board with withheld lines behind it, and a reader needs both: some rows
+   are built from fewer games than they look like, and some players are not on it at all.
+
+   The second is the one no row can carry. A player whose every appearance in a family was
+   withheld has no season line, so she cannot be marked, sorted or found — the only place
+   she exists on this page is in this count.
+
+   Counts as fact, consequence hedged: we know exactly how many players are affected, and
+   nothing about where they would land if their games reconcile. *@
+@if (PlayersShort > 0 || PlayersAbsent > 0)
+{
+    <p class="withheld-note" data-leaderboard-withheld="@PlayersShort" data-leaderboard-absent="@PlayersAbsent">
+        @if (PlayersShort > 0)
+        {
+            <text>
+                @Display.Players(PlayersShort) on this board @(PlayersShort == 1 ? "has a season total" : "have season totals")
+                built from fewer games than the league has played — their rows are marked. The
+                order here would change if those games reconcile.
+            </text>
+        }
+        @if (PlayersAbsent > 0)
+        {
+            <text>
+                @Display.Players(PlayersAbsent) @(PlayersAbsent == 1 ? "is" : "are") missing from
+                this board entirely: every line the site could have shown @(PlayersAbsent == 1 ? "her" : "them")
+                is withheld.
+            </text>
+        }
+        <a href="@Display.QuarantineHref(Games)">What could not be proved</a>.
+    </p>
+}
+
+@code {
+    /// <summary>Players with a row here whose total excludes at least one game.</summary>
+    [Parameter] public required int PlayersShort { get; set; }
+
+    /// <summary>Players with no row at all, because every line of theirs in this family is withheld.</summary>
+    [Parameter] public required int PlayersAbsent { get; set; }
+
+    /// <summary>Every game behind the two counts, so a single one deep-links to its explanation.</summary>
+    [Parameter] public required IReadOnlyList<Game> Games { get; set; }
+}
