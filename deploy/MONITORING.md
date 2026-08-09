@@ -90,13 +90,19 @@ capture stopped, and if the two disagree it alerts about games still being watch
 alerts late about games already past saving. Two settings rather than one because the sweep
 must not need capture's credentials to read a number out of `capture.env`.
 
-**They currently disagree by design, and this is the live gotcha.** The code default became
-12, but CI never deploys capture — the droplet is still running `sha-ca9a603`, whose default
-is 5 — so the installed value is **5**, matching what capture actually does rather than what
-the source says. The next hand-deploy of capture makes it 12 and must change this file in the
-same pass. `docker ps` on the droplet names the running image; the default it carries is
-`CaptureOptions.ReconciliationDays` at that commit. Tracked as **#77**, which carries the
-date the current quarantine makes this urgent.
+Both are **12** as of 2026-08-09, set in one pass: capture deployed onto `sha-5b60661`,
+whose image default is 12, and this file moved 5 → 12 immediately after (#77).
+
+**The trap is that CI never deploys capture**, so the source default and the running one
+drift apart silently — for a day they were 12 and 5. Do not read the window off
+`CaptureOptions.ReconciliationDays` in the working tree. Read the running image from
+`docker ps` on the droplet, then read the default at *that* commit. Any future hand-deploy
+of capture must re-check this file in the same pass.
+
+Verify it behaviourally rather than by tag: after a deploy, `docker compose -p wpbl-capture
+logs` lists every game capture holds a socket on, with its intent. Games past the old bound
+appearing as `capturing (Reconciliation)` is the window actually being longer — that is how
+the 12 was confirmed, with three games six-plus days final back under watch.
 
 ## The nightly access-log pull has no switch, and that is the point
 
