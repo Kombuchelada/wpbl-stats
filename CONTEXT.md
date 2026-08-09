@@ -48,8 +48,16 @@ quarantined game is not hidden — its boxscore still serves the provider's offi
 numbers, and the disagreement is listed for anyone to read. It is a statement about our
 confidence, not about the game: the site would rather say nothing than say something
 wrong.
-_Avoid_: rejected, invalid, failed, excluded (a game is quarantined; only its lines are
-excluded)
+_Avoid_: rejected, invalid, failed, excluded (a game is quarantined; its lines are
+withheld)
+
+**Withheld line**:
+A derived stat line Reconciliation could not prove, so it is not published. The atom is one
+player's batting or pitching in one game — a player's batting may be published while her
+pitching is withheld. A withheld line is not absent data: the official line for it exists
+and the game's boxscore still serves it. What is withheld is our own reconstruction, and
+the site says so wherever a total is short because of one.
+_Avoid_: dropped, suppressed, hidden, missing
 
 ### The site
 

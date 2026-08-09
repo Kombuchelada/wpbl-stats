@@ -453,6 +453,16 @@ findings are folded into §3, §4 and §6.3 above:
   batting side of `qik38y6p8336rqzc`, which #79 cannot reach. The two do not overlap and
   can land in either order. The design work is the marker, not the filter: publishing per
   player leaves a season pitching line silently short a start unless something says so.
+  That marker was grilled out on 2026-08-09 (see the issue comment): #80 keeps
+  `WithheldLines` and one call site, **#81** does the rest.
+- **#81** — the disclosure layer. Tells a reader when the numbers in front of them are
+  short a game, and rewrites `/quarantine` as reader-facing prose over the raw
+  discrepancies. Lands **after** #80. Carries the surface-by-surface map of what is and is
+  not affected — note that the boxscore page and the standings never are.
+- **#82** — `Qualification` measures against team games, and `TeamGames.CountAsync` counts
+  games a player's line was withheld from. Her bar rises while her numerator does not.
+  Pre-existing and live; parked out of both #80 and #81 because fixing it changes published
+  numbers.
 - **#78** — the about page now promises that a game the league never corrects is corrected
   by hand. There is no mechanism behind that sentence yet. Either back it or reword it;
   this repo has form on not over-promising there (`0883e6b`). §4.1 now sets out the three
