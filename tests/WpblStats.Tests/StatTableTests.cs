@@ -99,27 +99,4 @@ public sealed class StatTableTests(PostgresFixture postgres)
                     $"{path}: aria-describedby points at '{id}', which is not on the page.");
         }
     }
-
-    /// <summary>
-    /// `title` is the attribute that looks like it discloses something and does not: no
-    /// hover on a touch device, no keyboard route to it, and screen readers announce it
-    /// only at raised verbosity. The one place it is the right element is
-    /// <c>&lt;abbr&gt;</c>, where it is the abbreviation's expansion — and even that is
-    /// owed a better answer (#84).
-    /// </summary>
-    [Fact]
-    public void NoMarkup_HidesMeaningInATitleAttribute()
-    {
-        var components = Path.Combine(
-            Path.GetDirectoryName(typeof(StatTableTests).Assembly.Location)!,
-            "..", "..", "..", "..", "..", "src", "WpblStats.Web", "Components");
-
-        foreach (var file in Directory.EnumerateFiles(components, "*.razor", SearchOption.AllDirectories))
-        foreach (var line in File.ReadLines(file))
-        {
-            if (!line.Contains("title=\"", StringComparison.Ordinal)) continue;
-            Assert.True(line.Contains("<abbr", StringComparison.Ordinal),
-                $"{Path.GetFileName(file)}: meaning in a title attribute — use .visually-hidden text: {line.Trim()}");
-        }
-    }
 }

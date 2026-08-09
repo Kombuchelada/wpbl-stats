@@ -18,7 +18,7 @@
         @* Same rule as the leaderboard marker: every placeholder row in a log would
            otherwise contribute an identical bare "withheld" to a screen reader's link
            list, naming no game. *@
-        <a class="withheld-marker" href="@Display.QuarantineHref([Line.Game])">withheld<span class="visually-hidden"> — this game's line could not be proved, so it is not shown</span></a>
+        <a class="withheld-marker" href="@Display.QuarantineHref([Line.Game])" data-enhance-nav="false">withheld<span class="visually-hidden"> — this game's line could not be proved, so it is not shown</span></a>
     </td>
     @foreach (var _ in Enumerable.Range(0, StatColumns))
     {

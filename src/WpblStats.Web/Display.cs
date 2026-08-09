@@ -143,7 +143,7 @@ public static class Display
     /// <summary>A stat-table cell; bold marks a league lead, Baseball-Reference style.</summary>
     public static MarkupString StatCell(string text, bool isLeagueLead) =>
         new(isLeagueLead
-            ? $"<strong data-league-lead title=\"League leader\">{WebUtility.HtmlEncode(text)}</strong>"
+            ? $"<strong data-league-lead>{WebUtility.HtmlEncode(text)}</strong>"
             : WebUtility.HtmlEncode(text));
 
     private static string Ordinal(int number) => number switch

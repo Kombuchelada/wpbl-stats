@@ -13,7 +13,7 @@
    at raised verbosity — so anything said only there is said to nobody. And the link names
    its own subject, because a screen reader's list of links is read out of context, where
    forty identical "short 1 game" entries name nothing. *@
-<a class="withheld-marker" href="@Display.QuarantineHref(Games)" data-row-withheld="@Games.Count">short @Display.Games(Games.Count)<span class="visually-hidden"> — @Subject's total excludes @(Games.Count == 1 ? "a game" : "games") the site could not prove</span></a>
+<a class="withheld-marker" href="@Display.QuarantineHref(Games)" data-row-withheld="@Games.Count" data-enhance-nav="false">short @Display.Games(Games.Count)<span class="visually-hidden"> — @Subject's total excludes @(Games.Count == 1 ? "a game" : "games") the site could not prove</span></a>
 
 @code {
     /// <summary>The games her total is short — never empty; the caller renders nothing instead.</summary>

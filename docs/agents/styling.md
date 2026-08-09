@@ -191,6 +191,29 @@ Two rules on the marks themselves:
   the page, read out of context, where forty identical `short 1 game` entries name nothing.
   The visible text stays terse; the subject goes in `.visually-hidden`.
 
+### A link into another page's fragment must opt out of enhanced navigation
+
+`<a href="/quarantine#qik38y6p8336rqzc">` **does not work** under Blazor's enhanced
+navigation. The click is intercepted, the address bar updates, and the target is then
+fetched in a loop and never rendered — measured in a real browser as a hundred requests for
+`/quarantine` in two and a half seconds with the old page still on screen. A long-press
+"open in new tab" works normally, which is what makes it read as a styling bug rather than
+a navigation one.
+
+Any link whose href carries a fragment for a *different* page needs:
+
+```razor
+<a href="@Display.QuarantineHref(Games)" data-enhance-nav="false">
+```
+
+The browser then navigates normally and scrolls to the section, which is the whole point of
+the deep link. A fragment on the *current* page is fine and needs nothing.
+
+`data-enhance-nav` is **Blazor's own attribute, and the documented exception** to
+`data-*` being for tests. It is the only one; anything else in `data-*` is a test hook.
+`LinkPolicyTests` enforces the rule against `Display.QuarantineHref`, which is where every
+one of these links is built.
+
 **A caveat is never a `<details>`.** It is the tidy-looking change someone proposes every
 time, and it is backwards: collapsing a caveat behind a click hides exactly the thing the
 reader needed unprompted, and it contradicts *nothing is hidden at any viewport* above.
