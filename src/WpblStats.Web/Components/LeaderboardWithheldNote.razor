@@ -16,15 +16,15 @@
         @if (PlayersShort > 0)
         {
             <text>
-                @Display.Players(PlayersShort) on this board @(PlayersShort == 1 ? "has a season total" : "have season totals")
-                built from fewer games than the league has played — their rows are marked. The
+                @Display.PlayersLeading(PlayersShort) on this board @(PlayersShort == 1 ? "has a season total" : "have season totals")
+                built from fewer games than the league has played — @(PlayersShort == 1 ? "her row is" : "their rows are") marked. The
                 order here would change if those games reconcile.
             </text>
         }
         @if (PlayersAbsent > 0)
         {
             <text>
-                @Display.Players(PlayersAbsent) @(PlayersAbsent == 1 ? "is" : "are") missing from
+                @Display.PlayersLeading(PlayersAbsent) @(PlayersAbsent == 1 ? "is" : "are") missing from
                 this board entirely: every line the site could have shown @(PlayersAbsent == 1 ? "her" : "them")
                 is withheld.
             </text>

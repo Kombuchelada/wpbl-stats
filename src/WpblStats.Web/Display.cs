@@ -111,6 +111,13 @@ public static class Display
     /// </summary>
     public static string Players(int count) => count == 1 ? "one player" : $"{count} players";
 
+    /// <summary>
+    /// The same count opening a sentence. Both callers of <see cref="Players"/> on a
+    /// leaderboard start one with it, and "one player on this board…" mid-paragraph reads
+    /// as a fragment of the sentence before it.
+    /// </summary>
+    public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId
