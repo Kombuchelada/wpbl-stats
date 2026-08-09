@@ -191,8 +191,8 @@
         var battingWithheld = await WithheldLines.ForSeasonsAsync(Db, seasonIds, StatFamily.Batting);
         var pitchingWithheld = await WithheldLines.ForSeasonsAsync(Db, seasonIds, StatFamily.Pitching);
 
-        var battingQualifying = QualifyingGames.From(teamGames, battingWithheld, StatFamily.Batting);
-        var pitchingQualifying = QualifyingGames.From(teamGames, pitchingWithheld, StatFamily.Pitching);
+        var battingQualifying = QualifyingGames.From(teamGames, battingWithheld);
+        var pitchingQualifying = QualifyingGames.From(teamGames, pitchingWithheld);
         var qualifiedBatting = batting.Where(battingQualifying.Qualifies);
         var qualifiedPitching = pitching.Where(pitchingQualifying.Qualifies);
 

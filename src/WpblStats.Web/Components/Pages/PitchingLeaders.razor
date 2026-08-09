@@ -108,7 +108,7 @@
     /// a season pitching total is a handful of starts, so one withheld game is a large
     /// fraction of a row.
     /// </summary>
-    private WithheldSeason _withheld = WithheldSeason.None;
+    private WithheldSeason _withheld = WithheldSeason.None(StatFamily.Pitching);
 
     /// <summary>
     /// Pitchers with a withheld line and no season line at all, so no row here can carry
@@ -141,8 +141,7 @@
 
         if (!ShowAll)
         {
-            var qualifying = QualifyingGames.From(
-                await TeamGames.CountAsync(Db), _withheld, StatFamily.Pitching);
+            var qualifying = QualifyingGames.From(await TeamGames.CountAsync(Db), _withheld);
             lines = lines.Where(qualifying.Qualifies).ToList();
         }
 

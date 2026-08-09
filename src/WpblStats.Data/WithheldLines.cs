@@ -34,15 +34,23 @@ public sealed class WithheldSeason
     private readonly ILookup<int, WithheldLine> _byPlayer;
     private readonly ILookup<int, WithheldLine> _byTeam;
 
-    internal WithheldSeason(IReadOnlyList<WithheldLine> lines)
+    internal WithheldSeason(StatFamily family, IReadOnlyList<WithheldLine> lines)
     {
+        Family = family;
         Lines = lines;
         _byPlayer = lines.ToLookup(l => l.PlayerId);
         _byTeam = lines.ToLookup(l => l.TeamId);
     }
 
+    /// <summary>
+    /// Which of a player's two lines this is the withholding of. Carried rather than left to
+    /// the caller to remember, because an empty set of lines cannot say it and the two
+    /// families answer different questions about the same player.
+    /// </summary>
+    public StatFamily Family { get; }
+
     /// <summary>Nothing withheld — what a page holds before it has asked, and answers with.</summary>
-    public static WithheldSeason None { get; } = new([]);
+    public static WithheldSeason None(StatFamily family) => new(family, []);
 
     /// <summary>Every withheld line of the family, oldest game first.</summary>
     public IReadOnlyList<WithheldLine> Lines { get; }
@@ -117,7 +125,7 @@ public static class WithheldLines
         CancellationToken cancellationToken = default)
     {
         var games = await CountedGamesAsync(db, seasonIds.ToList(), cancellationToken);
-        return new WithheldSeason(await LinesAsync(db, games, family, playerId: null, cancellationToken));
+        return new WithheldSeason(family, await LinesAsync(db, games, family, playerId: null, cancellationToken));
     }
 
     /// <summary>

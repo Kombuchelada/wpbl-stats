@@ -18,34 +18,20 @@ public sealed class QualifyingGames
 {
     private readonly IReadOnlyDictionary<int, int> _teamGames;
     private readonly WithheldSeason _withheld;
-    private readonly StatFamily _family;
 
-    private QualifyingGames(IReadOnlyDictionary<int, int> teamGames, WithheldSeason withheld, StatFamily family)
+    private QualifyingGames(IReadOnlyDictionary<int, int> teamGames, WithheldSeason withheld)
     {
         _teamGames = teamGames;
         _withheld = withheld;
-        _family = family;
     }
 
     /// <summary>
-    /// For a caller that already holds both halves — the leaderboards and the home page load
-    /// the withheld season anyway, to mark the rows it shortens, and would otherwise pay for
-    /// the same subtraction twice.
+    /// The family is the withheld season's own, not a third argument: every caller here
+    /// loads that season anyway, to mark the rows it shortens, and a caller that had to
+    /// name the family again could name the wrong one.
     /// </summary>
-    public static QualifyingGames From(
-        IReadOnlyDictionary<int, int> teamGames, WithheldSeason withheld, StatFamily family) =>
-        new(teamGames, withheld, family);
-
-    /// <summary>For a caller that holds neither.</summary>
-    public static async Task<QualifyingGames> LoadAsync(
-        WpblDbContext db,
-        IEnumerable<int> seasonIds,
-        StatFamily family,
-        CancellationToken cancellationToken = default) =>
-        new(
-            await TeamGames.CountAsync(db, cancellationToken),
-            await WithheldLines.ForSeasonsAsync(db, seasonIds, family, cancellationToken),
-            family);
+    public static QualifyingGames From(IReadOnlyDictionary<int, int> teamGames, WithheldSeason withheld) =>
+        new(teamGames, withheld);
 
     /// <summary>
     /// The games this player is measured against. Zero is possible and means every game her
@@ -58,13 +44,13 @@ public sealed class QualifyingGames
 
     public bool Qualifies(SeasonBattingLine line)
     {
-        Expect(StatFamily.Batting);
+        RequireFamily(StatFamily.Batting);
         return Qualification.BatterQualifies(line.PlateAppearances, For(line.PlayerId, line.TeamId));
     }
 
     public bool Qualifies(SeasonPitchingLine line)
     {
-        Expect(StatFamily.Pitching);
+        RequireFamily(StatFamily.Pitching);
         return Qualification.PitcherQualifies(line.Outs, For(line.PlayerId, line.TeamId));
     }
 
@@ -72,10 +58,10 @@ public sealed class QualifyingGames
     /// Batting withholding says nothing about a pitching bar, and the wrong one would still
     /// produce a plausible number, so the mismatch is refused rather than absorbed.
     /// </summary>
-    private void Expect(StatFamily family)
+    private void RequireFamily(StatFamily family)
     {
-        if (_family != family)
+        if (_withheld.Family != family)
             throw new InvalidOperationException(
-                $"These qualifying games were built from {_family} withholding, not {family}.");
+                $"These qualifying games were built from {_withheld.Family} withholding, not {family}.");
     }
 }

@@ -28,9 +28,14 @@ public static class Qualification
     public static int GamesMeasuredAgainst(int teamGames, int withheldGames) =>
         Math.Max(0, teamGames - withheldGames);
 
+    /// <summary>
+    /// The positive numerator is not pedantry: a player can be measured against no games at
+    /// all now that withheld ones come off, and a bar of zero would otherwise qualify a
+    /// pinch runner with no plate appearance to rank her on.
+    /// </summary>
     public static bool BatterQualifies(int plateAppearances, int gamesMeasuredAgainst) =>
-        plateAppearances >= PlateAppearancesPerTeamGame * gamesMeasuredAgainst;
+        plateAppearances > 0 && plateAppearances >= PlateAppearancesPerTeamGame * gamesMeasuredAgainst;
 
     public static bool PitcherQualifies(int outs, int gamesMeasuredAgainst) =>
-        outs / 3.0 >= InningsPerTeamGame * gamesMeasuredAgainst;
+        outs > 0 && outs / 3.0 >= InningsPerTeamGame * gamesMeasuredAgainst;
 }

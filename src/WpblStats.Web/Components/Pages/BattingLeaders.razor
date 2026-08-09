@@ -114,7 +114,7 @@
     /// (#81). Two questions are asked of it: which rows are short, and how many players it
     /// leaves out altogether.
     /// </summary>
-    private WithheldSeason _withheld = WithheldSeason.None;
+    private WithheldSeason _withheld = WithheldSeason.None(StatFamily.Batting);
 
     /// <summary>
     /// Players with a withheld batting line and no season line at all, so no row here can
@@ -147,8 +147,7 @@
 
         if (!ShowAll)
         {
-            var qualifying = QualifyingGames.From(
-                await TeamGames.CountAsync(Db), _withheld, StatFamily.Batting);
+            var qualifying = QualifyingGames.From(await TeamGames.CountAsync(Db), _withheld);
             lines = lines.Where(qualifying.Qualifies).ToList();
         }
 

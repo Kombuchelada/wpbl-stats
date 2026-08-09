@@ -41,10 +41,8 @@ public sealed class LeagueLeads
         return new LeagueLeads(
             await db.SeasonBattingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
             await db.SeasonPitchingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
-            QualifyingGames.From(
-                teamGames, await WithheldLines.ForSeasonAsync(db, seasonId, StatFamily.Batting), StatFamily.Batting),
-            QualifyingGames.From(
-                teamGames, await WithheldLines.ForSeasonAsync(db, seasonId, StatFamily.Pitching), StatFamily.Pitching));
+            QualifyingGames.From(teamGames, await WithheldLines.ForSeasonAsync(db, seasonId, StatFamily.Batting)),
+            QualifyingGames.From(teamGames, await WithheldLines.ForSeasonAsync(db, seasonId, StatFamily.Pitching)));
     }
 
     public bool LeadsBatting(SeasonBattingLine line, Func<SeasonBattingLine, int> stat) =>

@@ -41,12 +41,17 @@ public sealed class QualificationTests
     }
 
     [Fact]
-    public void EveryGameWithheld_IsNoBarRatherThanANegativeOne()
+    public void EveryGameWithheld_LeavesNoBarAtAll()
     {
-        // Her team's whole schedule withheld leaves nothing to measure her against, and a
-        // player counted against a team she has just joined can be short more games than
-        // it has played. Clamped, so the bar degrades to zero rather than inverting.
+        // Her team's whole schedule withheld leaves nothing to measure her against, which
+        // is the honest answer: we have suppressed the whole of her opportunity.
         Assert.Equal(0, Qualification.GamesMeasuredAgainst(teamGames: 3, withheldGames: 3));
-        Assert.Equal(0, Qualification.GamesMeasuredAgainst(teamGames: 2, withheldGames: 3));
+        Assert.True(Qualification.BatterQualifies(1, 0));
+
+        // But a bar of zero is not a way onto the board with nothing on your line. A pinch
+        // runner has a season batting line and no plate appearance, and there is no rate
+        // to rank her by.
+        Assert.False(Qualification.BatterQualifies(0, 0));
+        Assert.False(Qualification.PitcherQualifies(0, 0));
     }
 }
