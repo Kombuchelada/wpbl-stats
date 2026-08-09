@@ -536,6 +536,22 @@ turns up a new one, record it here — code comments cite these items by name.
     to agree with the official ones and the game quarantines. Reconciliation is doing its
     job here; the gap is upstream. A pitching line that appears in the boxscore and in no
     play is the signature to look for.
+25. **The pitcher of record is revised after the game is final.** In `dmgjo870o24ty4q8`
+    (2026-08-08) the `win` moved from one Boston pitcher to another and the `loss` moved
+    between two New York pitchers, published at `2026-08-09T02:14:34Z` — **+4h56m past
+    `completed_at`**, with no other field in the payload changing. The decision itself is
+    a scorer's judgement, so this is a correction rather than a data defect, and it is the
+    clearest evidence so far that *substantive* post-final revision is real and not just
+    the cosmetic diacritic repair of caveat 7.
+    Two consequences. First, `source_updated_at` moving on a final game does **not** mean
+    the play-by-play changed; diff before concluding anything, and never assume a
+    revision fixes what you were waiting on (both revised quarantined games on 2026-08-09
+    were revised in ways that touched no quarantine reason). Second, we are immune to this
+    one by omission: `BoxscorePayload` reads `appear`, `ip`, `h`, `r`, `er`, `bb`, `so`,
+    `bf`, `hbp`, `hr` and no decision fields, and team W-L in the standings is derived
+    from scores. **If pitcher W/L/SV is ever added to the site it becomes mutable data
+    days after a game ends**, and re-ingest must be able to move a decision off a pitcher,
+    not only onto one.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

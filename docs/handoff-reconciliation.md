@@ -1,10 +1,15 @@
 # Handoff: the reconciliation process
 
-Written 2026-08-09. A working document for picking this up with no prior context —
-delete it once #79 is closed and its contents have landed in the permanent docs.
+Written 2026-08-09, audited against production the same afternoon (§9). A working document
+for picking this up with no prior context — delete it once #79 is closed and its contents
+have landed in the permanent docs.
 
 Everything below is verified against the running system, not recalled. Where a number
 came from a specific check, the check is given so you can redo it rather than trust it.
+
+**If you are here to get the quarantined stats onto player pages, read §4.** Two of the
+three games are ours to fix and the change is written out and measured; the third is a
+provider defect that no parser change reaches, and the decision it needs is #78's.
 
 ---
 
@@ -77,11 +82,16 @@ counter-argument (caveat 15 says extend the grammar *deliberately*; the case for
 fix is that "a name is not an action" is an invariant the parser already assumes silently).
 
 **Rows 3–5 are unfixed on purpose.** It was late, it is new work beyond what was asked,
-and there is no clock on it — see §4.
+and there is no clock on it — see §5.
+
+⚠️ **The class fix alone does not clear either game.** Verified 2026-08-09 — see §4.2.
+It removes the phantom names but sends the stats nowhere instead of to a phantom, which
+still quarantines. It has to be paired with the two instance fixes, not chosen instead of
+them. The issue currently reads as either/or; it is both.
 
 ---
 
-## 3. Current state (verified 2026-08-09 ~04:40Z)
+## 3. Current state (verified 2026-08-09 ~17:55Z)
 
 Three games quarantined. Deadline is when Capture stops watching, after which no provider
 correction can reach the game:
@@ -91,6 +101,40 @@ correction can reach the game:
 | `qik38y6p8336rqzc` | 2026-08-08 01:56 | 2026-08-20 | 12 | **Upstream, unfixable** — caveat 24 |
 | `dmgjo870o24ty4q8` | 2026-08-08 21:18 | 2026-08-20 | 6 | #79, rows 3–4 |
 | `8m8qyyfytlcngh7s` | 2026-08-09 01:38 | 2026-08-21 | 2 | #79, row 5 |
+
+Between them they hold back **67 batting lines and 16 pitching lines** from season totals
+and both leaderboards. Fixing #79 releases 43 batting and 9 pitching lines (the two lower
+rows); the top row stays out for good.
+
+Production is not behind. `IngestedSnapshots` had ingested through
+`20260809T173823Z` for all three games at the time of writing, so what `/quarantine`
+shows is the newest data the provider has published, not a stale read.
+
+### Has the provider published corrections? Two of three, and neither helps
+
+This is worth checking before any parser work, and the answer today is no. Compare the
+live feed against what production holds:
+
+| Game | Provider revised it? | What actually changed | Clears quarantine? |
+| --- | --- | --- | --- |
+| `qik38y6p8336rqzc` | yes, **+5m46s** (`02:01:58Z`) | `players[0].id` `""` → `vjeeaoxap16nadnw` — caveat 9's self-healing id | **No** |
+| `dmgjo870o24ty4q8` | yes, **+4h56m** (`2026-08-09 02:14:34Z`) | pitcher-of-record `win`/`loss` moved between pitchers | **No** |
+| `8m8qyyfytlcngh7s` | no — `source_updated_at` still equals `completed_at` | — | — |
+
+Two details worth carrying:
+
+- **The id repair made the discrepancy list longer, not shorter** — 7 entries became 12.
+  Before it, Coria had no id, so reconciliation reported one `carries a stat line but no
+  id` problem and never compared her line. After it, her six pitching categories each
+  compare against zero. The game got *more* accurate and *more* quarantined; do not read
+  a growing count as a regression.
+- **The `win`/`loss` revision is invisible to us.** `BoxscorePayload` parses `appear`,
+  `ip`, `h`, `r`, `er`, `bb`, `so`, `bf`, `hbp`, `hr` — no decision fields. Nothing on the
+  site moved, and nothing would have.
+
+**The missing relief stint is still missing.** Checked against the live feed today, not
+the archive: Coria appears in **0 of 89 plays**, and the six pitchers the plays do name
+still stamp all 11 of her batters faced on Whitmore. Caveat 24 holds a day and a half on.
 
 ### `qik38y6p8336rqzc` will not reconcile, and that is correct
 
@@ -111,7 +155,110 @@ Its 12 remaining discrepancies are all Coria/Whitmore pitching. Do not try to "f
 
 ---
 
-## 4. Why there is no urgency
+## 4. The categories of error, and the fix for each
+
+Every discrepancy across the three games sorts into **two** categories. The split that
+matters is not which game or which stat — it is whether the play-by-play *contains* the
+information at all.
+
+| | A — the feed never carried it | B — we failed to read what it carried |
+| --- | --- | --- |
+| Games | `qik38y6p8336rqzc` | `dmgjo870o24ty4q8`, `8m8qyyfytlcngh7s` |
+| Discrepancies | 12 | 6 + 2 |
+| Registry | caveat 24 | caveat 15, issue #79 |
+| Fixable by us | **no** | **yes — verified below** |
+| Signature | a boxscore line that appears in no play | a derived name containing a verb |
+
+### 4.1 Category A — the innings are not in the record
+
+Peyton Coria's 2.0 IP over 11 batters faced exist in the official boxscore and in no play.
+The parser cannot invent them, and reconciliation refusing to publish a line it cannot
+prove is the system working. **There is no parser change to make here**, and a plausible
+one would be worse than the quarantine: crediting Coria by subtracting Whitmore's excess
+would be fabricating a stat line from an arithmetic guess about which 11 batters were hers.
+
+So the only routes out are policy, not code, and all three belong to **#78**:
+
+1. **Leave it quarantined forever.** Honest, and costs 24 batting and 7 pitching lines
+   permanently. This is the status quo and the current default.
+2. **A manual override** — an operator-supplied correction, provenance-stamped and shown
+   as such. This is what the about page already promises and nothing implements.
+3. **Reword the about page** so it stops promising a mechanism that does not exist.
+
+Option 3 is free and should happen regardless of whether 2 ever does — the promise is live
+on the site now. Note the deadline in §5 is real for this one: after 2026-08-20 the game
+is frozen with whatever the provider last said, and only options 1–3 remain.
+
+### 4.2 Category B — the lazy name group (#79), and the fix that actually works
+
+Two clause shapes, both the defect in §2:
+
+| Shape | Clause | Stat lost | Game |
+| --- | --- | --- | --- |
+| B1 | `Jaida Lee advanced to third, scored on an error by lf, unearned.` | the run | `dmgjo870o24ty4q8` |
+| B2 | `Denver Bryant out at third c to 3b, caught stealing.` | the caught stealing | both |
+
+**The important finding, verified 2026-08-09:** the class fix proposed in #79 is
+necessary and **not sufficient**. Applied on its own it removes the phantom names — the
+`matches no rostered player` problems disappear — but the stat then lands on nobody
+instead of on a phantom, and the game still quarantines. On `dmgjo870o24ty4q8` it is
+actively worse: losing the run outright breaks the team total too, which the phantom at
+least kept intact.
+
+| Parser | `qik38y6p8336rqzc` | `dmgjo870o24ty4q8` | `8m8qyyfytlcngh7s` |
+| --- | --- | --- | --- |
+| today | 12 | 6 | 2 |
+| class fix alone | 12 | **5** (one is new: team totals R) | **1** |
+| class fix + B1 + B2 | 12 | **clean** | **clean** |
+
+The reason is structural: the guarded name group stops `ScoredPattern` and
+`CaughtStealingPattern` from matching those clauses *at all*, so B1 falls through to the
+no-stat advancement branch and B2 falls through to `RunnerOutPattern`, which counts the out
+and drops the CS. The guard says where a name ends; it does not say who gets the stat.
+Something still has to route it — exactly the job `StoleAndScoredPattern` already does for
+the steal shape.
+
+The three changes together, all in `GameDerivation`:
+
+```csharp
+// 1. The class fix — a name never spans an action phrase (#79).
+private const string Name =
+    @"(?<name>(?:(?!\b(?:stole|advanced to|out at|picked off|caught stealing|scored)\b).)+?)";
+// …then use it in ScoredPattern, StolePattern, CaughtStealingPattern,
+//    RunnerOutPattern and PickedOffPattern in place of (?<name>.+?).
+
+// 2. B2 — the pickoff clause without the "picked off," in the middle.
+//    Only "(?:picked off, )?" changes; the guarded Name does the rest.
+@"^" + Name + @" (?:(?:was )?caught stealing|out (?:at (?:first|second|third|home) )?attempting to steal|out at (?:first|second|third|home) .+?, (?:picked off, )?caught stealing)\b"
+
+// 3. B1 — the advancement counterpart of StoleAndScoredPattern.
+private static readonly Regex AdvancedRunnerPattern =
+    new(@"^" + Name + @" advanced to (?:second|third|home)\b", RegexOptions.Compiled);
+private static readonly Regex AdvancedAndScoredPattern =
+    new(@"^.+? advanced to (?:second|third|home)\b.*, scored\b", RegexOptions.Compiled);
+```
+
+…with a branch in `RunnerSegments` placed **before** `ScoredPattern`, mirroring the steal
+branch immediately above it:
+
+```csharp
+else if (Match(segment, AdvancedRunnerPattern) is { } advanced)
+{
+    var name = advanced.Groups["name"].Value;
+    if (AdvancedAndScoredPattern.IsMatch(segment))
+        ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
+}
+```
+
+Measured over the whole local archive (3,663 final snapshots, 7 games) this takes the gate
+from **42 failures to 12** — the 30 that clear are every snapshot of the two category-B
+games, and the 12 that remain are category A. Nothing else moves; the 3,572-snapshot
+`8alsgvzc90ypwphl` stays clean. Still owed on top of this, from #79: the property test
+that no derived line ever carries a name containing one of those verbs.
+
+---
+
+## 5. Why there is no urgency
 
 The **Reconciliation watch** was raised from 5 days to 12 on 2026-08-09 (#77, closed). So
 all three games are still being watched, the repair can be made any time against snapshots
@@ -125,7 +272,7 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
 
 ---
 
-## 5. Traps that will cost you an hour each
+## 6. Traps that will cost you an hour each
 
 1. **`./archive` is not the Archive.** It is Homelab's own partial working copy, written
    by the legacy `tools/capture.py` (a *user* systemd unit — `systemctl --user status
@@ -141,13 +288,24 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
    doing. Read the running image from `docker ps`, then read the default at *that* commit.
    `RECONCILIATION_DAYS` in `/etc/wpbl/reconciliation.env` must match it — both are 12 now.
 
-3. **The release gate is permanently red locally, by 12 cases.** `ReconciliationTests
-   .EveryArchivedFinalGame_ReconcilesCleanly` scans the local archive, and 12 snapshots of
-   `qik38y6p8336rqzc` (`20260808T020354Z`–`20260808T022557Z`) carry the real provider
-   defect. CI is unaffected — it runs fixtures only. **A full run should show 12 failures
-   and nothing else.** More than 12, or a different game, means you broke something.
+3. **The release gate is permanently red locally, and the number is not 12.**
+   `ReconciliationTests.EveryArchivedFinalGame_ReconcilesCleanly` scans the local archive,
+   and CI is unaffected — it runs fixtures only. As of 2026-08-09 a full run is
+   **42 failures out of 3,663** final snapshots, and it sorts exactly by §4:
+
+   | Game | Failing snapshots | Category |
+   | --- | --- | --- |
+   | `qik38y6p8336rqzc` (`20260808T020354Z`–`20260808T022557Z`) | 12 of 15 | A — provider defect, permanent |
+   | `dmgjo870o24ty4q8` | 15 of 15 | B — clears with the #79 fix |
+   | `8m8qyyfytlcngh7s` | 15 of 15 | B — clears with the #79 fix |
+
+   An earlier draft of this document said the run should show "12 failures and nothing
+   else". That was only ever true of category A; the two category-B games were already in
+   the archive and already failing. **The floor is 12 once #79 lands, and 42 until then.**
+   Anything outside these three games means you broke something.
    Undecided: whether the gate should carry a known-defect exclusion or gate only the
-   newest snapshot per game.
+   newest snapshot per game. §4.1 is the argument that it needs one either way — category
+   A never goes green, so the gate cannot be a pass/fail signal without it.
 
 4. **The ingest ledger is cached in memory.** Re-ingesting an object needs a ledger delete
    *and* a web restart.
@@ -159,7 +317,7 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
 
 ---
 
-## 6. How to work on this quickly
+## 7. How to work on this quickly
 
 ### Reconcile any snapshot without a database
 
@@ -172,7 +330,7 @@ var report  = Reconciliation.Reconcile(payload);
 foreach (var d in report.Discrepancies) Console.WriteLine(d);
 ```
 
-Point it at `archive/rest/boxscore/<gameId>/*.json`. Remember §5.1 — for a game whose
+Point it at `archive/rest/boxscore/<gameId>/*.json`. Remember §6.1 — for a game whose
 newest local snapshot predates a provider fix, pull the live one instead:
 
 ```sh
@@ -185,7 +343,8 @@ curl -s https://stats.womensprobaseballleague.com/v1/games/<gameId>/boxscore
 dotnet test tests/WpblStats.Tests --filter "FullyQualifiedName~ReconciliationTests"
 ```
 
-Expect 12 failures (§5.3). Fixtures for the two known shapes are checked in:
+Expect 42 failures across three games, 12 of them permanent (§6.3). Fixtures for the two
+known shapes are checked in:
 `boxscore-qik38y6p8336rqzc-20260808T015753Z.json` (clean, covers both fixed clauses) and
 `boxscore-corrupted-coria-missing-id.json` (excluded from the gate by its `corrupted-`
 prefix — the corruption is the provider's, not ours).
@@ -197,9 +356,37 @@ curl -s https://wpblstats.com/quarantine                       # the operator pa
 ssh -n root@wpbl-stats-1 /opt/wpbl-stats/scripts/reconciliation-check.sh   # the sweep, safe to run by hand
 ```
 
+The page is rendered from the database, so it is only as fresh as the last ingest. To
+prove production is not simply behind — do this before believing any discrepancy list:
+
+```sh
+ssh -n root@wpbl-stats-1 'docker exec -i wpbl-postgres-1 psql -U wpbl -d wpbl -c \
+  "select \"ProviderId\", \"CompletedAt\", \"BoxscoreUpdatedAt\", \"BoxscoreSnapshotKey\" \
+   from \"Games\" where cardinality(\"QuarantineReasons\") > 0 order by \"CompletedAt\";"'
+```
+
+`BoxscoreSnapshotKey` is the snapshot the current lines came from; if its timestamp is
+recent, production has the provider's latest word. Note the table and column names are
+quoted PascalCase — unquoted `games` gets you `relation "games" does not exist`.
+
+### Ask whether the provider has corrected a game
+
+`BoxscoreUpdatedAt` above is the provider's `source_updated_at`, so a value later than
+`CompletedAt` means it published a revision. To see *what* it changed, diff the live feed
+against a snapshot, ignoring `fetched_at` (which moves on every capture):
+
+```sh
+curl -s https://stats.womensprobaseballleague.com/v1/games/<gameId>/boxscore > live.json
+python3 -c "import json,sys; a,b=[json.load(open(p))['boxscore'] for p in sys.argv[1:]]; \
+  [x.pop('fetched_at',None) for x in (a,b)]; print(a==b)" live.json <snapshot>.json
+```
+
+A revision is not the same as a fix — both revisions in §3 were real and neither touched a
+quarantine reason. Always re-reconcile the live payload rather than assuming.
+
 ---
 
-## 7. What was done on 2026-08-08/09
+## 8. What was done on 2026-08-08/09
 
 Commits `ea933ee`, `34ede7a`, `5b60661`, `31d584a` — all pushed, CI green, deployed.
 
@@ -216,9 +403,29 @@ Commits `ea933ee`, `34ede7a`, `5b60661`, `31d584a` — all pushed, CI green, dep
   droplet, alerting on a *finding* as well as on silence. `deploy/MONITORING.md` explains
   why it is the one watcher that earns that exception.
 
+## 9. What was done on 2026-08-09 (afternoon)
+
+No code changed. The quarantine was audited against production and the live feed, and the
+findings are folded into §3, §4 and §6.3 above:
+
+- Confirmed all three games against the running database and the live provider feed, not
+  the local archive. Production is current — nothing is quarantined for want of an ingest.
+- **Answered the corrections question**: two of the three games *have* been revised
+  upstream, production has both, and neither revision touches a quarantine reason (§3).
+  Caveat 24 re-verified against today's live feed.
+- **Sorted every discrepancy into two categories** and established that only one of them
+  is ours to fix (§4).
+- **Established that #79's class fix alone does not clear either game** (§4.2). The
+  complete change is written out there and measured: 42 → 12 gate failures, no
+  regressions across 3,663 snapshots.
+- Corrected the stale "expect 12 failures" claim in §6.3 — the real baseline is 42.
+- Added **caveat 25** for post-final revision of the pitcher of record.
+
 ### Open issues
 
-- **#79** — the parser class fix. *Start here.*
+- **#79** — the parser fix. *Start here.* Read §4.2 first: the issue as written proposes
+  the class fix *or* two instance fixes, and the measurement says it needs all three.
 - **#78** — the about page now promises that a game the league never corrects is corrected
   by hand. There is no mechanism behind that sentence yet. Either back it or reword it;
-  this repo has form on not over-promising there (`0883e6b`).
+  this repo has form on not over-promising there (`0883e6b`). §4.1 now sets out the three
+  options and notes the 2026-08-20 deadline after which only they remain.
