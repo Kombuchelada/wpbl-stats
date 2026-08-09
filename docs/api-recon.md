@@ -421,6 +421,20 @@ turns up a new one, record it here — code comments cite these items by name.
     half-inning an out short for every play after it — which surfaces as a run of
     `outs field says N but N-1 were derived` problems rather than as anything naming the
     play that caused it.
+    Two more from 2026-08-08 (`dmgjo870o24ty4q8`, `8m8qyyfytlcngh7s`) closed the family off
+    (#79). `Denver Bryant out at third c to 3b, caught stealing.` is the pickoff clause
+    above **without** the `picked off,` in the middle, so that phrase is optional; without
+    it the clause falls through to the plain runner-out branch, which counts the out and
+    drops the CS. `Jaida Lee advanced to third, scored on an error by lf, unearned.` is the
+    advancement counterpart of the steal-then-scored shape and needs the same treatment —
+    matched before the run, with the run credited to the runner the clause opens with.
+    The parser now states the invariant behind all five rather than patching each shape:
+    a shared `Name` group that cannot span `stole`, `advanced to`, `out at`, `picked off`,
+    `caught stealing` or `scored`. **The guard alone is not a fix.** It says where a name
+    ends, not who gets the stat: on its own it stops the two-event clauses matching at all,
+    so the stat lands on nobody instead of on a phantom and the game still quarantines
+    (measured 2026-08-09 — it made `dmgjo870o24ty4q8` worse, breaking a team run total the
+    phantom had kept intact). Every new two-event clause shape still needs its own branch.
 
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays

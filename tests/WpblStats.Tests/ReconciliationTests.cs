@@ -103,6 +103,69 @@ public sealed class ReconciliationTests
     }
 
     [Fact]
+    public void AdvanceAndScoreInOneClause_CreditTheRunToTheRunnerWhoseNameOpensIt()
+    {
+        // 2026-08-08 (dmgjo870o24ty4q8): "Jaida Lee advanced to third, scored on an error
+        // by lf, unearned." The advancement counterpart of the steal-then-scored shape —
+        // matched before ScoredPattern so the run lands on Lee rather than on the phantom
+        // "Jaida Lee advanced to third," (api-recon caveat 15).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-dmgjo870o24ty4q8-20260808T214749Z.json")));
+
+        Assert.Equal(1, Batting(derived, "Jaida Lee").Runs);
+        Assert.DoesNotContain(derived.Batting, b => b.PlayerName.Contains("advanced to"));
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void PickoffWithoutThePickedOffPhrase_ChargesTheCaughtStealing()
+    {
+        // Same game: "Denver Bryant out at third c to 3b, caught stealing." The pickoff
+        // clause fixed in a40f897 also occurs without the "picked off," in the middle, so
+        // that phrase is optional; without it the clause falls through to RunnerOutPattern
+        // and the CS is dropped (api-recon caveat 15).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-dmgjo870o24ty4q8-20260808T214749Z.json")));
+
+        Assert.Equal(1, Batting(derived, "Denver Bryant").CaughtStealing);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void PickoffWithoutThePickedOffPhrase_AlsoChargesItInTheFollowingNightsGame()
+    {
+        // 2026-08-09 (8m8qyyfytlcngh7s): "Samaria Benitez out at second c to 2b, caught
+        // stealing." The third game in three days to quarantine on this clause family.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-8m8qyyfytlcngh7s-20260809T020737Z.json")));
+
+        Assert.Equal(1, Batting(derived, "Samaria Benitez").CaughtStealing);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Theory]
+    [MemberData(nameof(FinalSnapshots))]
+    public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)
+    {
+        // The property the three instance patches were each re-establishing by hand: a
+        // player name never contains an action phrase, so a derived line that carries one
+        // is a lazy name group having swallowed the clause in front of it (#79). This is
+        // the invariant the shared Name group encodes, asserted end to end.
+        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(path));
+
+        var names = derived.Batting.Select(b => b.PlayerName)
+            .Concat(derived.Pitching.Select(p => p.PlayerName));
+
+        foreach (var name in names)
+            foreach (var verb in ActionPhrases)
+                Assert.False(name.Contains(verb, StringComparison.Ordinal),
+                    $"{Path.GetFileName(path)}: derived line '{name}' contains the action phrase '{verb}'");
+    }
+
+    private static readonly string[] ActionPhrases =
+        ["stole", "advanced to", "out at", "picked off", "caught stealing", "scored"];
+
+    [Fact]
     public void PlayerWithAStatLineButNoId_QuarantinesRatherThanFailingTheSnapshot()
     {
         // The corruption here is the provider's own: for twenty-two minutes after the

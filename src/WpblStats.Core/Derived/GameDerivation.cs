@@ -250,6 +250,18 @@ public static class GameDerivation
                     if (stole.Groups["base"].Value == "home" || StoleAndScoredPattern.IsMatch(segment))
                         ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
                 }
+                // Advancements are matched before runs for the same reason steals are:
+                // "Jaida Lee advanced to third, scored on an error by lf, unearned" carries
+                // both events, and the run belongs to the runner the clause opens with. The
+                // advancement itself is no stat, so only the run is recorded here.
+                else if (Match(segment, AdvancedRunnerPattern) is { } advanced)
+                {
+                    if (AdvancedAndScoredPattern.IsMatch(segment))
+                    {
+                        var name = advanced.Groups["name"].Value;
+                        ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
+                    }
+                }
                 else if (Match(segment, ScoredPattern) is { } scored)
                 {
                     var name = scored.Groups["name"].Value;
@@ -388,24 +400,39 @@ public static class GameDerivation
         private static string StripPitchCount(string clause) =>
             Regex.Replace(clause, @"\s*\(\d+-\d+[^)]*\)$", "");
 
+        /// <summary>
+        /// The name group every runner pattern opens with. A player name never contains an
+        /// action phrase, so the group cannot span one: without that guard the lazy match
+        /// runs past the first event in a two-event clause to reach the second, and the
+        /// stat lands on a phantom like "Jaida Lee advanced to third," (api-recon caveat
+        /// 15). The guard says where a name ends, not who gets the stat — a clause with two
+        /// events still needs a branch that routes each one.
+        /// </summary>
+        private const string Name =
+            @"(?<name>(?:(?!\b(?:stole|advanced to|out at|picked off|caught stealing|scored)\b).)+?)";
+
         private static readonly Regex RbiPattern = new(@", (?:(?<count>\d+) )?RBI\b", RegexOptions.Compiled);
         private static readonly Regex DoublePlayPattern = new(@"\b(?:grounded|lined|flied|popped|hit) into (?:double|triple) play\b", RegexOptions.Compiled);
         private static readonly Regex ReachedOnErrorPattern = new(@"^.+? reached (?:\w+ )?on an? (?:\w+ )?error\b", RegexOptions.Compiled);
-        private static readonly Regex ScoredPattern = new(@"^(?<name>.+?) scored\b(?<rest>.*)$", RegexOptions.Compiled);
-        private static readonly Regex StolePattern = new(@"^(?<name>.+?) stole (?<base>second|third|home)\b", RegexOptions.Compiled);
+        private static readonly Regex ScoredPattern = new(@"^" + Name + @" scored\b(?<rest>.*)$", RegexOptions.Compiled);
+        private static readonly Regex StolePattern = new(@"^" + Name + @" stole (?<base>second|third|home)\b", RegexOptions.Compiled);
         /// <summary>A steal the runner scored on, both in one clause (caveat 15).</summary>
         private static readonly Regex StoleAndScoredPattern = new(@"^.+? stole (?:second|third|home)\b.*, scored\b", RegexOptions.Compiled);
+        /// <summary>A runner advancing under his own name — the other half of caveat 15's two-event clause.</summary>
+        private static readonly Regex AdvancedRunnerPattern = new(@"^" + Name + @" advanced to (?:second|third|home)\b", RegexOptions.Compiled);
+        /// <summary>An advancement the runner scored on, both in one clause (caveat 15).</summary>
+        private static readonly Regex AdvancedAndScoredPattern = new(@"^.+? advanced to (?:second|third|home)\b.*, scored\b", RegexOptions.Compiled);
         /// <summary>The batter out stretching his own hit, in the batter clause (caveat 15).</summary>
         private static readonly Regex ThrownOutStretchingPattern = new(@", out at (?:first|second|third|home)\b", RegexOptions.Compiled);
-        // The third form is a pickoff ruled as caught stealing — "out at second p to 1b,
-        // picked off, caught stealing" (caveat 15). It must be spelled out here: the lazy
-        // name group would otherwise swallow "… out at second p to 1b, picked off," on its
-        // way to the bare "caught stealing" alternative, crediting the CS to a phantom.
+        // The third form is a runner thrown out on the bases and ruled caught stealing —
+        // "out at second p to 1b, picked off, caught stealing", or the same clause without
+        // the "picked off," in the middle (caveat 15). It must be spelled out here or the
+        // clause falls through to RunnerOutPattern, which counts the out and drops the CS.
         private static readonly Regex CaughtStealingPattern = new(
-            @"^(?<name>.+?) (?:(?:was )?caught stealing|out (?:at (?:first|second|third|home) )?attempting to steal|out at (?:first|second|third|home) .+?, picked off, caught stealing)\b",
+            @"^" + Name + @" (?:(?:was )?caught stealing|out (?:at (?:first|second|third|home) )?attempting to steal|out at (?:first|second|third|home) .+?, (?:picked off, )?caught stealing)\b",
             RegexOptions.Compiled);
-        private static readonly Regex RunnerOutPattern = new(@"^(?<name>.+?) out (?:at (?:first|second|third|home)\b|on the play)", RegexOptions.Compiled);
-        private static readonly Regex PickedOffPattern = new(@"^(?<name>.+?) picked off\b", RegexOptions.Compiled);
+        private static readonly Regex RunnerOutPattern = new(@"^" + Name + @" out (?:at (?:first|second|third|home)\b|on the play)", RegexOptions.Compiled);
+        private static readonly Regex PickedOffPattern = new(@"^" + Name + @" picked off\b", RegexOptions.Compiled);
         private static readonly Regex PinchRanPattern = new(@"^(?<name>.+?) pinch ran for (?<for>.+)$", RegexOptions.Compiled);
         private static readonly Regex PinchHitPattern = new(@"^.+? pinch hit for .+$", RegexOptions.Compiled);
         private static readonly Regex AdvancedPattern = new(@"^.+? advanced to (?:second|third)\b", RegexOptions.Compiled);

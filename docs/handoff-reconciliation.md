@@ -84,6 +84,10 @@ fix is that "a name is not an action" is an invariant the parser already assumes
 **Rows 3–5 are unfixed on purpose.** It was late, it is new work beyond what was asked,
 and there is no clock on it — see §5.
 
+✅ **Landed on `impl/79-name-group`** — all three changes below, plus the property test.
+The local gate is 42 → 12 as predicted. What follows is kept as the reasoning, not as
+outstanding work.
+
 ⚠️ **The class fix alone does not clear either game.** Verified 2026-08-09 — see §4.2.
 It removes the phantom names but sends the stats nowhere instead of to a phantom, which
 still quarantines. It has to be paired with the two instance fixes, not chosen instead of
@@ -307,7 +311,8 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
 3. **The release gate is permanently red locally, and the number is not 12.**
    `ReconciliationTests.EveryArchivedFinalGame_ReconcilesCleanly` scans the local archive,
    and CI is unaffected — it runs fixtures only. As of 2026-08-09 a full run is
-   **42 failures out of 3,663** final snapshots, and it sorts exactly by §4:
+   **42 failures out of 3,663** final snapshots before #79 and **12 after it** (measured on
+   `impl/79-name-group`), and it sorts exactly by §4:
 
    | Game | Failing snapshots | Category |
    | --- | --- | --- |
@@ -359,11 +364,14 @@ curl -s https://stats.womensprobaseballleague.com/v1/games/<gameId>/boxscore
 dotnet test tests/WpblStats.Tests --filter "FullyQualifiedName~ReconciliationTests"
 ```
 
-Expect 42 failures across three games, 12 of them permanent (§6.3). Fixtures for the two
-known shapes are checked in:
-`boxscore-qik38y6p8336rqzc-20260808T015753Z.json` (clean, covers both fixed clauses) and
-`boxscore-corrupted-coria-missing-id.json` (excluded from the gate by its `corrupted-`
-prefix — the corruption is the provider's, not ours).
+Expect 12 failures, all of them `qik38y6p8336rqzc` and all permanent (§6.3); before #79 it
+was 42. Fixtures for the known shapes are checked in — `boxscore-qik38y6p8336rqzc-20260808T015753Z.json`
+(the steal-then-scored and out-stretching clauses), `boxscore-dmgjo870o24ty4q8-20260808T214749Z.json`
+(advanced-then-scored, and the pickoff clause without `picked off,`) and
+`boxscore-8m8qyyfytlcngh7s-20260809T020737Z.json` (the same pickoff clause a night later).
+All three reconcile clean, so CI covers the fix on fixtures alone. `boxscore-corrupted-coria-missing-id.json`
+is excluded from the gate by its `corrupted-` prefix — the corruption is the provider's,
+not ours.
 
 ### See production state
 
