@@ -214,12 +214,23 @@ So the routes out are policy, not parser:
    `/quarantine#qik38y6p8336rqzc` is told the relief stint is missing upstream rather than
    being handed twelve comparison strings. Nothing here changes a number — ADR-0005.
 3. **A manual override** (**#78**) — an operator-supplied correction, provenance-stamped
-   and shown as such. This is what the about page already promises and nothing implements.
+   and shown as such. This is what the about page used to promise and nothing implements.
+   ❌ **Declined 2026-08-09.** Options 2 and #81 between them shrank what it would be for:
+   after per-player quarantine the only lines still wanting a hand correction are Coria's
+   two pitching lines in this one game, and `/quarantine` already explains why they are
+   missing. A reviewed, provenance-carrying, separately-disclosed overlay for two lines is
+   not proportionate. If the withheld set ever grows enough to be worth one, file it fresh
+   against what is actually left; ADR-0005 draws the boundary it sits behind. Read that
+   ADR knowing this: where it says *"correction remains #78's"* and that `CONTEXT.md`'s
+   **Provenance** entry will need extending *"when #78 lands"*, #78 landed as a reword, so
+   both sentences are waiting on an issue nobody has filed rather than on work in flight.
 4. **Reword the about page** (**#78**) so it stops promising a mechanism that does not
-   exist.
+   exist. ✅ **Landed on `impl/78-reword-promise`** — the page now says most withheld lines
+   return by themselves or via a parser fix, and that a line the play-by-play genuinely
+   cannot support may stay withheld indefinitely. No mechanism promised, no timeline.
 
-Option 4 is free and should happen regardless of whether 3 ever does — the promise is live
-on the site now. Note that §5's deadline bites differently here than for category B: no
+Option 4 was free and happened regardless of 3 — the promise was live on the site. Note
+that §5's deadline bites differently here than for category B: no
 parser repair is waiting on a snapshot, so what 2026-08-20 actually closes is **option 0**,
 not our ability to act. After it, only 1–4 remain.
 
@@ -485,7 +496,8 @@ findings are folded into §3, §4 and §6.3 above:
   games a player's line was withheld from. Her bar rises while her numerator does not.
   Pre-existing and live; parked out of both #80 and #81 because fixing it changes published
   numbers.
-- **#78** — the about page now promises that a game the league never corrects is corrected
-  by hand. There is no mechanism behind that sentence yet. Either back it or reword it;
-  this repo has form on not over-promising there (`0883e6b`). §4.1 now sets out the three
-  options and notes the 2026-08-20 deadline after which only they remain.
+- **#78** — the about page promised that a game the league never corrects is corrected by
+  hand, with no mechanism behind the sentence. **Settled by rewording** on
+  `impl/78-reword-promise`, not by building the mechanism — see §4.1 options 3 and 4 for
+  why. §4.1 still notes the 2026-08-20 deadline, which now closes option 0 and nothing
+  else.

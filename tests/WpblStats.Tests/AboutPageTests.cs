@@ -30,6 +30,30 @@ public sealed class AboutPageTests(PostgresFixture postgres)
         Assert.Contains("mailto:voting_wheeler9v@icloud.com", html);
     }
 
+    /// <summary>
+    /// The page may not promise more than the pipeline does. Nothing here supplies a
+    /// value the derivation could not — ADR-0005 holds explaining a withheld line apart
+    /// from correcting one, and only the explaining half was ever built — so the page
+    /// has to say outright that a line can stay withheld for good, rather than leave a
+    /// reader expecting someone to go in and fix it (#78).
+    /// </summary>
+    [Fact]
+    public async Task AboutPage_SaysALineCanStayWithheldForGood_AndPromisesNoHandCorrection()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        var html = await site.GetPageAsync("/about");
+
+        Assert.Contains("withheld indefinitely", html);
+
+        // Matched loosely because the promise this replaced is a shape, not a phrase: it
+        // read "corrected by hand" and "a hand correction", and either spelling of it is
+        // unbacked until something implements one.
+        Assert.DoesNotMatch(
+            new Regex(@"hand[- ]correct|correct\w*\b[^.<]{0,30}\bby hand", RegexOptions.IgnoreCase),
+            html);
+    }
+
     [Fact]
     public async Task HomePage_LinksTheAboutPage_FromNavIntroAndFooter()
     {
