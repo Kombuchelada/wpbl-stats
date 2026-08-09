@@ -30,12 +30,12 @@
 </p>
 
 <StatTable Label="Pitching leaders">
-    <table class="pitching" data-leaderboard="pitching">
+    <table class="pitching" data-leaderboard="pitching" aria-describedby="@(PlayersShort > 0 || _playersAbsent > 0 ? "pitching-leaderboard-withheld" : null)">
         <thead>
             <tr>
                 @foreach (var column in Columns)
                 {
-                    <th aria-sort="@(column == _sort ? (_descending ? "descending" : "ascending") : null)">
+                    <th scope="col" aria-sort="@(column == _sort ? (_descending ? "descending" : "ascending") : null)">
                         <a href="@Href(column.Key, column == _sort ? !_descending : column.DescendingByDefault, ShowAll)">@column.Header</a>
                     </th>
                 }
@@ -46,13 +46,13 @@
             {
                 var shortBy = _withheld.ForPlayer(row.PlayerId);
                 <tr data-leaderboard-player-id="@row.Player!.ProviderId">
-                    <td>
+                    <th scope="row">
                         <a href="/players/@row.Player!.ProviderId">@Display.PlayerLabel(row.Player!)</a>
                         @if (shortBy.Count > 0)
                         {
-                            <WithheldRowMarker Games="shortBy" />
+                            <WithheldRowMarker Games="shortBy" Subject="@Display.PlayerLabel(row.Player!)" />
                         }
-                    </td>
+                    </th>
                     @foreach (var column in Columns.Skip(1))
                     {
                         <td>@column.Cell(row)</td>
@@ -63,7 +63,7 @@
     </table>
 </StatTable>
 
-<LeaderboardWithheldNote PlayersShort="PlayersShort" PlayersAbsent="_playersAbsent"
+<LeaderboardWithheldNote Id="pitching-leaderboard-withheld" PlayersShort="PlayersShort" PlayersAbsent="_playersAbsent"
                          Games="WithheldLine.Games(_withheld.Lines)" />
 
 <StatLegend Keys="LegendKeys" />

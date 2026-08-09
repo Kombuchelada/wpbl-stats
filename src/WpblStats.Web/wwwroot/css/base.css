@@ -92,8 +92,17 @@
         font-weight: 700;
     }
 
+    /* A row header is identity, not emphasis. `th` earns a data cell its column
+       header when a screen reader reads it, which is why the first cell of a
+       stat row is one — but the browser's bold would make every player name in
+       a leaderboard shout, and a printed scorecard doesn't. Weight stays where
+       the design put it: on the column headers alone. */
+    tbody th {
+        font-weight: inherit;
+    }
+
     /* The scorecard closes with a firmer rule than it uses between rows. */
-    tbody tr:last-child td {
+    tbody tr:last-child :is(td, th) {
         border-block-end: 2px solid var(--border-strong);
     }
 

@@ -84,12 +84,12 @@
 {
     <h2 class="batting">Season batting</h2>
     <StatTable Label="Season batting">
-        <table class="batting" data-season-batting>
+        <table class="batting" data-season-batting aria-describedby="@(_battingWithheld.Count > 0 ? "season-batting-withheld" : null)">
             <thead>
                 <tr>
-                    <th>G</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th>
-                    <th>RBI</th><th>BB</th><th>SO</th><th>SB</th><th>CS</th>
-                    <th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+                    <th scope="col">G</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
+                    <th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th><th scope="col">CS</th>
+                    <th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
                 </tr>
             </thead>
             <tbody>
@@ -118,7 +118,7 @@
 
     @if (_battingWithheld.Count > 0)
     {
-        <WithheldNote Hook="data-season-batting-withheld" Games="BattingWithheldGames">
+        <WithheldNote Id="season-batting-withheld" Hook="data-season-batting-withheld" Games="BattingWithheldGames">
             Excludes @Display.Games(BattingWithheldGames.Count): her batting there could not be
             proved against the official box score, so it is withheld. Her rate stats would
             move if that changes.
@@ -130,8 +130,8 @@
         <table class="batting" data-batting-log>
             <thead>
                 <tr>
-                    <th>Date</th><th>Opponent</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th>
-                    <th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th>
+                    <th scope="col">Date</th><th scope="col">Opponent</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th>
+                    <th scope="col">HR</th><th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th>
                 </tr>
             </thead>
             <tbody>
@@ -144,7 +144,7 @@
                     }
 
                     <tr data-log-game-id="@line.Game!.ProviderId">
-                        <td><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></td>
+                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
                         <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                         <td>@line.AtBats</td>
                         <td>@line.Runs</td>
@@ -167,11 +167,11 @@
 {
     <h2 class="pitching">Season pitching</h2>
     <StatTable Label="Season pitching">
-        <table class="pitching" data-season-pitching>
+        <table class="pitching" data-season-pitching aria-describedby="@(_pitchingWithheld.Count > 0 ? "season-pitching-withheld" : null)">
             <thead>
                 <tr>
-                    <th>G</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
-                    <th>ERA</th><th>WHIP</th>
+                    <th scope="col">G</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
+                    <th scope="col">ERA</th><th scope="col">WHIP</th>
                 </tr>
             </thead>
             <tbody>
@@ -197,7 +197,7 @@
            doubt (#80). It says the count as fact and hedges only the consequence — we
            know exactly how many games are missing, and nothing about where the numbers
            would land if they arrived. *@
-        <WithheldNote Hook="data-season-pitching-withheld" Games="PitchingWithheldGames">
+        <WithheldNote Id="season-pitching-withheld" Hook="data-season-pitching-withheld" Games="PitchingWithheldGames">
             Excludes @Display.Games(PitchingWithheldGames.Count): her pitching there could not
             be proved against the official box score, so it is withheld. Her rate stats
             would move if that changes.
@@ -209,7 +209,7 @@
         <table class="pitching" data-pitching-log>
             <thead>
                 <tr>
-                    <th>Date</th><th>Opponent</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th>
+                    <th scope="col">Date</th><th scope="col">Opponent</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
                 </tr>
             </thead>
             <tbody>
@@ -222,7 +222,7 @@
                     }
 
                     <tr data-log-game-id="@line.Game!.ProviderId">
-                        <td><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></td>
+                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
                         <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                         <td>@Innings.FromOuts(line.Outs)</td>
                         <td>@line.Hits</td>

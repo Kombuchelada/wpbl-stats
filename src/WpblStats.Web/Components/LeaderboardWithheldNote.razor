@@ -12,7 +12,7 @@
    nothing about where they would land if their games reconcile. *@
 @if (PlayersShort > 0 || PlayersAbsent > 0)
 {
-    <p class="withheld-note" data-leaderboard-withheld="@PlayersShort" data-leaderboard-absent="@PlayersAbsent">
+    <p id="@Id" class="withheld-note" data-leaderboard-withheld="@PlayersShort" data-leaderboard-absent="@PlayersAbsent">
         @if (PlayersShort > 0)
         {
             <text>
@@ -34,6 +34,13 @@
 }
 
 @code {
+    /// <summary>
+    /// What the board above points at with <c>aria-describedby</c>, so the caveat is
+    /// announced on entering the table rather than after all nineteen columns of it. See
+    /// <see cref="WithheldNote.Id"/> for why this is not a <c>&lt;caption&gt;</c>.
+    /// </summary>
+    [Parameter] public required string Id { get; set; }
+
     /// <summary>Players with a row here whose total excludes at least one game.</summary>
     [Parameter] public required int PlayersShort { get; set; }
 

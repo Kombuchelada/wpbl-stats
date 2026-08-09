@@ -30,15 +30,25 @@ public static class HtmlAssert
         return match.Value;
     }
 
-    /// <summary>The raw inner markup of each cell in a table row, in document order.</summary>
-    public static IReadOnlyList<string> RawCells(string row) =>
-        Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
-            .Select(m => m.Groups[1].Value.Trim())
-            .ToList();
+    // A row's identity cell is a <th scope="row">, not a <td> — see docs/agents/styling.md.
+    // Matching only <td> would drop it and silently shift every index a caller reads by
+    // position, which is how these helpers are used everywhere.
+    private const string CellPattern = """<t([dh])(?:\s[^>]*)?>(.*?)</t\1>""";
 
-    /// <summary>The decoded text of each cell in a table row, in document order. Markup inside a cell (e.g. a link) is stripped to its text.</summary>
+    // Callers pass either one row or a whole table. Now that <th> counts as a cell, a whole
+    // table would otherwise lead with its column headers — so the head comes off first.
+    private static IEnumerable<Match> CellsIn(string markup) =>
+        Regex.Matches(
+            Regex.Replace(markup, "<thead.*?</thead>", "", RegexOptions.Singleline),
+            CellPattern, RegexOptions.Singleline);
+
+    /// <summary>The raw inner markup of each body cell, in document order, including the row header.</summary>
+    public static IReadOnlyList<string> RawCells(string row) =>
+        CellsIn(row).Select(m => m.Groups[2].Value.Trim()).ToList();
+
+    /// <summary>The decoded text of each body cell, in document order, including the row header. Markup inside a cell (e.g. a link) is stripped to its text.</summary>
     public static IReadOnlyList<string> Cells(string row) =>
-        Regex.Matches(row, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
-            .Select(m => WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value, "<[^>]+>", "")).Trim())
+        CellsIn(row)
+            .Select(m => WebUtility.HtmlDecode(Regex.Replace(m.Groups[2].Value, "<[^>]+>", "")).Trim())
             .ToList();
 }

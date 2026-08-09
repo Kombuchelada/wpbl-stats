@@ -31,7 +31,7 @@
                     <span>@leader.Value</span>
                     @if (leader.Withheld.Count > 0)
                     {
-                        <WithheldRowMarker Games="leader.Withheld" />
+                        <WithheldRowMarker Games="leader.Withheld" Subject="@Display.PlayerLabel(leader.Player)" />
                     }
                 </li>
             }
@@ -73,19 +73,19 @@
     <table class="standings" data-standings>
         <thead>
             <tr>
-                <th>Team</th>
-                <th>W</th>
-                <th>L</th>
-                <th>PCT</th>
-                <th>GB</th>
-                <th>Diff</th>
+                <th scope="col">Team</th>
+                <th scope="col">W</th>
+                <th scope="col">L</th>
+                <th scope="col">PCT</th>
+                <th scope="col">GB</th>
+                <th scope="col">Diff</th>
             </tr>
         </thead>
         <tbody>
             @foreach (var row in _standings)
             {
                 <tr data-standings-team-id="@row.Team.ProviderId">
-                    <td><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></td>
+                    <th scope="row"><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></th>
                     <td>@row.Wins</td>
                     <td>@row.Losses</td>
                     <td>@Display.Rate3(row.WinningPercentage)</td>
@@ -103,19 +103,19 @@
     <table>
         <thead>
             <tr>
-                <th>Date</th>
-                <th>Away</th>
-                <th>Score</th>
-                <th>Home</th>
-                <th>Venue</th>
-                <th>Status</th>
+                <th scope="col">Date</th>
+                <th scope="col">Away</th>
+                <th scope="col">Score</th>
+                <th scope="col">Home</th>
+                <th scope="col">Venue</th>
+                <th scope="col">Status</th>
             </tr>
         </thead>
         <tbody>
             @foreach (var game in _games)
             {
                 <tr class="game-row" data-game-id="@game.ProviderId">
-                    <td><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></td>
+                    <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
                     <td><TeamLink Team="game.AwayTeam" /></td>
                     <td>@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
                     <td><TeamLink Team="game.HomeTeam" /></td>

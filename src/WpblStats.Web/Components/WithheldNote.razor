@@ -9,7 +9,7 @@
    there. What is shared is the shape: the count stated as fact, the consequence hedged,
    and a link to the game that explains it. One withheld game deep-links to its own section
    on /quarantine; several land the reader on the list. *@
-<p class="withheld-note" @attributes="HookAttribute">
+<p id="@Id" class="withheld-note" @attributes="HookAttribute">
     @ChildContent
     <a href="@Display.QuarantineHref(Games)">What could not be proved</a>.
 </p>
@@ -21,6 +21,20 @@
     /// its value is the count so a test can read the claim rather than restate it.
     /// </summary>
     [Parameter] public required string Hook { get; set; }
+
+    /// <summary>
+    /// What the table above points at with <c>aria-describedby</c>. The note sits after its
+    /// table so that a sighted reader meets the numbers first, which leaves a screen reader
+    /// meeting them first too — the caveat would arrive after every figure it qualifies.
+    /// The association fixes the order without moving anything: a description is announced
+    /// on entering the table.
+    ///
+    /// It is an <c>id</c> rather than a <c>&lt;caption&gt;</c>, which is the element for
+    /// this, because a caption is laid out at the table's width — inside the horizontal
+    /// scroll region a nineteen-column board would push its own caveat off-screen. This
+    /// stays outside the scroller, wrapping at a readable measure.
+    /// </summary>
+    [Parameter] public required string Id { get; set; }
 
     /// <summary>The games the note is about — the count, and where the link goes.</summary>
     [Parameter] public required IReadOnlyList<Game> Games { get; set; }

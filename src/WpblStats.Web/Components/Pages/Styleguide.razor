@@ -67,27 +67,30 @@
         digits, row borders, header background, and the scroll region. League-leading
         values read as bold accent. Narrow the window until the table scrolls: the
         identity column stays pinned behind its seam — check rows do not show through
-        it in either palette — and the right edge fades while more columns exist.
+        it in either palette — and the right edge fades while more columns exist. That
+        column is <code>&lt;th scope="row"&gt;</code>, which is what lets a screen
+        reader name the row before reading a figure out of it; it inherits body weight
+        so the change is audible rather than visible.
     </p>
     <StatTable Label="Sample stat table">
         <table>
             <thead>
                 <tr>
-                    <th>Player</th><th>Team</th><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th>
+                    <th scope="col">Player</th><th scope="col">Team</th><th scope="col">G</th><th scope="col">PA</th><th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td><a href="/styleguide">Example Leader</a></td><td>SF</td><td>21</td><td>88</td>
-                    <td><strong title="League leader">.412</strong></td><td>.489</td><td>.633</td>
-                    <td><strong title="League leader">1.122</strong></td>
+                    <th scope="row"><a href="/styleguide">Example Leader</a></th><td>SF</td><td>21</td><td>88</td>
+                    <td><strong>.412</strong></td><td>.489</td><td>.633</td>
+                    <td><strong>1.122</strong></td>
                 </tr>
                 <tr>
-                    <td><a href="/styleguide">Example Player</a></td><td>BOS</td><td>19</td><td>73</td>
+                    <th scope="row"><a href="/styleguide">Example Player</a></th><td>BOS</td><td>19</td><td>73</td>
                     <td>.317</td><td>.401</td><td>.522</td><td>.923</td>
                 </tr>
                 <tr>
-                    <td><a href="/styleguide">Example Bench</a></td><td>NY</td><td>8</td><td>12</td>
+                    <th scope="row"><a href="/styleguide">Example Bench</a></th><td>NY</td><td>8</td><td>12</td>
                     <td>.083</td><td>.154</td><td>.083</td><td>.237</td>
                 </tr>
             </tbody>
@@ -106,7 +109,7 @@
             <li class="batting"><a href="/styleguide">AVG</a><a href="/styleguide">Example Leader</a><span>.412</span></li>
             <li class="batting"><a href="/styleguide">HR</a><a href="/styleguide">Example Slugger</a><span>12</span></li>
             @* The third tile carries the marker a leader whose own total is short gets. *@
-            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><span>1.98</span><a class="withheld-marker" href="/styleguide">short one game</a></li>
+            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><span>1.98</span><a class="withheld-marker" href="/styleguide">short one game<span class="visually-hidden"> — Example Ace's total excludes a game the site could not prove</span></a></li>
         </ul>
     </div>
 </section>
@@ -121,30 +124,33 @@
     </p>
     <h2 class="pitching">Family coding — pitching</h2>
     <StatTable Label="Sample pitching table">
-        <table class="pitching">
+        <table class="pitching" aria-describedby="styleguide-withheld-note">
             <thead>
                 <tr>
-                    <th>Pitcher</th><th>IP</th><th>ERA</th><th>SO</th>
+                    <th scope="col">Pitcher</th><th scope="col">IP</th><th scope="col">ERA</th><th scope="col">SO</th>
                 </tr>
             </thead>
             <tbody>
+                @* The identity cell of a stat row is a row header, so a screen reader
+                   names the row before reading a cell out of it. It is not bold: weight
+                   stays on the column headers (base.css, `tbody th`). *@
                 <tr>
-                    <td>Example Ace</td><td>24.1</td>
-                    <td><strong title="League leader">1.98</strong></td><td>31</td>
+                    <th scope="row">Example Ace</th><td>24.1</td>
+                    <td><strong>1.98</strong></td><td>31</td>
                 </tr>
                 @* A game log's placeholder row: the appearance, in date order, with
                    dashes where the numbers it could not prove would have been. *@
                 <tr>
-                    <td>
+                    <th scope="row">
                         Example Ace
-                        <a class="withheld-marker" href="/styleguide">withheld</a>
-                    </td>
+                        <a class="withheld-marker" href="/styleguide">withheld<span class="visually-hidden"> — this game's line could not be proved, so it is not shown</span></a>
+                    </th>
                     <td>—</td><td>—</td><td>—</td>
                 </tr>
             </tbody>
         </table>
     </StatTable>
-    <p class="withheld-note">
+    <p id="styleguide-withheld-note" class="withheld-note">
         Excludes one game: her pitching there could not be proved against the official box
         score, so it is withheld. Her rate stats would move if that changes.
         <a href="/styleguide">What could not be proved</a>.

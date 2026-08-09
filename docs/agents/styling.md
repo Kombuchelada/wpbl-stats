@@ -162,6 +162,41 @@ them the scrolled-off columns cannot be reached by keyboard at all. This is not 
 The sticky column needs an opaque background from a token — not `transparent`, or rows
 scroll visibly beneath it — and a right-hand border so it reads as a seam.
 
+**Every header cell carries `scope="col"`, and a row's identity cell is
+`<th scope="row">`.** The browser's own heuristics cover a small table; they thin out on a
+nineteen-column board where a figure is meaningless without both its column and its player.
+A row header inherits body weight (`tbody th` in `base.css`) so this is audible and not
+visible — do not let it bold a column of names. Tables with no identity column — a
+one-row season summary, where every cell is a statistic — correctly have no row header.
+
+### Saying what a table is short
+
+A caveat about a table is attached with **`aria-describedby` on the `<table>`, pointing at
+the note's `id`** — not by proximity, and deliberately not by `<caption>`.
+
+`<caption>` is the element for this and is the first thing reached for. It does not work
+here: a caption is laid out at the table's width, so inside the scroll region a wide board
+pushes its own caveat off-screen. The note lives outside the scroller, wrapping at a
+readable measure, and the association carries the meaning that the DOM order otherwise
+loses — a description is announced on entering the table, rather than after every figure
+it qualifies.
+
+Two rules on the marks themselves:
+
+- **No `title` attribute for anything a reader needs.** It does not exist on a touch
+  device, it is not reachable by keyboard, and screen readers announce it only at raised
+  verbosity. Anything said only in a `title` is said to nobody. Put it in
+  `.visually-hidden` text instead.
+- **A repeated marker names its own subject.** Screen readers offer a list of every link on
+  the page, read out of context, where forty identical `short 1 game` entries name nothing.
+  The visible text stays terse; the subject goes in `.visually-hidden`.
+
+**A caveat is never a `<details>`.** It is the tidy-looking change someone proposes every
+time, and it is backwards: collapsing a caveat behind a click hides exactly the thing the
+reader needed unprompted, and it contradicts *nothing is hidden at any viewport* above.
+`<details>` is right for evidence *under* an explanation — `/quarantine`'s raw discrepancy
+strings, `StatLegend`, `SnapshotProvenance` — and wrong for the claim itself.
+
 ## Themes
 
 Both palettes ship, selected by `prefers-color-scheme`. There is no toggle.
