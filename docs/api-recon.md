@@ -8,8 +8,24 @@ a two-day-old feed is not a stable contract.
 ## Where the data is
 
 `https://stats.womensprobaseballleague.com` serves a static shell at `/games/<id>`
-whose `/games/app.js` bundle fetches same-origin JSON. There is **no authentication** —
-no key, no cookie, no `Referer` check. Requests send `Accept: application/json`.
+whose `/games/app.js` bundle fetches same-origin JSON. Public endpoints need **no
+authentication** — no key, no cookie, no `Referer` check. Requests send
+`Accept: application/json`.
+
+**The service publishes its own OpenAPI contract** (found 2026-08-09, after the original
+recon reverse-engineered the API from `app.js`): Swagger UI at `/docs`, spec at
+[`/openapi.yaml`](https://stats.womensprobaseballleague.com/openapi.yaml). It calls
+itself the *WPBL Stats Collector API* and tags every operation `Public`, `Partner`,
+`Admin`, `WebSocket`, or `Webhook`. **Read the spec before reverse-engineering anything
+here** — `app.js` only calls a fraction of what exists, and the endpoints it never
+touches are the interesting ones (§ Endpoints).
+
+Public responses are *delayed*, and the delay is advertised in an `X-Data-Delay-Seconds`
+response header. Measured value: **5 seconds**. `Partner` endpoints take an `X-API-Key`
+header and serve the undelayed view; several `Public` endpoints accept the same key
+optionally to skip the delay. Five seconds is not worth a credential for a reference
+site — we are a leaderboard, not a live-odds desk — so **we run entirely on the public
+tier by choice**, not by exclusion.
 
 The site is a caching proxy in front of Presto Sports, not Presto itself. Every payload
 carries `provider: "presto"` and a `presto_data` object holding the upstream response
@@ -17,14 +33,32 @@ verbatim, alongside normalized fields the proxy derives.
 
 ## Endpoints
 
+Everything below is `Public` (no key) unless marked 🔑. The rows marked **(new)** were
+found in `/openapi.yaml` on 2026-08-09 and are not called by `app.js`.
+
 | Endpoint | Result | Notes |
 | --- | --- | --- |
-| `GET /v1/games` | `{count, games[]}` — 32 games | Full season schedule; same per-game shape as the single-game endpoint, plus a `state` summary |
+| `GET /v1/games` | `{count, games[]}` — 37 games | Full season schedule; same per-game shape as the single-game endpoint, plus a `state` summary |
 | `GET /v1/games/<id>` | game metadata, ~2.7 KB | IDs, names, `game_type`, `counts_in_standings`, `scheduled_start`, `completed_at`, `status`, `presto_data` |
-| `GET /v1/games/<id>/boxscore` | full boxscore, ~82 KB | The substantive payload — see below |
+| `GET /v1/games/<id>/boxscore` | full boxscore, ~82 KB | The substantive payload — see below. Its `tracking_activity` is capped at 200; **the cap is the embed, not the data** — see § TrackMan |
+| `GET /v1/games/<id>/activity` | **(new)** complete tracking, paginated | `limit`/`offset`, `limit=1000` accepted. **The uncapped TrackMan feed** — the single most important endpoint we were not calling. See § TrackMan |
+| `GET /v1/games/<id>/state` | **(new)** live state only | Cheap poll for score/inning/count without the 82 KB boxscore |
+| `GET /v1/games/<id>/changes` | **(new)** 🔑 | Ordered change events with `afterSequence` **replay** — the partner answer to a dropped socket |
+| `GET /v1/games/<id>/pitches` | **(new)** 🔑 | Pitch events |
+| `GET /v1/games/<id>/hits` | **(new)** 🔑 | Batted-ball events |
 | `GET /v1/teams` | `{count, teams[]}` — 4 teams | Mostly empty (see caveats) |
 | `GET /v1/teams/<id>` | single team | Richer than the collection entry — has `logo_url`, `rpi_id`, `rpi_value` |
-| `GET /v1/players` | 307 → `/v1/players/` → **404** | No player collection endpoint exists — bios and portraits come from the league's WordPress site instead, see below |
+| `GET /v1/teams/<id>/players` | **(new)** roster, ~16 KB | Supersedes the "no player endpoint" finding below |
+| `GET /v1/teams/<id>/stats`, `/games` | **(new)** team season stats, game log | |
+| `GET /v1/players/<id>` | **(new)** single player, ~1 KB | `/v1/players` *collection* is still 404; the by-id route exists and works |
+| `GET /v1/players/<id>/stats`, `/games` | **(new)** 400 without params | Route exists; required query params not yet worked out |
+| `GET /v1/seasons/<sid>/standings` | **(new)** official standings, ~2.4 KB | W/L, GB, run diff, home/away, last ten, streak — **and an explicit `tiebreak_policy`**, see caveats |
+| `GET /v1/seasons/<sid>/leaders` | **(new)** season leaders | |
+| `GET /v1/seasons/<sid>/stats` | **(new)** all player+team stats, ~59 KB | One call for the whole season |
+| `GET /healthz` | **(new)** liveness | |
+| `POST /webhooks/trackman/{session,activity}` | **(new)** inbound | Not ours to call — but they document that **TrackMan Stadium pushes to this service directly**, see § TrackMan |
+| `/internal/...` | **(new)** 🔑 admin | Partner-key issuance, TrackMan sync/discover, reconciliation, data-quality reports. Documented, not for us |
+| `GET /v1/players` | 307 → `/v1/players/` → **404** | No player *collection* endpoint; bios and portraits still come from the league's WordPress site, see below |
 
 Season id for 2026 is `c9sgab9f9yx00z75` ("Womens Pro Baseball League 2026",
 `startDate` 2026-03-01, `endDate` 2026-11-15). Presto classifies the league under
@@ -54,7 +88,9 @@ is Presto's, `fetched_at` is the proxy's. Both matter for reconciliation.
 - **`pitch_events[]`** — per pitch: `{sequence, code, type, description}`, e.g.
   `{1, "F", "foul", "Foul"}`. Pitch *sequence and outcome*, not measurement.
 - **`tracking_activity[]`** — TrackMan measurements, on the few games where tracking ran,
-  arriving days after finality and capped at the newest 200 items — see § TrackMan.
+  arriving days after finality and capped at the newest 200 items. **This embed is not
+  the whole list** — `GET /v1/games/<id>/activity` serves the complete game uncapped;
+  see § TrackMan.
 
 Note `plays[]` carries `batter_name` / `pitcher_name` as strings, not ids — joining plays
 to `players[].id` requires name matching, which will break on duplicate or changed names.
@@ -178,21 +214,46 @@ Reading notes, all verified against both games' lists:
   `LineDrive`, `Undefined`. Open vocabularies; store verbatim.
 - `strike_zone_decision`, which the JS renderer declares, has not appeared.
 
-**The list is capped at the newest 200 activities, and the cap is the whole game.** Both
-tracked games serve exactly 200 items whose coverage starts mid-game (inning 4 of 7) —
-the burst emitted ~526 activities and everything before the last 200 is served nowhere
-afterwards: not in the REST payload, not in `boxscore_snapshot` on a fresh websocket
-subscribe (verified — the snapshot carries the same capped list, and no replay). The
-only complete copy is the live frame stream at the moment reconciliation fires. Our
-socket caught the first 130 frames of 8als's burst (innings 1–2 — they exist only in
-`ws/8alsgvzc90ypwphl/2026-08-03.jsonl`, ingestable per #69); qk2's burst fired with no
-socket open, so its innings 1–3 tracking is gone — including from the provider. A one-off
-manual capture (2026-08-07) secured both games' capped tails in the Archive.
+**The 200 cap is a property of the boxscore embed, not of the data.**
+
+> **Superseded 2026-08-09.** This section previously concluded that everything before
+> the newest 200 activities was "served nowhere afterwards" and that qk2's innings 1–3
+> were "gone, including from the provider". That was wrong, and it was wrong because the
+> recon only ever looked at the endpoints `app.js` calls. **`GET /v1/games/<id>/activity`
+> serves the complete game**, and always did.
+
+`boxscore.tracking_activity` is capped at the newest 200 items, and that part still
+holds — both tracked games embed exactly 200, starting mid-game. But the dedicated
+activity endpoint is paginated (`limit`, `offset`; `limit=1000` is accepted and returns
+everything) and complete:
+
+| Game | in boxscore | via `/activity` | innings covered |
+| --- | --- | --- | --- |
+| `8alsgvzc90ypwphl` | 200 | **382** | 1–7 (complete) |
+| `qk2oug9ikob2a1hl` | 200 | **384** | 1–7 (complete) |
+
+Verified three ways on 2026-08-09:
+
+- **The boxscore's 200 are a strict subset** of the endpoint's 382 — zero ids appear in
+  the embed that the endpoint lacks.
+- **Field-for-field identical.** Both serve the same 34 keys, so the endpoint is a
+  drop-in for the embedded list — no new mapping.
+- **The endpoint is a strict superset of our websocket capture.** All 108 distinct
+  activity ids in `ws/8alsgvzc90ypwphl/*.jsonl` are present in the endpoint's 382, which
+  adds 274 the socket never saw. There are no ws-only ids.
+
+The practical consequence is large: **766 activities are retrievable for the two tracked
+games where we could previously see 400**, and no data was ever lost. The live frame
+burst is *not* the only complete copy, catching the burst is not load-bearing, and
+`qk2oug9ikob2a1hl`'s innings 1–3 are recoverable with a single unauthenticated GET.
+This substantially undercuts the rationale for #68 and #69 — reduced from "the only way
+to ever obtain this data" to a latency and belt-and-braces argument. Revisit both.
 
 **Capture therefore keeps listening past finality** (#68). A game reads as final long
 before it is done speaking, so `Schedule.IntentFor` returns `Reconciliation` rather than
 `None` for the `Capture:ReconciliationDays` (default 5) after a game completed: the
-websocket stays subscribed for the burst — the only uncapped copy — and the REST boxscore
+websocket stays subscribed for the burst — believed at the time to be the only uncapped
+copy, which `/v1/games/<id>/activity` has since disproved — and the REST boxscore
 is re-snapshotted hourly (`Capture:ReconciliationSnapshotSeconds`). The REST half is
 partial cover by construction, not belt and braces: if a burst fires while the socket
 happens to be reconnecting, it recovers the newest 200 activities and nothing earlier.
@@ -208,6 +269,49 @@ remains: a burst later than `ReconciliationDays` is missed entirely.
 never deleted, and a snapshot that lost the staleness race still contributes activities
 we have not seen (add-only) — reconciliation does not advance the boxscore's
 `source_updated_at`, so tracking can never afford to wait on it.
+
+## Upstream of the feed: TrackMan Stadium and TrackMan's own API
+
+Two `Webhook` routes in the spec — `POST /webhooks/trackman/session` and
+`POST /webhooks/trackman/activity`, "Receive TrackMan Stadium session events" / "play
+activity" — settle how tracking reaches us. **TrackMan pushes to the league's stats
+service directly**; it does not arrive via Presto. That is why tracking uses the
+league's player ids and the league's name spellings while the boxscore uses Presto's,
+and why reconciliation never advances the boxscore's `source_updated_at`: they are two
+different pipelines that happen to share a payload. The `/internal/trackman/sync` and
+`/internal/trackman/discover` admin routes are the operator's manual re-pull.
+
+**TrackMan also runs its own public-facing Data API**, should we ever want the source
+rather than the relay:
+
+- Swagger UI `https://dataapi.trackmanbaseball.com/swagger/index.html`, spec at
+  `/swagger/v1All/swagger.json` (105 schemas, fetched without credentials).
+- Auth is OAuth 2.0 **client credentials** against `https://login.trackman.com/connect/token`.
+  Unauthenticated calls return `401` with `WWW-Authenticate: Bearer`. There is no
+  self-serve signup — a client id and secret are issued under a commercial agreement.
+- `POST /api/v1/discovery/game/sessions` lists sessions; then
+  `GET /api/v1/data/game/{balls,plays,bats}/{sessionId}`,
+  `/biomech/{hitter3dpose,hittermetrics}/{sessionId}`, and media routes returning
+  video/image URLs.
+
+**Our `session_id` is a TrackMan session id.** Each activity's `activity_id` is
+`<session uuid>:<play uuid>`, and `session_id` is a plain UUID
+(`74aea5da-540e-4bf8-9d77-7a75846afa21`) in exactly TrackMan's key space — so we already
+hold the join keys their API takes as `{sessionId}`. Presto's field names are TrackMan's,
+lightly renamed (`relSpeed`→`release_speed`, `spinRate`→`spin_rate_rpm`,
+`vertBreak`→`vertical_break`, `plateLocHeight`→`plate_location_height`).
+
+What the relay drops is substantial. TrackMan's `BallDto` additionally carries induced
+vertical break, zone speed, vertical/horizontal approach angles, effective velocity, the
+full 9-parameter trajectory (`x0`/`v0`/`a0`, `pfxx`, `pfxz` — the Statcast release form),
+per-measurement `confidence`, 3-D spin axis with **seam orientation**, batted-ball
+landing distance/bearing/hang time and max height, and catcher pop/exchange/throw times.
+Plus bat tracking and hitter biomechanics, which have no analogue in the feed at all.
+
+**We do not need it.** The public activity endpoint already gives us every pitch of every
+tracked game with the fields our surface uses. Log the upstream here as the escalation
+path if we ever want seam orientation or bat tracking — that is a partnership
+conversation with TrackMan or the league, not an integration task.
 
 ## The Presto origin is not directly reachable
 
@@ -286,8 +390,19 @@ turns up a new one, record it here — code comments cite these items by name.
    downgrades a real name to a blank).
 4. **`/v1/teams` standings are dead.** `wins`, `losses`, `ties` are all `0` and `record`,
    `streak`, `conference_record`, `color`, `division` are empty strings — even after a
-   completed game. Live records appear in `boxscore.teams[].record` instead. Derive
-   standings ourselves; don't trust that collection.
+   completed game. Live records appear in `boxscore.teams[].record` instead. Don't trust
+   that collection.
+
+   **But standings are served properly elsewhere** (found 2026-08-09):
+   `GET /v1/seasons/<sid>/standings` returns ranked teams with W/L, winning percentage,
+   games behind, runs for/against, run differential, home/away splits, last ten, and
+   streak — plus the metadata that matters for us: `provisional`, `source_through`,
+   `calculation_version` (`baseball-v3`), `tie_policy` (`mlb`), and
+   **`tiebreak_policy: "unresolved"`**. That last field is the league's own admission,
+   in machine-readable form, that no tiebreaker has been published — the same conclusion
+   we reached independently, and a better thing to cite than our own reasoning. If we
+   adopt this endpoint, note it ranks teams itself, so our invented order would become
+   theirs.
 5. **Venue context is hand-typed per event, mostly blank, and inconsistent when filled.**
    (Updated 2026-08-07; originally "`venue` is empty".) `presto_data` carries `venue`,
    `address`, `city`, `stateCountry`, `zipCode`, `timeZone`, `timeZoneDisplay`, and the
@@ -481,8 +596,12 @@ turns up a new one, record it here — code comments cite these items by name.
     rule.
 
 20. **The tracking list is a 200-item window, and reconciliation doesn't touch the
-    boxscore clock.** `boxscore.tracking_activity` serves at most the newest 200
-    activities (both tracked games: exactly 200, starting mid-game), and a payload whose
+    boxscore clock.** (Half-superseded 2026-08-09: the window is real but it is only the
+    *boxscore embed*; `GET /v1/games/<id>/activity` serves every activity, so the window
+    is an inconvenience rather than a data loss. The `source_updated_at` half below still
+    stands and still governs ingest.) `boxscore.tracking_activity` serves at most the
+    newest 200 activities (both tracked games: exactly 200, starting mid-game), and a
+    payload whose
     tracking changed carries an unchanged `source_updated_at` — the reconciliation that
     adds tracking days after finality does not advance it. So that clock, which ranks
     every other part of a boxscore, cannot rank tracking at all: two snapshots days
