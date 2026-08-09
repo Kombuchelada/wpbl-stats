@@ -167,6 +167,17 @@
         max-inline-size: 65ch;
     }
 
+    /* What a table is short, said under the table it is short on (CONTEXT.md,
+       "Withheld line"). Meta about the numbers rather than one of them, so it reads
+       at the credit line's weight — the data above stays the loudest thing on the
+       page even when it is incomplete. */
+    .withheld-note {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin-block-start: calc(var(--space-xs) * -1);
+        max-inline-size: 65ch;
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */

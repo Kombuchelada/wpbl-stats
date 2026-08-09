@@ -572,6 +572,18 @@ turns up a new one, record it here — code comments cite these items by name.
     from scores. **If pitcher W/L/SV is ever added to the site it becomes mutable data
     days after a game ends**, and re-ingest must be able to move a decision off a pitcher,
     not only onto one.
+26. **A substitute who entered but never completed a plate appearance still gets a stat
+    object, and it is explicitly zero.** The counterpart to caveat 8, which says
+    zero-valued keys are omitted: they are omitted *within* an object, but a player who
+    did nothing measurable still carries `hitting` with `ab: "0"`, `h: "0"`, `r: "0"`,
+    `rbi: "0"` and the rate strings. Four of the 32 players in the 2026-08-02 SF@BOS
+    boxscore (`qk2oug9ikob2a1hl`) are in this state — two relief pitchers who batted in
+    the order and two late defensive substitutes. They are not caveat 9's bench players:
+    those have `id: ""` and no stat objects at all, and are dropped at parse.
+    The consequence is that **"has an official line" does not mean "took part"**. Anything
+    reasoning about a player's absence from the derived lines has to test the official
+    line for content rather than existence, or every one of these reads as a stat line we
+    failed to publish (`WithheldLines`, issue #80).
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

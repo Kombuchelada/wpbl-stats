@@ -42,12 +42,16 @@ TrackMan measurements. One is our check, the other is their burst.
 _Avoid_: validation, verification, checksum
 
 **Quarantine**:
-What happens to a game that fails Reconciliation: its derived lines are dropped and it
-is held out of season totals and leaderboards until a later Snapshot reconciles. A
-quarantined game is not hidden — its boxscore still serves the provider's official
-numbers, and the disagreement is listed for anyone to read. It is a statement about our
-confidence, not about the game: the site would rather say nothing than say something
-wrong.
+What happens to a game whose Reconciliation disagreement names no player — a clause the
+derivation could not read, a stat line with no id to key on, a team total that will not
+add up. The narrative itself was not understood, so no line in the game is trustworthy:
+every one of them is withheld and the game is held out of season totals and leaderboards
+until a later Snapshot reconciles. It is the game-scoped case, not the only one — a
+disagreement that names a player costs only her line (see **Withheld line**) and the rest
+of the game publishes. A quarantined game is not hidden: its boxscore still serves the
+provider's official numbers, and the disagreement is listed for anyone to read. It is a
+statement about our confidence, not about the game: the site would rather say nothing
+than say something wrong.
 _Avoid_: rejected, invalid, failed, excluded (a game is quarantined; its lines are
 withheld)
 

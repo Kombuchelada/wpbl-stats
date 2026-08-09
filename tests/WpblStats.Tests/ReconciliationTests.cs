@@ -177,7 +177,22 @@ public sealed class ReconciliationTests
 
         var report = Reconciliation.Reconcile(payload);
         Assert.False(report.IsClean);
-        Assert.Contains(report.Discrepancies, d => d.Contains("Peyton Coria") && d.Contains("no id"));
+        Assert.Contains(report.Discrepancies,
+            d => d.Description.Contains("Peyton Coria") && d.Description.Contains("no id"));
+    }
+
+    [Fact]
+    public void AGameScopedDiscrepancy_WithholdsEveryLineInTheGame()
+    {
+        // The safety property the per-player split rests on (#80). An id-less stat line
+        // names nobody we can key on, so there is no line to single out and no way to
+        // know whose numbers it should have moved: the whole game stays unpublished,
+        // exactly as it did before player-scoped withholding existed.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-corrupted-coria-missing-id.json")));
+
+        Assert.Contains(report.Discrepancies, d => d.IsGameScoped);
+        Assert.Null(report.Publishable);
     }
 
     [Fact]
@@ -188,11 +203,39 @@ public sealed class ReconciliationTests
             ArchiveBoxscores.Load(FixturePath("boxscore-corrupted-gianelloni-hits.json")));
 
         Assert.False(report.IsClean);
-        var discrepancy = Assert.Single(report.Discrepancies);
+        var discrepancy = Assert.Single(report.Discrepancies).Description;
         Assert.Contains("Amanda Gianelloni", discrepancy);
         Assert.Contains("H", discrepancy);
         Assert.Contains("3", discrepancy);
         Assert.Contains("4", discrepancy);
+    }
+
+    [Fact]
+    public void ADiscrepancyThatNamesAPlayer_WithholdsOnlyHerLineInThatFamily()
+    {
+        // Same tampered payload, read as #80 reads it: the one disagreement names
+        // Gianelloni and it is about her batting, so her batting line is the only thing
+        // the game may not publish. Everyone else's batting, every pitching line, and
+        // her own pitching had she thrown a pitch are all still proven.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-corrupted-gianelloni-hits.json")));
+
+        var publishable = Assert.IsType<DerivedGame>(report.Publishable);
+        Assert.DoesNotContain(publishable.Batting, b => b.PlayerName == "Amanda Gianelloni");
+        Assert.Equal(report.Derived.Batting.Count - 1, publishable.Batting.Count);
+        Assert.Equal(report.Derived.Pitching.Count, publishable.Pitching.Count);
+    }
+
+    [Fact]
+    public void ACleanGame_PublishesEveryLineItDerived()
+    {
+        // The unremarkable case, asserted because the filter above sits on the same
+        // path: nothing about publishing per player may cost a proven game a line.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json")));
+
+        Assert.True(report.IsClean);
+        Assert.Same(report.Derived, report.Publishable);
     }
 
     private static string FixturePath(string fileName) =>

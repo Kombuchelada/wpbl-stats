@@ -199,6 +199,12 @@ So the routes out are policy, not parser:
    is all-or-nothing per game only because that is how it was built, not because the
    evidence is that coarse. This is the one route that needs no human and no upstream
    change, and it is worth doing on its own merits regardless of what happens here.
+
+   ✅ **Landed on `impl/80-per-player-quarantine`.** A discrepancy now carries its subject,
+   and only a subject-less one quarantines a game whole. ⚠️ Deploying it does not release
+   this game by itself: the ingest ledger never re-reads a snapshot it has already
+   ingested (#72), so the stored lines only change when a *new* snapshot arrives or an
+   operator deletes the ledger rows and restarts `web`.
 3. **A manual override** (**#78**) — an operator-supplied correction, provenance-stamped
    and shown as such. This is what the about page already promises and nothing implements.
 4. **Reword the about page** (**#78**) so it stops promising a mechanism that does not

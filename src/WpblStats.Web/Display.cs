@@ -90,6 +90,13 @@ public static class Display
     public static string HalfInningLabel(InningHalf half, int inning) =>
         $"{(half == InningHalf.Top ? "Top" : "Bottom")} {Ordinal(inning)}";
 
+    /// <summary>
+    /// A count of games, spelled out at one — "one game", "3 games". Shared because two
+    /// surfaces now say how many games something is short of, and a footer that counts in
+    /// words while a season line counts in digits reads as two different claims.
+    /// </summary>
+    public static string Games(int count) => count == 1 ? "one game" : $"{count} games";
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId

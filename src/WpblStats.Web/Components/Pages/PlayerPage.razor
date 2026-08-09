@@ -1,5 +1,6 @@
 @page "/players/{PlayerId}"
 @using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Derived
 @using WpblStats.Core.Domain
 @using WpblStats.Data
 @inject WpblDbContext Db
@@ -174,6 +175,21 @@
         </table>
     </StatTable>
 
+    @if (_pitchingWithheld.Count > 0)
+    {
+        @* Attached to the table it is about, not to the page: her batting above may be
+           complete and provably so, and a page-level banner would put it under the same
+           doubt (#80). It says the count as fact and hedges only the consequence — we
+           know exactly how many games are missing, and nothing about where the numbers
+           would land if they arrived. *@
+        <p class="withheld-note" data-season-pitching-withheld="@_pitchingWithheld.Count">
+            Excludes @Display.Games(_pitchingWithheld.Count): her pitching there could not
+            be proved against the official box score, so it is withheld. Her rate stats
+            would move if that changes.
+            <a href="/quarantine">What could not be proved</a>.
+        </p>
+    }
+
     <h2 class="pitching">Pitching game log</h2>
     <StatTable Label="Pitching game log">
         <table class="pitching" data-pitching-log>
@@ -221,6 +237,14 @@
     private LeagueLeads? _leads;
     private IReadOnlyList<DerivedBattingLine> _battingLog = [];
     private IReadOnlyList<DerivedPitchingLine> _pitchingLog = [];
+
+    /// <summary>
+    /// The games her season pitching line is short — she has an official line for them
+    /// and we could not prove our own (#80). The rest of the site's surfaces get the
+    /// same treatment in #81; this is the one where the hole is widest, because a season
+    /// pitching total is a handful of starts.
+    /// </summary>
+    private IReadOnlyList<Game> _pitchingWithheld = [];
 
     /// <summary>The platforms she has an account on, built once — the markup asks twice.</summary>
     private IReadOnlyList<(string Platform, string Url)> _socials = [];
@@ -271,6 +295,13 @@
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
+
+        // Only asked when there is a season pitching line to be short: a player whose
+        // every start was withheld has no table for this to hang under, and an absent
+        // player is a hole a reader can see.
+        if (_seasonPitching is not null)
+            _pitchingWithheld = await WithheldLines.ForPlayerAsync(
+                Db, _player.Id, latestSeasonId, StatFamily.Pitching);
 
         // Last statement in the method, and it must stay last: it is what tells the
         // markup every field it dereferences is populated.

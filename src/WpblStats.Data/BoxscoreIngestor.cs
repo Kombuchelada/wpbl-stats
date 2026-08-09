@@ -88,10 +88,11 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
 
     /// <summary>
     /// Derives the complete stat lines from play-by-play once a game is final, and
-    /// stores them only when they reconcile against the official boxscore totals.
-    /// A mismatch quarantines the game instead: derived lines are dropped, the
-    /// discrepancies are recorded on the game, and aggregates exclude it until a
-    /// corrected snapshot reconciles.
+    /// stores only the ones that reconcile against the official boxscore totals. The
+    /// discrepancies are recorded on the game whatever their scope; which lines they cost
+    /// is <see cref="ReconciliationReport.Publishable"/>'s to decide (#80). A disagreement
+    /// that names a player withholds her batting or her pitching for this game and lets
+    /// the rest of it publish; one that names the game quarantines it whole.
     /// </summary>
     private async Task DeriveAndReconcileAsync(
         Game game, BoxscorePayload payload, Dictionary<string, Player> players, string snapshotKey,
@@ -108,8 +109,8 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
             var wasQuarantined = game.IsQuarantined;
 
             var report = Reconciliation.Reconcile(payload);
-            game.QuarantineReasons = report.Discrepancies.ToList();
-            derived = report.IsClean ? report.Derived : null;
+            game.QuarantineReasons = report.Discrepancies.Select(d => d.Description).ToList();
+            derived = report.Publishable;
 
             if (!report.IsClean && !wasQuarantined)
                 logger?.LogError(

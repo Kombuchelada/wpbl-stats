@@ -4,22 +4,26 @@
 @inject ILogger<QuarantineNotice> Logger
 
 @* The footer's standing disclosure that season totals are not simply "every game
-   played". A reader comparing our numbers against someone else's needs to know a game
-   can be held back, and needs it wherever they are rather than only on /about. *@
+   played". A reader comparing our numbers against someone else's needs to know a line
+   can be held back, and needs it wherever they are rather than only on /about.
+
+   It counts games, not lines, because a game is what the page it links to lists — and it
+   says lines are withheld rather than that the game is excluded, which stopped being true
+   when a disagreement began costing only the player it names (#80). *@
 <p data-quarantine-notice>
     @if (_quarantined > 0)
     {
         <text>
-            @(_quarantined == 1 ? "One game is" : $"{_quarantined} games are") currently
-            excluded from season totals and leaderboards — the play-by-play disagrees with
+            @(_quarantined == 1 ? "One game has" : $"{_quarantined} games have") stat lines
+            withheld from season totals and leaderboards — the play-by-play disagrees with
             the official boxscore.
         </text>
     }
     else
     {
         <text>
-            Season totals exclude any game whose play-by-play disagrees with the official
-            boxscore@(_quarantined == 0 ? "; none are excluded right now" : "").
+            Season totals leave out any stat line the play-by-play cannot prove against the
+            official boxscore@(_quarantined == 0 ? "; none are withheld right now" : "").
         </text>
     }
     <a href="/quarantine">Quarantined games</a>.

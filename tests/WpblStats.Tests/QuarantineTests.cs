@@ -49,7 +49,7 @@ public sealed class QuarantineTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TheFooterOfEveryPage_CountsTheQuarantinedGamesAndLinksToThem()
+    public async Task TheFooterOfEveryPage_CountsTheGamesHoldingSomethingBackAndLinksToThem()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
@@ -59,8 +59,12 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         // reader comparing a leaderboard against someone else's numbers.
         var html = await site.GetPageAsync("/leaders/batting");
 
+        // "has stat lines withheld", not "is excluded": the corrupted game publishes every
+        // line but Gianelloni's, so a footer claiming the game was held out would be
+        // telling a reader something false about the numbers above it (#80).
         var notice = Notice(html);
-        Assert.Contains("One game is", notice);
+        Assert.Contains("One game has stat lines", notice);
+        Assert.Contains("withheld from season totals and leaderboards", notice);
         Assert.Contains("href=\"/quarantine\"", notice);
     }
 
@@ -74,7 +78,7 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         var html = await site.GetPageAsync("/leaders/batting");
 
         var notice = Notice(html);
-        Assert.Contains("none are excluded right now", notice);
+        Assert.Contains("none are withheld right now", notice);
         Assert.Contains("href=\"/quarantine\"", notice);
     }
 

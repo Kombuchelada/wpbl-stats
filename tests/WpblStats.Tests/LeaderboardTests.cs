@@ -109,16 +109,18 @@ public sealed class LeaderboardTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task QuarantinedGame_IsExcludedFromLeaderboardsUntilCorrected()
+    public async Task AWithheldLine_IsExcludedFromLeaderboardsUntilCorrected()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
         await site.IngestBoxscoreAsync(LaNyBoxscore);
         await site.IngestBoxscoreAsync(CorruptedBoxscore);
 
-        // The corrupted SF@BOS game is quarantined: its players contribute nothing.
+        // The tampered stat is Gianelloni's, so hers is the only line the SF@BOS game
+        // withholds (#80): her team-mates still make the board, she does not.
         var quarantined = FirstCells(await site.GetPageAsync("/leaders/batting?players=all"));
         Assert.Contains("Denae Benites", quarantined);
+        Assert.Contains("Kelsie Whitmore", quarantined);
         Assert.DoesNotContain("Amanda Gianelloni", quarantined);
 
         // A corrected snapshot reconciles and the game flows into the aggregates.
