@@ -181,10 +181,26 @@
     /* The same disclosure where there is no room for a sentence: on a leaderboard row, a
        leaders-strip tile, or a game log's placeholder. It has to be findable beside the
        number it qualifies without competing with it, so it reads at the note's size and
-       keeps its link colour — it is the way to the explanation, not a warning sign. */
+       keeps its link colour — it is the way to the explanation, not a warning sign.
+
+       On a strip tile the marker is a flex item on its own line, which is where this size
+       is the right one. */
     .withheld-marker {
         font-size: var(--text-sm);
         white-space: nowrap;
+    }
+
+    /* In a table it is neither of those things. It trails a name on the same line, where
+       --text-sm is larger than the agate the cell is set in — a caveat printed bigger
+       than the figure it qualifies reads as the louder of the two, which is backwards.
+       It takes the cell's size and is told apart by its link colour instead.
+
+       The margin is structural, not taste: Razor drops whitespace between two elements,
+       so the marker renders hard against the last letter of the name unless the gap is
+       in the stylesheet. */
+    :is(td, th) .withheld-marker {
+        font-size: inherit;
+        margin-inline-start: var(--space-xs);
     }
 
     /* A game's context lines: the stadium the league names, and — before it is played —
