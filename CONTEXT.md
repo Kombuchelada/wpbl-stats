@@ -91,6 +91,14 @@ One of the two halves every stat on the site belongs to — batting or pitching.
 is permanent: two leaderboards, two kinds of season line, two halves of a player page.
 _Avoid_: category, side
 
+**Qualified player**:
+A player with enough playing time to be ranked on a rate-stat leaderboard — 3.1 plate
+appearances or 1 inning per game she is **measured against**. That count is her team's
+completed games less the games the site withheld her line of that family from, so two
+players on one team can face different bars. Deliberate: a game she sat out is hers and
+still counts, a game we could not prove is ours and does not. See **Withheld line**.
+_Avoid_: eligible, ranked, active
+
 **Family hue**:
 The colour that codes one stat family wherever that family appears. A family hue exists
 to orient, not decorate — it never paints the data itself, which stays neutral.

@@ -183,16 +183,19 @@
         var teamGames = await TeamGames.CountAsync(Db);
         var batting = await Db.SeasonBattingLines.AsNoTracking().Include(l => l.Player).ToListAsync();
         var pitching = await Db.SeasonPitchingLines.AsNoTracking().Include(l => l.Player).ToListAsync();
-        var qualifiedBatting = batting
-            .Where(l => Qualification.BatterQualifies(l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)));
-        var qualifiedPitching = pitching
-            .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
 
         // The lines behind every tile, so a leader whose own total is short says so and the
-        // strip can say how many players are in that state at all (#81).
+        // strip can say how many players are in that state at all (#81). Loaded before the
+        // rate-stat tiles are filtered, because they are half of the threshold too (#82).
         var seasonIds = batting.Select(l => l.SeasonId).Concat(pitching.Select(l => l.SeasonId)).Distinct().ToList();
         var battingWithheld = await WithheldLines.ForSeasonsAsync(Db, seasonIds, StatFamily.Batting);
         var pitchingWithheld = await WithheldLines.ForSeasonsAsync(Db, seasonIds, StatFamily.Pitching);
+
+        var battingQualifying = QualifyingGames.From(teamGames, battingWithheld, StatFamily.Batting);
+        var pitchingQualifying = QualifyingGames.From(teamGames, pitchingWithheld, StatFamily.Pitching);
+        var qualifiedBatting = batting.Where(battingQualifying.Qualifies);
+        var qualifiedPitching = pitching.Where(pitchingQualifying.Qualifies);
+
         // Short and absent are counted separately because only one of the two sentences
         // under the strip is true of each: a player is short when she still has a total to
         // be ranked by, and absent when the family was withheld from her entirely.

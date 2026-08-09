@@ -21,8 +21,9 @@
     else
     {
         <span>
-            Season pitching for every qualified WPBL pitcher
-            (≥@Qualification.InningsPerTeamGame IP per team game) — any column sorts.
+            Season pitching for every qualified WPBL pitcher — ≥@Qualification.InningsPerTeamGame IP
+            per game her team has played, less any game the site withheld her pitching from.
+            Any column sorts.
         </span>
         <a href="@Href(_sort.Key, _descending, all: true)">Show all players</a>
     }
@@ -112,7 +113,8 @@
     /// <summary>
     /// Pitchers with a withheld line and no season line at all, so no row here can carry
     /// the disclosure. Counted before qualification filters the board — a pitcher kept off
-    /// by the innings threshold is a different thing, and #82's.
+    /// by the innings threshold is a different thing, and her threshold already discounts
+    /// the games we withheld from her (#82).
     /// </summary>
     private int _playersAbsent;
 
@@ -139,10 +141,9 @@
 
         if (!ShowAll)
         {
-            var teamGames = await TeamGames.CountAsync(Db);
-            lines = lines
-                .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)))
-                .ToList();
+            var qualifying = QualifyingGames.From(
+                await TeamGames.CountAsync(Db), _withheld, StatFamily.Pitching);
+            lines = lines.Where(qualifying.Qualifies).ToList();
         }
 
         _rows = Leaderboards.Sort(lines, _sort, _descending, r => Display.PlayerLabel(r.Player!));
