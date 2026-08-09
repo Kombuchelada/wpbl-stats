@@ -177,17 +177,33 @@ prove is the system working. **There is no parser change to make here**, and a p
 one would be worse than the quarantine: crediting Coria by subtracting Whitmore's excess
 would be fabricating a stat line from an arithmetic guess about which 11 batters were hers.
 
-So the only routes out are policy, not code, and all three belong to **#78**:
+So the routes out are policy, not parser:
 
-1. **Leave it quarantined forever.** Honest, and costs 24 batting and 7 pitching lines
-   permanently. This is the status quo and the current default.
-2. **A manual override** — an operator-supplied correction, provenance-stamped and shown
-   as such. This is what the about page already promises and nothing implements.
-3. **Reword the about page** so it stops promising a mechanism that does not exist.
+0. **The provider fixes it and we do nothing.** Do not write this one off. As of
+   2026-08-09 the game is **+1.7 days** past final and the only benchmark we have —
+   `8alsgvzc90ypwphl`, reasoned out in `CaptureOptions.ReconciliationDays` — says
+   substantive revisions land up to **+3.37 days**. It is early, not late. The provider has
+   already repaired one real defect on this exact game (caveat 9's id, §3), which is weak
+   evidence that its data is being touched rather than abandoned. Nobody has to predict
+   this: Capture watches to 2026-08-20 and `reconciliation-check.sh` alerts the night the
+   window closes on a still-quarantined game. **That alert is when option 0 expires**, and
+   until then the honest state of this row is "waiting", not "doomed".
+1. **Leave it quarantined.** Costs 24 batting and 7 pitching lines. The status quo and the
+   current default, and the correct default while option 0 is still open.
+2. **Publish per player instead of per game** — see #80. All 12 discrepancies in this game
+   are `pitching`; every batting line reconciles and so do the team R/H totals. Quarantine
+   is all-or-nothing per game only because that is how it was built, not because the
+   evidence is that coarse. This is the one route that needs no human and no upstream
+   change, and it is worth doing on its own merits regardless of what happens here.
+3. **A manual override** (**#78**) — an operator-supplied correction, provenance-stamped
+   and shown as such. This is what the about page already promises and nothing implements.
+4. **Reword the about page** (**#78**) so it stops promising a mechanism that does not
+   exist.
 
-Option 3 is free and should happen regardless of whether 2 ever does — the promise is live
-on the site now. Note the deadline in §5 is real for this one: after 2026-08-20 the game
-is frozen with whatever the provider last said, and only options 1–3 remain.
+Option 4 is free and should happen regardless of whether 3 ever does — the promise is live
+on the site now. Note that §5's deadline bites differently here than for category B: no
+parser repair is waiting on a snapshot, so what 2026-08-20 actually closes is **option 0**,
+not our ability to act. After it, only 1–4 remain.
 
 ### 4.2 Category B — the lazy name group (#79), and the fix that actually works
 
@@ -420,11 +436,23 @@ findings are folded into §3, §4 and §6.3 above:
   regressions across 3,663 snapshots.
 - Corrected the stale "expect 12 failures" claim in §6.3 — the real baseline is 42.
 - Added **caveat 25** for post-final revision of the pitcher of record.
+- Walked back an overstatement. An earlier pass through §4.1 listed only the routes that
+  need *us* to act, which read as a claim that the provider will never fix
+  `qik38y6p8336rqzc`. There is no evidence for that: at +1.7 days it is early by the only
+  benchmark we have (+3.37 days), and the provider has already repaired one defect on that
+  game. §4.1 now opens with option 0 and says where the answer comes from.
+- Opened **#80** for per-player quarantine, which came out of §4.1 — the discrepancies
+  partition cleanly, and the game we cannot fix is the one it releases.
 
 ### Open issues
 
 - **#79** — the parser fix. *Start here.* Read §4.2 first: the issue as written proposes
   the class fix *or* two instance fixes, and the measurement says it needs all three.
+  Clears `dmgjo870o24ty4q8` and `8m8qyyfytlcngh7s`.
+- **#80** — quarantine the players a discrepancy names, not the whole game. Clears the
+  batting side of `qik38y6p8336rqzc`, which #79 cannot reach. The two do not overlap and
+  can land in either order. The design work is the marker, not the filter: publishing per
+  player leaves a season pitching line silently short a start unless something says so.
 - **#78** — the about page now promises that a game the league never corrects is corrected
   by hand. There is no mechanism behind that sentence yet. Either back it or reword it;
   this repo has form on not over-promising there (`0883e6b`). §4.1 now sets out the three
