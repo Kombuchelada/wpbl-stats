@@ -18,6 +18,14 @@ namespace WpblStats.Core.Derived;
 /// </summary>
 public static class GameDerivation
 {
+    /// <summary>
+    /// The phrases a player name can never contain, in the order they enter the name
+    /// guard's alternation. Public so the property test asserting the invariant reads it
+    /// from here rather than keeping a copy that can drift.
+    /// </summary>
+    public static readonly string[] ActionPhrases =
+        ["stole", "advanced to", "out at", "picked off", "caught stealing", "scored"];
+
     public static DerivedGame Derive(BoxscorePayload payload)
     {
         if (payload.IsEmptyShell)
@@ -282,14 +290,13 @@ public static class GameDerivation
                     if (_pitcherResponsibleFor.TryGetValue(pinchRan.Groups["for"].Value, out var pitcher))
                         _pitcherResponsibleFor[pinchRan.Groups["name"].Value] = pitcher;
                 }
-                else if (AdvancedPattern.IsMatch(segment)
-                    || FailedPickoffPattern.IsMatch(segment)
+                else if (FailedPickoffPattern.IsMatch(segment)
                     || PinchHitPattern.IsMatch(segment)
                     || PositionChangePattern.IsMatch(segment)
                     || MalformedSubstitutionPattern.IsMatch(segment))
                 {
-                    // Advancements and lineup moves carry no stats. The malformed
-                    // "/  for X." form is the provider's, not ours (caveat 1).
+                    // Lineup moves carry no stats. The malformed "/  for X." form is the
+                    // provider's, not ours (caveat 1). Advancements are handled above.
                 }
                 else
                 {
@@ -408,8 +415,8 @@ public static class GameDerivation
         /// 15). The guard says where a name ends, not who gets the stat — a clause with two
         /// events still needs a branch that routes each one.
         /// </summary>
-        private const string Name =
-            @"(?<name>(?:(?!\b(?:stole|advanced to|out at|picked off|caught stealing|scored)\b).)+?)";
+        private static readonly string Name =
+            @"(?<name>(?:(?!\b(?:" + string.Join("|", ActionPhrases) + @")\b).)+?)";
 
         private static readonly Regex RbiPattern = new(@", (?:(?<count>\d+) )?RBI\b", RegexOptions.Compiled);
         private static readonly Regex DoublePlayPattern = new(@"\b(?:grounded|lined|flied|popped|hit) into (?:double|triple) play\b", RegexOptions.Compiled);
@@ -435,7 +442,6 @@ public static class GameDerivation
         private static readonly Regex PickedOffPattern = new(@"^" + Name + @" picked off\b", RegexOptions.Compiled);
         private static readonly Regex PinchRanPattern = new(@"^(?<name>.+?) pinch ran for (?<for>.+)$", RegexOptions.Compiled);
         private static readonly Regex PinchHitPattern = new(@"^.+? pinch hit for .+$", RegexOptions.Compiled);
-        private static readonly Regex AdvancedPattern = new(@"^.+? advanced to (?:second|third)\b", RegexOptions.Compiled);
         private static readonly Regex FailedPickoffPattern = new(@"Failed pickoff attempt$", RegexOptions.Compiled);
         private static readonly Regex PositionChangePattern = new(@"^.+? to (?:p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
         private static readonly Regex MalformedSubstitutionPattern = new(@"^/\s+for .+$", RegexOptions.Compiled);

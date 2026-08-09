@@ -434,7 +434,13 @@ turns up a new one, record it here — code comments cite these items by name.
     ends, not who gets the stat: on its own it stops the two-event clauses matching at all,
     so the stat lands on nobody instead of on a phantom and the game still quarantines
     (measured 2026-08-09 — it made `dmgjo870o24ty4q8` worse, breaking a team run total the
-    phantom had kept intact). Every new two-event clause shape still needs its own branch.
+    phantom had kept intact). Every new two-event clause shape still needs its own branch,
+    and the guard costs one detector to buy the invariant: an unhandled two-event clause
+    used to announce itself as a phantom name in a reconciliation discrepancy, and now
+    quietly matches the first event's branch and drops the second. Nothing in the archive
+    is in that state today (checked 2026-08-09: no `advanced to …` clause carries a second
+    `out at` / `caught stealing` / `picked off` event), but the next one will surface only
+    as a stat that does not add up.
 
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays

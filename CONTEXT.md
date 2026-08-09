@@ -59,6 +59,16 @@ and the game's boxscore still serves it. What is withheld is our own reconstruct
 the site says so wherever a total is short because of one.
 _Avoid_: dropped, suppressed, hidden, missing
 
+**Phantom name**:
+A player the derivation invented by reading a narrative clause wrong — "Jaida Lee advanced
+to third," credited with a run. It happens when a name group spans the **action phrase**
+in front of it: one of the verbs a real name never contains (`stole`, `advanced to`,
+`out at`, `picked off`, `caught stealing`, `scored`). The parser now forbids that
+structurally, and the phrase is worth keeping because the failure is quiet — the phantom
+absorbs the stat, so the real player is short one and the resulting disagreement names a
+stat rather than the clause that caused it.
+_Avoid_: bad name, bogus player, parse error
+
 ### The site
 
 **Reference page**:

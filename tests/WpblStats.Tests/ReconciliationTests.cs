@@ -157,13 +157,10 @@ public sealed class ReconciliationTests
             .Concat(derived.Pitching.Select(p => p.PlayerName));
 
         foreach (var name in names)
-            foreach (var verb in ActionPhrases)
+            foreach (var verb in GameDerivation.ActionPhrases)
                 Assert.False(name.Contains(verb, StringComparison.Ordinal),
                     $"{Path.GetFileName(path)}: derived line '{name}' contains the action phrase '{verb}'");
     }
-
-    private static readonly string[] ActionPhrases =
-        ["stole", "advanced to", "out at", "picked off", "caught stealing", "scored"];
 
     [Fact]
     public void PlayerWithAStatLineButNoId_QuarantinesRatherThanFailingTheSnapshot()
