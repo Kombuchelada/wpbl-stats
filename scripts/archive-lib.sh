@@ -20,24 +20,35 @@ log()  { printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${SCRIPT_NAME:-ar
 fail() { printf '%s [%s] ERROR: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${SCRIPT_NAME:-archive}" "$*" >&2; exit 1; }
 
 # The Archive's layout is an interface (ADR-0003): `rest/games/<stamp>.json`,
-# `rest/boxscore/<game>/<stamp>.json`, `ws/<game>/<date>.jsonl`. Anything else
+# `rest/boxscore/<game>/<stamp>.json`, `rest/standings/<season>/<stamp>.json`,
+# `ws/<game>/<date>.jsonl`, and `wp/<collection>/<stamp>-p<page>.json` — the
+# league's own records, a second provider on a second host. Anything else
 # in the directory — capture.py's log, its lock file, the .NET sync's ledger,
 # a half-written `.part` — is a machine's bookkeeping about the Archive, not a
 # part of it, and the bucket is the wrong home for it. This mirrors the rule
 # .NET capture's WorkingCopy.EnumerateObjects applies to the same directory, so
 # a migrated archive and a synced one hold the same set of keys.
 #
+# `wp/` was missing here until 2026-08-09, which is worth remembering rather than
+# quietly fixing: the sync up is C# and admits everything the working copy holds,
+# so those objects reached the bucket while the pull down excluded them — and
+# because the pull verifies its own work by counting through these same filters,
+# the arithmetic agreed with itself every night. A tree can go missing from the
+# second copy without a single failed run. Any tree capture writes belongs here
+# the day it is added.
+#
 # Order matters — rclone takes the first matching rule — and that is exactly why
 # these are --filter rules rather than a mix of --include and --exclude: rclone
 # parses those two in an indeterminate order and says so, loudly, on every run.
 # A pattern with no leading `/` matches a basename at any depth, so `- .*` covers
-# a dotfile anywhere; the anchored `+ /rest/**` and `+ /ws/**` admit the Archive's
-# two trees, and the closing `- *` drops everything else.
+# a dotfile anywhere; the anchored `+` rules admit the Archive's three trees, and
+# the closing `- *` drops everything else.
 ARCHIVE_FILTERS=(
     --filter "- .*"
     --filter "- *.part"
     --filter "+ /rest/**"
     --filter "+ /ws/**"
+    --filter "+ /wp/**"
     --filter "- *"
 )
 
