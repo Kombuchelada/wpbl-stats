@@ -106,15 +106,10 @@ public static class Display
     public static string Lines(int count) => count == 1 ? "one line" : $"{count} lines";
 
     /// <summary>
-    /// A count of players, for a leaderboard saying how many of its rows are short and how
-    /// many players it cannot show at all.
-    /// </summary>
-    public static string Players(int count) => count == 1 ? "one player" : $"{count} players";
-
-    /// <summary>
-    /// The same count opening a sentence. Both callers of <see cref="Players"/> on a
-    /// leaderboard start one with it, and "one player on this board…" mid-paragraph reads
-    /// as a fragment of the sentence before it.
+    /// A count of players opening a sentence — how many of a board's rows are short, how
+    /// many players it cannot show at all. Every caller starts a sentence with it, which
+    /// is why the singular is capitalized: "one player has no season total…" mid-paragraph
+    /// reads as a fragment of the sentence before it.
     /// </summary>
     public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
 

@@ -46,9 +46,10 @@
                 @if (_playersShort > 0)
                 {
                     <text>
-                        @Display.Players(_playersShort) @(_playersShort == 1 ? "has a season total" : "have season totals")
-                        built from fewer games than the league has played — marked here where one
-                        of them leads. Who leads would change if those games reconcile.
+                        @Display.PlayersLeading(_playersShort) @(_playersShort == 1 ? "has a season total" : "have season totals")
+                        built from fewer games than the league has played — marked here
+                        @(_playersShort == 1 ? "if she leads" : "where one of them leads"). Who leads
+                        would change if those games reconcile.
                     </text>
                 }
                 @if (_playersAbsent > 0)
@@ -57,7 +58,7 @@
                        false of her: a player whose every line in a family is withheld has no
                        season total at all, so she cannot lead anything and cannot be marked. *@
                     <text>
-                        @Display.Players(_playersAbsent) @(_playersAbsent == 1 ? "has no season total" : "have no season totals")
+                        @Display.PlayersLeading(_playersAbsent) @(_playersAbsent == 1 ? "has no season total" : "have no season totals")
                         to be ranked by at all.
                     </text>
                 }

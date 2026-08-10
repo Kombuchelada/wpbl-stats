@@ -178,6 +178,14 @@
         max-inline-size: 65ch;
     }
 
+    /* The pull above closes the gap a scrolling table wrapper leaves under itself, so a
+       caveat sits with the table it is about. Under the leaders strip there is no such
+       gap — the tiles end where the grid ends — and the same negative margin lifts the
+       note onto the bottom row of cards. It gets an ordinary gap instead. */
+    .leaders-strip .withheld-note {
+        margin-block-start: var(--space-sm);
+    }
+
     /* The same disclosure where there is no room for a sentence: on a leaderboard row, a
        leaders-strip tile, or a game log's placeholder. It has to be findable beside the
        number it qualifies without competing with it, so it reads at the note's size and
