@@ -57,6 +57,29 @@ public sealed class FakePresto : IAsyncDisposable
     /// </summary>
     public ConcurrentDictionary<string, byte[]> Standings { get; } = new();
 
+    /// <summary>
+    /// Bodies served for <c>/v1/games/{id}/activity</c>, verbatim, one per page in offset
+    /// order. Empty by default, so a capture test that is not about tracking is served the
+    /// empty envelope a game with no tracking gets.
+    /// </summary>
+    public IDictionary<string, IList<byte[]>> Activities { get; } =
+        new ConcurrentDictionary<string, IList<byte[]>>();
+
+    /// <summary>Each tracking request's game id, limit and offset, in order.</summary>
+    public ConcurrentQueue<(string GameId, string Limit, string Offset)> ActivityRequests { get; } = new();
+
+    /// <summary>The status served for <c>/v1/games/{id}/activity</c>. 200 unless a test is
+    /// about the provider having a bad minute with it.</summary>
+    public int ActivityStatus { get; set; } = 200;
+
+    /// <summary>The pages configured for a game's tracking list, created empty on first mention.</summary>
+    public IList<byte[]> ActivityPagesFor(string gameId)
+    {
+        if (!Activities.TryGetValue(gameId, out var pages))
+            Activities[gameId] = pages = [];
+        return pages;
+    }
+
     /// <summary>What each successive websocket connection is served.</summary>
     public IList<PrestoSession> Sessions { get; } = [];
 
@@ -114,6 +137,23 @@ public sealed class FakePresto : IAsyncDisposable
             presto.Boxscores.TryGetValue(gameId, out var body)
                 ? Results.Bytes(body, "application/json")
                 : Results.NotFound());
+        app.MapGet("/v1/games/{gameId}/activity", (HttpContext http, string gameId) =>
+        {
+            presto.ActivityRequests.Enqueue(
+                (gameId, http.Request.Query["limit"].ToString(), http.Request.Query["offset"].ToString()));
+            if (presto.ActivityStatus != 200)
+                return Results.StatusCode(presto.ActivityStatus);
+
+            var pages = presto.Activities.TryGetValue(gameId, out var configured) ? configured : [];
+            var offset = int.TryParse(http.Request.Query["offset"], out var requested) ? requested : 0;
+            var limit = int.TryParse(http.Request.Query["limit"], out var asked) ? asked : 1000;
+            // Pages are served by ordinal, so a fixture's second page answers the second
+            // request whatever the page size the client happens to be asking for.
+            var page = limit > 0 ? offset / limit : 0;
+            return page >= 0 && page < pages.Count
+                ? Results.Bytes(pages[page], "application/json")
+                : Results.Bytes("""{"activity":[],"count":0}"""u8.ToArray(), "application/json");
+        });
         app.MapGet("/v1/seasons/{seasonId}/standings", (string seasonId) =>
             presto.Standings.TryGetValue(seasonId, out var body)
                 ? Results.Bytes(body, "application/json")

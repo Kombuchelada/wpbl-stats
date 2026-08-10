@@ -211,7 +211,22 @@ Reading notes, all verified against both games' lists:
   says `scheduled_start`.
 - `pitch_type` vocabulary so far: `Fastball`, `FourSeamFastBall`, `Curveball`, `Slider`,
   `ChangeUp`, `Splitter`, `Undefined`, or absent. `hit_type`: `GroundBall`, `FlyBall`,
-  `LineDrive`, `Undefined`. Open vocabularies; store verbatim.
+  `LineDrive`, `Popup`, `Undefined`. Open vocabularies; store verbatim. Note the feed
+  spells one pitch two ways — `Fastball` 176/200 times against `FourSeamFastBall` once per
+  game — so anything that groups by `pitch_type` is grouping by spelling.
+- **The activities carrying a `pitcher_id` are exactly the game's official pitches**, which
+  is the one check available on a feed nothing else can prove. In `qk2oug9ikob2a1hl` the 289
+  id-bearing activities equal the 289 pitches the boxscore's pitching lines total, and five
+  of seven pitchers match to the pitch; the other two are Eckert +2 and Dumais −2, an
+  attribution swap between relievers that nets to zero. The ~95 remaining activities carry
+  no `pitcher_id`, no `inning` and no name: they are the surplus over the official count —
+  warm-up and between-play measurements — not pitches the join lost.
+- **A pitcher can be missing her ids entirely.** In `8alsgvzc90ypwphl`, Maggie Fox's 38
+  official pitches appear as 37 activities with `pitcher_name: "Foxx, Maggie"` and no
+  `pitcher_id` on any of them, which is why that game's id-bearing total is 251 against 289
+  official. Joining on ids costs her whole outing; joining on names means matching
+  `"Foxx, Maggie"` to the boxscore's `"Maggie Fox"` (caveat 17), which is a guess. The rows
+  are archived and ingested either way.
 - `strike_zone_decision`, which the JS renderer declares, has not appeared.
 
 **The 200 cap is a property of the boxscore embed, not of the data.**
@@ -251,18 +266,37 @@ to ever obtain this data" to a latency and belt-and-braces argument. Revisit bot
 
 **Capture therefore keeps listening past finality** (#68). A game reads as final long
 before it is done speaking, so `Schedule.IntentFor` returns `Reconciliation` rather than
-`None` for the `Capture:ReconciliationDays` (default 5) after a game completed: the
+`None` for the `Capture:ReconciliationDays` (default 12) after a game completed: the
 websocket stays subscribed for the burst — believed at the time to be the only uncapped
-copy, which `/v1/games/<id>/activity` has since disproved — and the REST boxscore
-is re-snapshotted hourly (`Capture:ReconciliationSnapshotSeconds`). The REST half is
-partial cover by construction, not belt and braces: if a burst fires while the socket
-happens to be reconnecting, it recovers the newest 200 activities and nothing earlier.
-The window is bounded because a watch is a socket that will be silent for days, which is
-the dead-socket shape `Capture__CaptureAll` is kept out of production for. A game whose
-status never reaches `final` is watched too, measured from its scheduled start instead —
-nothing in the payload distinguishes one the provider forgot to close out from a ghost
-entry, so the ghosts are watched as well and cost a quiet socket each. The gap that
-remains: a burst later than `ReconciliationDays` is missed entirely.
+copy, which `/v1/games/<id>/activity` has since disproved — and both REST snapshots are
+retaken hourly (`Capture:ReconciliationSnapshotSeconds`).
+
+**The activity endpoint is captured, under `rest/activity/` (#85).** Alongside every
+boxscore snapshot, `GameCapture` takes `/v1/games/<id>/activity?limit=1000&offset=…`,
+pages on `offset` until a short page, and archives each page verbatim as
+`rest/activity/<game id>/<stamp>-<offset>.json` — one stamp per pass, so a paged list
+files together and sorts in served order. That makes the complete list ours rather than
+the provider's to keep serving, and it demotes the socket and the boxscore embed to what
+they now are: a faster copy and a partial one. The two failures are contained separately,
+so a provider having a bad minute with one snapshot still files the other, and neither can
+take the socket down.
+
+An empty list is archived like any other body. It is not nothing: tracking arrives days
+late and per-game, so a dated "no tracking for this game yet" is how the arrival of a
+burst is placed in time at all — and skipping it would mean capture deciding what to file
+on the strength of what is inside it.
+
+The boxscore embed remains partial cover by construction: if a burst fires while the
+socket happens to be reconnecting, it recovers the newest 200 activities and nothing
+earlier. The window is bounded because a watch is a socket that will be silent for days,
+which is the dead-socket shape `Capture__CaptureAll` is kept out of production for. A game
+whose status never reaches `final` is watched too, measured from its scheduled start
+instead — nothing in the payload distinguishes one the provider forgot to close out from a
+ghost entry, so the ghosts are watched as well and cost a quiet socket each. The gap that
+remains: a burst later than `ReconciliationDays` is missed by capture entirely, and
+because nothing polls the endpoint outside a watch, nothing would say so — the recovery is
+a `Capture__Games` pass over the game, which is also how the two tracked finals were
+backfilled.
 
 **Ingest models these as accumulate-only rows** (`TrackingActivity`, upserted by
 `BoxscoreIngestor`): an activity absent from the newest snapshot fell off the cap and is

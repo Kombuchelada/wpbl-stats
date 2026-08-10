@@ -18,6 +18,7 @@ public sealed class CaptureTests
     private const string GameId = "qk2oug9ikob2a1hl";
     private const string ScheduleFixture = "presto-schedule-live.json";
     private const string BoxscoreFixture = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
+    private const string ActivityFixture = "activity-qk2oug9ikob2a1hl-20260810T131209Z.json";
     private const string SeasonId = "c9sgab9f9yx00z75";
     private const string StandingsFixture = "standings-c9sgab9f9yx00z75-20260809T021434Z.json";
     private const string FramesFixture = "presto-ws-frames.jsonl";
@@ -40,6 +41,90 @@ public sealed class CaptureTests
             await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "rest/games/"));
         Assert.Equal(presto.Boxscores[GameId],
             await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{GameId}/"));
+    }
+
+    [Fact]
+    public async Task TheCompleteTrackingList_IsArchivedFromTheEndpointTheGameCentreNeverCalls()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.ActivityPagesFor(GameId).Add(await FixtureBytesAsync(ActivityFixture));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // `boxscore.tracking_activity` is capped at the newest 200; this endpoint serves the
+        // whole game and is the only place that does (#85). It lands byte for byte, under a
+        // prefix of its own, with the offset in the key so a paged list files in order.
+        Assert.Equal(presto.Activities[GameId][0],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/activity/{GameId}/"));
+        Assert.EndsWith("-000000.json", Assert.Single(ActivityKeys(capture, GameId)));
+
+        var request = Assert.Single(presto.ActivityRequests.Distinct());
+        Assert.Equal((GameId, "1000", "0"), request);
+    }
+
+    [Fact]
+    public async Task ATrackingListLongerThanOnePage_IsArchivedWhole()
+    {
+        // The largest game seen is 384 activities, so a full page has never happened. The
+        // parameter is real, though, and a list that outgrows one request must not be
+        // archived as its first thousand — that is the boxscore cap all over again.
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.ActivityPagesFor(GameId).Add(ActivityPage(1000));
+        presto.ActivityPagesFor(GameId).Add(ActivityPage(7));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ActivityKeys(capture, GameId).Count >= 2, "both pages of the tracking list");
+
+        // A short page ends the pass: the second page is asked for because the first was
+        // full, and no third is asked for because the second was not.
+        var offsets = presto.ActivityRequests.Where(r => r.GameId == GameId).Select(r => r.Offset).Distinct();
+        Assert.Equal(["0", "1000"], offsets.Order(StringComparer.Ordinal));
+
+        // Both pages of one pass share a stamp and differ only by offset, so they sort into
+        // the order they were served.
+        var keys = ActivityKeys(capture, GameId).Take(2).ToList();
+        Assert.EndsWith("-000000.json", keys[0]);
+        Assert.EndsWith("-001000.json", keys[1]);
+        Assert.Equal(
+            keys[0][..keys[0].LastIndexOf('-')],
+            keys[1][..keys[1].LastIndexOf('-')]);
+    }
+
+    [Fact]
+    public async Task AGameWithNoTrackingYet_IsArchivedAsTheEmptyListItIs()
+    {
+        // Six of the eight finals played so far serve zero activities, and tracking arrives
+        // days late per game — so "no tracking" is a dated observation worth filing, not an
+        // absence to skip. Deciding otherwise would mean capture reading the body it is
+        // meant to be archiving unread.
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        Assert.Equal("""{"activity":[],"count":0}"""u8.ToArray(),
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/activity/{GameId}/"));
+    }
+
+    [Fact]
+    public async Task ATrackingSnapshotThatFails_CostsNeitherTheBoxscoreNorTheSocket()
+    {
+        var frames = await FakePresto.RecordedFramesAsync(FramesFixture);
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Boxscores[GameId] = await FixtureBytesAsync(BoxscoreFixture);
+        presto.Sessions.Add(new PrestoSession(frames));
+        // An error body is not a tracking list. It is not archived either — under this
+        // prefix it would be a page ingest fails on every cycle from now on.
+        presto.ActivityStatus = 503;
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        Assert.Equal(presto.Boxscores[GameId],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{GameId}/"));
+        await CaptureHarness.WaitForAsync(
+            () => ArchivedFrames(capture).Count == frames.Count, "every frame");
+        Assert.Empty(ActivityKeys(capture, GameId));
     }
 
     [Fact]
@@ -291,18 +376,34 @@ public sealed class CaptureTests
         // written down, which is the one thing capture exists to do. Syncing keeps
         // succeeding — there is simply nothing new to sync — so a switch that watched
         // only the bucket would report a healthy capture recording nothing.
-        var snapshots = Path.Combine(capture.WorkingCopy, "rest", "games");
-        File.SetUnixFileMode(snapshots, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        //
+        // Every directory, not just the schedule's: a full disk fails every write, and
+        // capture has more than one writer per cycle. Taking the disk away from one of them
+        // would leave the others succeeding, and the switch reads the last write rather than
+        // all of them — so a one-directory version of this test proves less than it looks
+        // like it proves, and stopped proving anything at all when a second snapshot writer
+        // arrived (#86).
+        var locked = Directories(capture.WorkingCopy);
+        foreach (var directory in locked)
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
             await WaitUntilQuietAsync(presto);
         }
         finally
         {
-            File.SetUnixFileMode(snapshots,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var directory in locked)
+                File.SetUnixFileMode(directory,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
+
+    /// <summary>A working copy's directories, deepest first, so restoring modes in the
+    /// reverse order never has to write through a directory that is still read-only.</summary>
+    private static IReadOnlyList<string> Directories(string root) =>
+        [.. Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
+            .Append(root)
+            .OrderByDescending(path => path.Count(c => c == Path.DirectorySeparatorChar))];
 
     [Fact]
     public async Task ASecondCaptureAgainstTheSameWorkingCopy_RefusesToStart()
@@ -365,10 +466,11 @@ public sealed class CaptureTests
     [Fact]
     public async Task AGameFinalDaysAgo_IsStillWatched_ForTheReconciliationBurst()
     {
-        // TrackMan reconciles days after finality, and the frame stream is the only
-        // uncapped copy of it — the REST list is capped at the newest 200 activities, so
-        // whatever the burst emitted beyond that is served nowhere afterwards (#68,
-        // docs/api-recon.md § TrackMan). A socket that closed at finality misses it.
+        // TrackMan reconciles days after finality, so a socket that closed at finality
+        // hears none of it (#68). The frame stream was believed to be the only uncapped copy
+        // when that was written; `/v1/games/<id>/activity` has since disproved it, which
+        // leaves the socket a *faster* copy rather than the only one — still worth holding
+        // open, no longer the last line of defence (docs/api-recon.md § TrackMan).
         const string TrackedGame = "reconciling-game";
         var burst = await FakePresto.RecordedFramesAsync(FramesFixture);
         await using var presto = await FakePresto.StartAsync();
@@ -569,6 +671,17 @@ public sealed class CaptureTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    /// <summary>A tracking page of <paramref name="count"/> activities, shaped like the
+    /// provider's envelope and no more: what is under test here is paging, not fields.</summary>
+    private static byte[] ActivityPage(int count) =>
+        Encoding.UTF8.GetBytes(
+            $$"""{"activity":[{{string.Join(',', Enumerable.Range(0, count)
+                .Select(i => $$"""{"activity_id":"s:{{i}}"}"""))}}],"count":{{count}}}""");
+
+    private static IReadOnlyList<string> ActivityKeys(CaptureHarness capture, string gameId) =>
+        [.. CaptureHarness.Keys(capture.WorkingCopy)
+            .Where(key => key.StartsWith($"rest/activity/{gameId}/", StringComparison.Ordinal))];
 
     private static IReadOnlyList<string> BoxscoreKeys(CaptureHarness capture, string gameId) =>
         [.. CaptureHarness.Keys(capture.WorkingCopy)

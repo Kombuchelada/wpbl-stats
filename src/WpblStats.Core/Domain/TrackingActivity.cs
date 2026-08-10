@@ -4,15 +4,21 @@ namespace WpblStats.Core.Domain;
 /// One TrackMan measurement from a game's <c>tracking_activity</c> stream — a pitch
 /// (release, spin, break, plate location) or a batted ball (exit speed, launch angle),
 /// with a hit carrying the pitch that produced it too. Stored verbatim for a later
-/// consumer; no page renders these yet (issue #55).
+/// consumer; no page renders these yet.
 /// </summary>
 /// <remarks>
 /// Rows accumulate rather than following the newest-snapshot-wins rule the rest of the
-/// boxscore lives by: the provider serves only the most recent 200 activities, arriving
-/// by reconciliation days after the game is final, so absence from the newest snapshot
-/// is the cap at work, never a correction (api-recon, "TrackMan"). Which snapshot is
-/// newer is settled by <see cref="SnapshotKey"/>, because reconciliation leaves the
-/// provider's own clock untouched (api-recon caveat 20).
+/// boxscore lives by: <c>boxscore.tracking_activity</c> embeds only the most recent 200
+/// activities, arriving by reconciliation days after the game is final, so absence from the
+/// newest snapshot is the cap at work, never a correction (api-recon, "TrackMan"). Which
+/// snapshot is newer is settled by <see cref="SnapshotKey"/>, because reconciliation leaves
+/// the provider's own clock untouched (api-recon caveat 20).
+/// <para>
+/// The cap is the embed's, not the data's: <c>/v1/games/{id}/activity</c> serves the
+/// complete list and is captured under <c>rest/activity/</c>. Ingest does not read that
+/// prefix yet (#85), so rows here still come only from the embed — accumulate-only is what
+/// makes adding the complete list a strict gain rather than a migration.
+/// </para>
 /// </remarks>
 public class TrackingActivity
 {

@@ -92,9 +92,11 @@ public static class Schedule
                 return CaptureIntent.None;
 
             // Final is where *live* capture ends, not where listening does: TrackMan
-            // reconciles days later, and the burst is the only uncapped copy of it
-            // (docs/api-recon.md § TrackMan). The window is bounded so the Archive is
-            // never accumulating sockets on games nothing will ever be said about again.
+            // reconciles days later (docs/api-recon.md § TrackMan). The watch is also what
+            // takes the game's complete tracking list, hourly, for as long as it runs — so
+            // the window is now the bound on backfilling a burst as well as on hearing it.
+            // Bounded either way, so the Archive is never accumulating sockets on games
+            // nothing will ever be said about again.
             var since = now - ended;
             if (since < PostGameGrace)
                 return CaptureIntent.Live;
