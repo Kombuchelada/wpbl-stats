@@ -27,6 +27,13 @@ public sealed class ScheduleWatcher(
 
     private readonly Dictionary<string, ActiveCapture> _active = [];
 
+    /// <summary>The seasons the last readable schedule mentioned — whose standings tables
+    /// are captured. Empty until the first poll that got a schedule.</summary>
+    private IReadOnlyList<string> _seasons = [];
+
+    /// <summary>When the standings tables were last archived, for the cadence gate.</summary>
+    private DateTimeOffset _standingsCapturedAt = DateTimeOffset.MinValue;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("Capturing {BaseUrl} into {WorkingCopy}", options.BaseUrl, workingCopy.RootPath);
@@ -87,6 +94,55 @@ public sealed class ScheduleWatcher(
 
         if (_active.Count == 0)
             logger.LogInformation("No games to capture; next check in {PollSeconds}s", options.PollSeconds);
+
+        // Last, and contained: the standings table is derived from games that are being
+        // recorded anyway, so a provider having a bad minute with it must not cost this
+        // poll its socket management — which is the part that cannot be redone.
+        try
+        {
+            await CaptureStandingsAsync(stoppingToken);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Standings capture failed; retrying on a later poll");
+        }
+    }
+
+    /// <summary>
+    /// Archives each season's published standings, on its own cadence rather than the
+    /// poll's. The table only moves when a game goes final, so a minute-by-minute copy of
+    /// it would be the same 2 KB filed a thousand times a day.
+    /// </summary>
+    private async Task CaptureStandingsAsync(CancellationToken stoppingToken)
+    {
+        var interval = TimeSpan.FromSeconds(options.StandingsSeconds);
+        if (interval <= TimeSpan.Zero || _seasons.Count == 0)
+            return;
+
+        var now = DateTimeOffset.UtcNow;
+        if (now - _standingsCapturedAt < interval)
+            return;
+
+        // One stamp for every season captured in this cycle, so they file together.
+        var stamp = WorkingCopy.Stamp(now);
+        foreach (var seasonId in _seasons)
+        {
+            var (status, body) = await feed.GetAsync($"/v1/seasons/{seasonId}/standings", stoppingToken);
+            if (status != 200)
+            {
+                // Not archived: an error body under this prefix is not a standings table,
+                // and ingest would fail on it every poll from now on.
+                logger.LogWarning("Standings for season {SeasonId} returned HTTP {Status}", seasonId, status);
+                continue;
+            }
+
+            await workingCopy.WriteSnapshotAsync(
+                $"rest/standings/{seasonId}/{stamp}.json", body, stoppingToken);
+        }
+
+        // Stamped even if a season failed: the retry is the next interval, not the next
+        // poll, and a season that 404s forever must not pin this to every cycle.
+        _standingsCapturedAt = now;
     }
 
     private async Task<Dictionary<string, CaptureIntent>> WantedGamesAsync(CancellationToken stoppingToken)
@@ -105,6 +161,11 @@ public sealed class ScheduleWatcher(
         await workingCopy.WriteSnapshotAsync(
             $"rest/games/{WorkingCopy.Stamp(DateTimeOffset.UtcNow)}.json", body, stoppingToken);
 
+        // Read from the schedule whatever the override modes below decide about sockets:
+        // which seasons exist is a fact about the feed, not about what we listen to.
+        var scheduled = Schedule.Parse(body);
+        _seasons = Schedule.SeasonIds(scheduled);
+
         // Same precedence as capture.py: --game wins over --all, and both bypass the
         // status filter entirely rather than widening it. Both capture at a live game's
         // cadence — they exist to watch something closely, whatever the schedule says.
@@ -112,11 +173,11 @@ public sealed class ScheduleWatcher(
             return Intents(options.Games.Select(gameId => (gameId, CaptureIntent.Live)));
 
         if (options.CaptureAll)
-            return Intents(Schedule.Parse(body).Select(game => (game.GameId, CaptureIntent.Live)));
+            return Intents(scheduled.Select(game => (game.GameId, CaptureIntent.Live)));
 
         var now = DateTimeOffset.UtcNow;
         var reconciliationWindow = TimeSpan.FromDays(options.ReconciliationDays);
-        return Intents(Schedule.Parse(body)
+        return Intents(scheduled
             .Select(game => (game.GameId, Intent: Schedule.IntentFor(game, now, reconciliationWindow)))
             .Where(game => game.Intent != CaptureIntent.None));
     }

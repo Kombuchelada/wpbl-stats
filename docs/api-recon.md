@@ -400,9 +400,24 @@ turns up a new one, record it here — code comments cite these items by name.
    `calculation_version` (`baseball-v3`), `tie_policy` (`mlb`), and
    **`tiebreak_policy: "unresolved"`**. That last field is the league's own admission,
    in machine-readable form, that no tiebreaker has been published — the same conclusion
-   we reached independently, and a better thing to cite than our own reasoning. If we
-   adopt this endpoint, note it ranks teams itself, so our invented order would become
-   theirs.
+   we reached independently, and a better thing to cite than our own reasoning.
+
+   **Adopted the same day.** The site's standings are this endpoint now, computed nowhere
+   (`StandingsPayload` → `StandingsIngestor` → the home page), and the ordering is the
+   provider's array order rather than anything sorted here — the payload from
+   2026-08-09T02:14:34Z ranks Boston and New York 3rd equal and lists Boston, 13 runs
+   worse on the differential, first. No sort we could write reproduces that, which is the
+   point: `tiebreak_policy` is `unresolved`, so any secondary key would be this site
+   inventing a seeding again. Capture polls it every five minutes per season, keyed off
+   the `season_id` already in the schedule, and archives it under
+   `rest/standings/<sid>/<stamp>.json`.
+
+   Modelled: `rank`, `tied`, W/L/T, `winning_percentage`, `games_behind`,
+   `run_differential`, `source_through` (the staleness guard), and the array position.
+   Unmodelled and only in the Archive: `runs_for`/`runs_against`, `hits_for`, `errors`,
+   `team_lob`, `games_played`, home/away splits, `last_ten`, `streak`, `logo_url`,
+   `team_url`, and the season-level `provisional`/`tie_policy`/`calculation_version`.
+   Nothing renders them yet; a table that wanted a streak column has them a snapshot away.
 5. **Venue context is hand-typed per event, mostly blank, and inconsistent when filled.**
    (Updated 2026-08-07; originally "`venue` is empty".) `presto_data` carries `venue`,
    `address`, `city`, `stateCountry`, `zipCode`, `timeZone`, `timeZoneDisplay`, and the

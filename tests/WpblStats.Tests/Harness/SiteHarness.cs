@@ -146,6 +146,19 @@ public sealed class SiteHarness : IAsyncDisposable
                 .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
     }
 
+    /// <summary>Ingests an archived standings payload from Fixtures/ via the real ingestor.</summary>
+    /// <param name="snapshotKey">As on <see cref="IngestGamesIndexAsync"/>.</param>
+    /// <returns>Teams written, or zero if the snapshot was superseded by what is stored.</returns>
+    public async Task<int> IngestStandingsAsync(string fixtureFileName, string? snapshotKey = null)
+    {
+        var payload = StandingsPayload.Parse(await ReadFixtureAsync(fixtureFileName));
+
+        var written = 0;
+        await IngestAsync(async db => written = await new StandingsIngestor(db)
+            .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
+        return written;
+    }
+
     /// <summary>
     /// Applies an archived page of the league's player directory via the real ingestor.
     /// It takes no snapshot key: the records decorate players rather than replacing a

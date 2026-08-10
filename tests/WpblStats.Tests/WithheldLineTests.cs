@@ -191,8 +191,8 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
         // And it points at the game rather than the list, there being one game to point at.
         Assert.Contains($"/quarantine#{RematchGameId}", html);
 
-        // The standings are game results rather than derived lines, so nothing there moves.
-        Assert.DoesNotContain("withheld", HtmlAssert.Table(html, "data-standings"));
+        // Nothing is asserted about the standings here any more: they are the league's own
+        // published table now (StandingsTests), not something a withheld line could reach.
     }
 
     [Fact]

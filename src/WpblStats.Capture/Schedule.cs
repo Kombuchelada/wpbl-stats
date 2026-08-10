@@ -6,7 +6,7 @@ namespace WpblStats.Capture;
 /// <summary>What the schedule says about one game — the few fields capture needs to
 /// decide whether to hold a socket open, and nothing else.</summary>
 public sealed record ScheduledGame(
-    string GameId, string Status, DateTimeOffset? ScheduledStart, DateTimeOffset? CompletedAt);
+    string GameId, string SeasonId, string Status, DateTimeOffset? ScheduledStart, DateTimeOffset? CompletedAt);
 
 /// <summary>Why capture is listening to a game, which is also how often it polls it.</summary>
 public enum CaptureIntent
@@ -55,11 +55,23 @@ public static class Schedule
             if (Text(game, "game_id") is not { Length: > 0 } gameId)
                 continue;
             scheduled.Add(new ScheduledGame(
-                gameId, Text(game, "status") ?? "",
+                gameId, Text(game, "season_id") ?? "", Text(game, "status") ?? "",
                 Instant(game, "scheduled_start"), Instant(game, "completed_at")));
         }
         return scheduled;
     }
+
+    /// <summary>
+    /// The seasons the schedule mentions, in first-listed order. This is where capture
+    /// learns which standings tables exist: the season id is a field of the schedule it
+    /// already fetches, so nothing has to be configured and a second season starts being
+    /// captured the day the feed lists a game in it.
+    /// </summary>
+    public static IReadOnlyList<string> SeasonIds(IEnumerable<ScheduledGame> games) =>
+        games.Select(game => game.SeasonId)
+            .Where(seasonId => seasonId.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>
     /// Why — if at all — capture should be holding a socket open for this game at

@@ -8,7 +8,8 @@ namespace WpblStats.Capture;
 /// Capture's local copy of the Archive: the directory bytes land in the instant they
 /// arrive, before anything parses or syncs them. Keys match the Archive's layout
 /// (<c>rest/games/&lt;stamp&gt;.json</c>, <c>rest/boxscore/&lt;game&gt;/&lt;stamp&gt;.json</c>,
-/// <c>ws/&lt;game&gt;/&lt;date&gt;.jsonl</c>) because that layout is an interface —
+/// <c>rest/standings/&lt;season&gt;/&lt;stamp&gt;.json</c>, <c>ws/&lt;game&gt;/&lt;date&gt;.jsonl</c>)
+/// because that layout is an interface —
 /// ingest and <c>capture.py</c> both read it (ADR-0003). Only this class knows how a key
 /// becomes a path.
 /// </summary>

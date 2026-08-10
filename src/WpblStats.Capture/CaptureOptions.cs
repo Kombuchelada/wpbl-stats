@@ -78,6 +78,14 @@ public sealed class CaptureOptions
     /// </summary>
     public double LeagueRecordHours { get; init; } = 24;
 
+    /// <summary>
+    /// Seconds between captures of each season's published standings — the table the site
+    /// shows, taken from the league rather than computed here (docs/api-recon.md caveat 4).
+    /// Five minutes: it only moves when a game goes final, and it is 2 KB that would
+    /// otherwise be filed identically once a minute forever. Zero or less turns it off.
+    /// </summary>
+    public double StandingsSeconds { get; init; } = 300;
+
     /// <summary>Seconds between disk-to-bucket sync cycles.</summary>
     public double SyncSeconds { get; init; } = 60;
 
@@ -172,6 +180,7 @@ public sealed class CaptureOptions
             ReconciliationSnapshotSeconds = capture.GetValue(
                 "ReconciliationSnapshotSeconds", defaults.ReconciliationSnapshotSeconds),
             LeagueRecordHours = capture.GetValue("LeagueRecordHours", defaults.LeagueRecordHours),
+            StandingsSeconds = capture.GetValue("StandingsSeconds", defaults.StandingsSeconds),
             SyncSeconds = capture.GetValue("SyncSeconds", defaults.SyncSeconds),
             LiveSyncSeconds = capture.GetValue("LiveSyncSeconds", defaults.LiveSyncSeconds),
             ReconnectSeconds = capture.GetValue("ReconnectSeconds", defaults.ReconnectSeconds),

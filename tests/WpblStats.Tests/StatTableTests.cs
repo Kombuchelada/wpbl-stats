@@ -14,6 +14,9 @@ public sealed class StatTableTests(PostgresFixture postgres)
     private const string GamesSnapshot = "games-index-20260803T031324Z.json";
     private const string SfBosBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
 
+    /// <summary>The home page's standings table is the league's, so it needs a snapshot.</summary>
+    private const string StandingsSnapshot = "standings-c9sgab9f9yx00z75-20260809T021434Z.json";
+
     /// <summary>Pages that render at least this many stat tables.</summary>
     private static readonly (string Path, int Tables)[] PagesWithTables =
     [
@@ -32,6 +35,7 @@ public sealed class StatTableTests(PostgresFixture postgres)
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
         await site.IngestBoxscoreAsync(SfBosBoxscore);
+        await site.IngestStandingsAsync(StandingsSnapshot);
 
         foreach (var (path, expectedTables) in PagesWithTables)
         {

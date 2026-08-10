@@ -99,6 +99,15 @@ players on one team can face different bars. Deliberate: a game she sat out is h
 still counts, a game we could not prove is ours and does not. See **Withheld line**.
 _Avoid_: eligible, ranked, active
 
+**Standings**:
+The league's own published table, ingested from the feed and shown in the order the
+provider ranks it — not a table this site computes from the games it holds. It is the one
+place on the site where a number is taken rather than rebuilt, which is why it is absent
+until a standings snapshot has been captured: an invented ordering is worse than no table.
+Where two teams are level the provider says so (`tied`) and repeats the rank; the league
+has published no tiebreaker to settle them, and neither does this site.
+_Avoid_: league table, records
+
 **Family hue**:
 The colour that codes one stat family wherever that family appears. A family hue exists
 to orient, not decorate — it never paints the data itself, which stays neutral.

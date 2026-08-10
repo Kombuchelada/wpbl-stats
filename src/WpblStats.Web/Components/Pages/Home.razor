@@ -68,6 +68,11 @@
     </section>
 }
 
+@* The league's own table, ingested rather than computed (CONTEXT.md, "Standings"), so it
+   is absent until a standings snapshot has been captured for the season — an empty
+   six-column grid says less than nothing. *@
+@if (_standings.Count > 0)
+{
 <h2>Standings</h2>
 
 <StatTable Label="Standings">
@@ -85,18 +90,19 @@
         <tbody>
             @foreach (var row in _standings)
             {
-                <tr data-standings-team-id="@row.Team.ProviderId">
+                <tr data-standings-team-id="@row.Team!.ProviderId">
                     <th scope="row"><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></th>
                     <td>@row.Wins</td>
                     <td>@row.Losses</td>
                     <td>@Display.Rate3(row.WinningPercentage)</td>
-                    <td>@(row.GamesBack == 0 ? "—" : row.GamesBack.ToString("0.0", CultureInfo.InvariantCulture))</td>
+                    <td>@(row.GamesBehind == 0 ? "—" : row.GamesBehind.ToString("0.0", CultureInfo.InvariantCulture))</td>
                     <td>@row.RunDifferential.ToString("+0;-0;0", CultureInfo.InvariantCulture)</td>
                 </tr>
             }
         </tbody>
     </table>
 </StatTable>
+}
 
 <h2>Schedule</h2>
 
@@ -170,8 +176,20 @@
             .ThenBy(g => g.ProviderId)
             .ToListAsync();
 
-        var teams = await Db.Teams.AsNoTracking().ToListAsync();
-        _standings = Standings.Compute(teams, _games);
+        // The league's table for the latest season, in the provider's own order. `Rank`
+        // repeats on a tie and the league has published no tiebreaker, so `Position` —
+        // where they listed the team — is the only ordering here that is not this site's
+        // invention. Latest season only, like the player and team pages: multi-season UI
+        // is out of MVP scope (#19).
+        var rows = await Db.StandingsRows.AsNoTracking()
+            .Include(r => r.Team)
+            .ToListAsync();
+        var latestSeasonId = rows.Select(r => r.SeasonId).DefaultIfEmpty(0).Max();
+        _standings = rows
+            .Where(r => r.SeasonId == latestSeasonId)
+            .OrderBy(r => r.Position)
+            .ThenBy(r => r.Id)
+            .ToList();
         _leaders = await ComputeLeadersAsync();
     }
 

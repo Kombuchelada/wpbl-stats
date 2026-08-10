@@ -18,6 +18,8 @@ public sealed class CaptureTests
     private const string GameId = "qk2oug9ikob2a1hl";
     private const string ScheduleFixture = "presto-schedule-live.json";
     private const string BoxscoreFixture = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
+    private const string SeasonId = "c9sgab9f9yx00z75";
+    private const string StandingsFixture = "standings-c9sgab9f9yx00z75-20260809T021434Z.json";
     private const string FramesFixture = "presto-ws-frames.jsonl";
     private const string DirectoryFixture = "wp-players-20260805T190528Z.json";
     private const string GamesFixture = "wp-games-20260807T212528Z.json";
@@ -38,6 +40,21 @@ public sealed class CaptureTests
             await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "rest/games/"));
         Assert.Equal(presto.Boxscores[GameId],
             await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{GameId}/"));
+    }
+
+    [Fact]
+    public async Task TheStandingsTable_IsArchivedForEverySeasonTheScheduleNames()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.Standings[SeasonId] = await FixtureBytesAsync(StandingsFixture);
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // Which season to ask about is read out of the schedule capture already polls, so
+        // nothing configures it — and the table lands byte for byte like every other
+        // response, under a key of its own season.
+        Assert.Equal(presto.Standings[SeasonId],
+            await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/standings/{SeasonId}/"));
     }
 
     [Fact]

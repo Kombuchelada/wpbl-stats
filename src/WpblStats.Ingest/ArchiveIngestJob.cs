@@ -62,6 +62,10 @@ public sealed class ArchiveIngestJob(
                     "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
                 ingested += await IngestNewSnapshotsAsync(
                     "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
+                // After the games index for the same reason: the league's table names
+                // seasons and teams, and the index is what creates them.
+                ingested += await IngestNewSnapshotsAsync(
+                    "rest/standings/", IngestStandingsSnapshotAsync, stoppingToken);
                 // Last, and from a different provider: the league's own records only
                 // decorate what the snapshots above created, so nothing waits on them.
                 // Their order among themselves is the reference order — a game record
@@ -188,6 +192,22 @@ public sealed class ArchiveIngestJob(
             .IngestAsync(payload, key, cancellationToken);
 
         return $"game {payload.GameId}";
+    }
+
+    private async Task<string> IngestStandingsSnapshotAsync(string key, CancellationToken cancellationToken)
+    {
+        var payload = StandingsPayload.Parse(await _store.ReadAsync(key, cancellationToken));
+
+        await using var scope = services.CreateAsyncScope();
+        var teams = await new StandingsIngestor(scope.ServiceProvider.GetRequiredService<WpblDbContext>())
+            .IngestAsync(payload, key, cancellationToken);
+
+        // Zero means the snapshot reached less far into the season than the rows already
+        // stored, so it was skipped rather than applied — worth saying, because a run of
+        // them is the shape of snapshots arriving out of order.
+        return teams == 0
+            ? $"season {payload.SeasonId}, superseded"
+            : $"{teams} teams, season {payload.SeasonId}";
     }
 
     private async Task<string> IngestPlayerDirectorySnapshotAsync(string key, CancellationToken cancellationToken)

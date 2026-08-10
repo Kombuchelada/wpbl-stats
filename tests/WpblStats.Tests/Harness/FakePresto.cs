@@ -50,6 +50,13 @@ public sealed class FakePresto : IAsyncDisposable
     /// <summary>Bodies served for <c>/v1/games/{id}/boxscore</c>, verbatim, by game id.</summary>
     public ConcurrentDictionary<string, byte[]> Boxscores { get; } = new();
 
+    /// <summary>
+    /// Bodies served for <c>/v1/seasons/{id}/standings</c>, verbatim, by season id. Empty
+    /// by default, so a capture test that is not about standings serves a 404 for them
+    /// and archives nothing — the same as a season the provider has no table for.
+    /// </summary>
+    public ConcurrentDictionary<string, byte[]> Standings { get; } = new();
+
     /// <summary>What each successive websocket connection is served.</summary>
     public IList<PrestoSession> Sessions { get; } = [];
 
@@ -105,6 +112,10 @@ public sealed class FakePresto : IAsyncDisposable
         app.MapGet("/v1/games", () => Results.Bytes(presto.Schedule, "application/json"));
         app.MapGet("/v1/games/{gameId}/boxscore", (string gameId) =>
             presto.Boxscores.TryGetValue(gameId, out var body)
+                ? Results.Bytes(body, "application/json")
+                : Results.NotFound());
+        app.MapGet("/v1/seasons/{seasonId}/standings", (string seasonId) =>
+            presto.Standings.TryGetValue(seasonId, out var body)
                 ? Results.Bytes(body, "application/json")
                 : Results.NotFound());
         app.MapGet("/wp-json/wp/v2/{postType}", (HttpContext http, string postType) =>

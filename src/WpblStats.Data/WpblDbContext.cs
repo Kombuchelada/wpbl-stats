@@ -20,6 +20,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<DerivedPitchingLine> DerivedPitchingLines => Set<DerivedPitchingLine>();
     public DbSet<SeasonBattingLine> SeasonBattingLines => Set<SeasonBattingLine>();
     public DbSet<SeasonPitchingLine> SeasonPitchingLines => Set<SeasonPitchingLine>();
+    public DbSet<StandingsRow> StandingsRows => Set<StandingsRow>();
     public DbSet<DataVersion> DataVersions => Set<DataVersion>();
     public DbSet<IngestedSnapshot> IngestedSnapshots => Set<IngestedSnapshot>();
 
@@ -129,6 +130,14 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);
             line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<StandingsRow>(row =>
+        {
+            row.HasIndex(r => new { r.SeasonId, r.TeamId }).IsUnique();
+            row.HasOne(r => r.Season).WithMany().HasForeignKey(r => r.SeasonId);
+            row.HasOne(r => r.Team).WithMany().HasForeignKey(r => r.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<IngestedSnapshot>(snapshot =>

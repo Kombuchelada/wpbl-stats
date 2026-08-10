@@ -3,13 +3,25 @@ using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
 
+/// <summary>
+/// The standings are the league's own table, ingested rather than computed
+/// (docs/api-recon.md caveat 4), so these are tests about showing what the provider
+/// published — not about arithmetic this site no longer does.
+/// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class StandingsTests(PostgresFixture postgres)
 {
-    // Same archived snapshots as SchedulePageTests. The later one has two final games:
-    // Queens 10-8 over Heights, Firebells 11-3 over Hunters.
-    private const string EarlySnapshot = "games-index-20260803T004813Z.json";
-    private const string LateSnapshot = "games-index-20260803T031324Z.json";
+    // The games index creates the seasons and teams a standings snapshot names.
+    private const string GamesSnapshot = "games-index-20260803T031324Z.json";
+
+    /// <summary>
+    /// A real capture from 2026-08-09. Its bottom two teams are ranked 3rd equal, and the
+    /// provider lists the worse run differential first — which is why nothing here sorts.
+    /// </summary>
+    private const string StandingsSnapshot = "standings-c9sgab9f9yx00z75-20260809T021434Z.json";
+
+    /// <summary>The same table four days earlier, hand-edited: a different leader, no tie.</summary>
+    private const string EarlierStandingsSnapshot = "standings-superseded.json";
 
     private const string Queens = "v4gisr4rbgmn67b0";
     private const string Heights = "fttth861nft1j2s7";
@@ -17,38 +29,94 @@ public sealed class StandingsTests(PostgresFixture postgres)
     private const string Hunters = "9f08or2mffx81409";
 
     [Fact]
-    public async Task HomePage_ShowsStandingsComputedFromFinalGames()
+    public async Task HomePage_ShowsTheLeaguesPublishedStandings()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(LateSnapshot);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
 
         var html = await site.GetHomePageAsync();
 
-        // 1-0 teams ahead of 0-1 teams; ties broken by run differential.
-        Assert.Equal([Firebells, Queens, Heights, Hunters], StandingsOrder(html));
+        // The provider's order, verbatim. Boston ahead of New York on a shared rank is
+        // the load-bearing part: they are level on record and Boston is 13 runs worse, so
+        // no ordering this site could invent puts it there.
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
 
-        AssertStandingsRow(html, Firebells, "San Francisco Firebells", "1", "0", "1.000", "—", "+8");
-        AssertStandingsRow(html, Queens, "Los Angeles Queens", "1", "0", "1.000", "—", "+2");
-        AssertStandingsRow(html, Heights, "New York Heights", "0", "1", ".000", "1.0", "-2");
-        AssertStandingsRow(html, Hunters, "Boston Hunters", "0", "1", ".000", "1.0", "-8");
+        AssertStandingsRow(html, Queens, "Los Angeles Queens", "3", "1", ".750", "—", "+12");
+        AssertStandingsRow(html, Firebells, "San Francisco Firebells", "2", "2", ".500", "1.0", "+1");
+        AssertStandingsRow(html, Hunters, "Boston Hunters", "1", "2", ".333", "1.5", "-13");
+        AssertStandingsRow(html, Heights, "New York Heights", "1", "2", ".333", "1.5", "0");
     }
 
     [Fact]
-    public async Task Standings_ExcludeGamesThatAreNotFinal()
+    public async Task HomePage_HasNoStandingsTableUntilOneIsCaptured()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(EarlySnapshot);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
 
         var html = await site.GetHomePageAsync();
 
-        // Only one game is final. The in-progress game (Firebells 9, Hunters 1) must not
-        // count: both teams sit 0-0, half a game behind the 1-0 Queens. Ties broken by name.
-        Assert.Equal([Queens, Hunters, Firebells, Heights], StandingsOrder(html));
+        // Games, and no standings: an empty six-column grid claims a table exists.
+        Assert.Contains("data-game-id", html);
+        Assert.DoesNotContain("data-standings", html);
+    }
 
-        AssertStandingsRow(html, Queens, "Los Angeles Queens", "1", "0", "1.000", "—", "+2");
-        AssertStandingsRow(html, Hunters, "Boston Hunters", "0", "0", ".000", "0.5", "0");
-        AssertStandingsRow(html, Firebells, "San Francisco Firebells", "0", "0", ".000", "0.5", "0");
-        AssertStandingsRow(html, Heights, "New York Heights", "0", "1", ".000", "1.0", "-2");
+    [Fact]
+    public async Task Standings_TakeTheSnapshotThatReachesFurthestIntoTheSeason()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+
+        // Ingested after the newer one, as a late-arriving object would be.
+        var written = await site.IngestStandingsAsync(EarlierStandingsSnapshot);
+
+        Assert.Equal(0, written);
+        var html = await site.GetHomePageAsync();
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
+        AssertStandingsRow(html, Queens, "Los Angeles Queens", "3", "1", ".750", "—", "+12");
+    }
+
+    [Fact]
+    public async Task Standings_AreReplacedWholesaleByANewerSnapshot()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(EarlierStandingsSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
+        AssertStandingsRow(html, Heights, "New York Heights", "1", "2", ".333", "1.5", "0");
+    }
+
+    [Fact]
+    public async Task TheIngestJob_PicksUpAStandingsSnapshotFromTheArchive()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        // The production path, under the Archive's real key layout: the job reads the
+        // games index that creates the teams, then the table that ranks them.
+        await site.ArchiveFixtureAsync("rest/games/20260803T031324Z.json", GamesSnapshot);
+        await site.ArchiveFixtureAsync(
+            "rest/standings/c9sgab9f9yx00z75/20260809T021434Z.json", StandingsSnapshot);
+
+        var html = await site.WaitForPageAsync(
+            "/", page => page.Contains("data-standings-team-id", StringComparison.Ordinal));
+
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
+    }
+
+    [Fact]
+    public async Task Standings_WaitForTheGamesIndexThatNamesTheirTeams()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        // No season, no teams: the snapshot is refused rather than half-applied, which is
+        // what makes ingest retry it once the games index lands.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => site.IngestStandingsAsync(StandingsSnapshot));
     }
 
     /// <summary>Provider team ids in the order the standings table lists them.</summary>
