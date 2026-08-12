@@ -18,6 +18,9 @@ public sealed class CiPolicyTests
 
     private static string Canary() => File.ReadAllText(Path.Combine(Workflows, "canary.yml"));
 
+    private static string PickAction() =>
+        File.ReadAllText(Path.Combine(Repository.Root(), ".github", "actions", "pick-runner", "action.yml"));
+
     [Fact]
     public void NoJob_NamesTheSelfHostedRunnerDirectly()
     {
@@ -29,8 +32,10 @@ public sealed class CiPolicyTests
 
         Assert.All(targets, target =>
             Assert.True(
-                target is "ubuntu-latest" or "${{ fromJSON(needs.pick.outputs.labels) }}",
-                $"runs-on: {target} — every runner choice must come from the pick job, or be hosted outright"));
+                target is "ubuntu-latest"
+                    or "${{ fromJSON(needs.pick.outputs.labels) }}"
+                    or "${{ fromJSON(needs.repick.outputs.labels) }}",
+                $"runs-on: {target} — every runner choice must come from a probe job, or be hosted outright"));
     }
 
     [Fact]
@@ -39,11 +44,26 @@ public sealed class CiPolicyTests
         // Fail toward the path that needs nothing local: an API error, an expired probe
         // token, a missing secret all have to land on `ubuntu-latest`, because the
         // alternative is dispatching to a runner nobody has confirmed is alive.
-        var ci = Ci();
+        var probe = PickAction();
 
-        Assert.Contains("|| online=0", ci);
-        Assert.Contains("host=hosted", ci);
-        Assert.Contains("labels='[\"ubuntu-latest\"]'", ci);
+        Assert.Contains("|| online=0", probe);
+        Assert.Contains("host=hosted", probe);
+        Assert.Contains("labels='[\"ubuntu-latest\"]'", probe);
+    }
+
+    [Fact]
+    public void TheDeploy_AsksAgain_AfterTheBuildItWaitedOn()
+    {
+        // The window this closes is minutes wide and its failure is silent: Homelab
+        // passes the probe at the top of the run, is off by the time `publish` finishes,
+        // and the deploy queues for a runner nobody is listening on — with the images
+        // already pushed, so the registry says the commit shipped while the droplet
+        // serves the old one.
+        var deploy = Regex.Match(Ci(), @"^  deploy:\n(?<body>(?:    .*\n|\n)+)", RegexOptions.Multiline);
+
+        Assert.True(deploy.Success, "ci.yml no longer has a job called 'deploy'");
+        Assert.Contains("needs.repick.outputs.labels", deploy.Groups["body"].Value);
+        Assert.DoesNotContain("needs.pick.outputs", deploy.Groups["body"].Value);
     }
 
     [Fact]
@@ -81,7 +101,7 @@ public sealed class CiPolicyTests
             RegexOptions.Multiline);
 
         Assert.True(join.Success, "the deploy job no longer has a step named 'Join the tailnet'");
-        Assert.Contains("if: needs.pick.outputs.host != 'homelab'", join.Groups["body"].Value);
+        Assert.Contains("if: needs.repick.outputs.host != 'homelab'", join.Groups["body"].Value);
     }
 
     [Fact]

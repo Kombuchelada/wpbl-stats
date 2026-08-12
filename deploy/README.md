@@ -253,7 +253,12 @@ Two things the arrangement does not buy, and one it costs:
 - **The probe can be right and then wrong.** Homelab can pass the probe and go offline
   before the job is picked up, and the run then queues. It is a manual cancel, not a
   silent one — the run sits visibly in the Actions list — and it is rare enough that a
-  watchdog job costs more than it saves.
+  watchdog job costs more than it saves. The exception is the deploy, where the window
+  would be minutes wide and the failure quiet: `publish` takes that long, and by the end
+  of it the images are pushed, so a deploy queued against a runner that has gone away
+  means the registry says the commit shipped while the droplet still serves the old one.
+  So the deploy asks again — a second `repick` job immediately before it, for another
+  fifteen seconds.
 
 `publish` stays hosted whoever ran the tests: its build cache is GitHub's either way, so
 Homelab wins nothing on the build and pays for the push — a fresh image layer to GHCR over
@@ -283,13 +288,18 @@ goes hosted.
 - **An Actions secret `RUNNER_PROBE_TOKEN`** — a fine-grained PAT on this repository with
   **Administration: Read** and nothing else. The workflow's own `GITHUB_TOKEN` cannot list
   runners at any permission setting, so without this the probe fails and every run goes
-  hosted, which is the safe direction but not the intended one. Mint it at
-  github.com/settings/personal-access-tokens, then:
+  hosted, which is the safe direction but not the intended one.
+  [`scripts/runner-probe-token.sh`](../scripts/runner-probe-token.sh) walks the whole
+  thing — it opens the right page, says which permission to set, and checks the token
+  against the exact query the probe runs *before* storing it, because a token with the
+  wrong permission does not fail loudly: it fails into the hosted fallback, which looks
+  identical to a runner that happens to be off.
   ```sh
-  gh secret set RUNNER_PROBE_TOKEN
+  ./scripts/runner-probe-token.sh
   ```
   It expires. When it does, runs quietly go hosted and stay there — the probe's log line
-  (`this run goes to hosted`) is the only symptom, so it is worth a calendar note.
+  (`this run goes to hosted`) is the only symptom, so it is worth a calendar note. Re-run
+  that script to replace it.
 - **Actions secrets** `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET` — a Tailscale
   OAuth client scoped to `auth_keys` and tagged `tag:ci`. No SSH key: Tailscale SSH
   authenticates the runner as a tailnet node, so there is no key to hold in the first

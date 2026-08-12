@@ -893,7 +893,7 @@ turns up a new one, record it here — code comments cite these items by name.
     inside that window is wrong rather than early.** Found 2026-08-12 by running the
     reconciliation suite over every archived snapshot rather than one per game. Two games
     have windows, and both are the same shape — a relief appearance arriving in pieces:
-    - `qik38y6p8336rqzc` (2026-08-08), the game of caveats 24 and 29. At
+    - `qik38y6p8336rqzc` (2026-08-07), the game of caveats 24 and 29. At
       `source_updated_at 01:55:36` the game is `complete: true` with 88 plays and Peyton
       Coria's relief stint **absent from the boxscore entirely** — her outs are in the
       play-by-play and her line is not there, which is `derived 6, boxscore 0` against the
@@ -901,8 +901,10 @@ turns up a new one, record it here — code comments cite these items by name.
       appears and so does her line, `ip: "2.0"`, with `id: ""`. At `02:01:58`, roughly six
       minutes after the game ended, she gains her real id and the game reconciles. 17
       archived snapshots fall inside that window.
-    - `uqnlzivjhyjg4cj9` (2026-08-10). Paloma Benach carries `ip: "2.2"` and `id: ""` from
+    - `uqnlzivjhyjg4cj9` (2026-08-09). Paloma Benach carries `ip: "2.2"` and `id: ""` from
       the first final snapshot; the id arrives about 14 minutes later. 7 snapshots inside.
+    Both are named here by **game date**, as the rest of this registry names them; the
+    snapshot filenames above are UTC and so fall on the following day.
     Two things follow, and the second is the sharp one. First, **an id-less line here is
     not caveat 9's bench player**: those have no stat objects at all and are dropped at
     parse, whereas this is a player who pitched, and dropping her loses real outs. Second,

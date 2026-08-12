@@ -1,3 +1,4 @@
+using System.Text.Json;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
 
@@ -30,11 +31,24 @@ public static class ArchiveBoxscores
         foreach (var path in Fixtures().Where(Reconcilable))
             data.Add(path);
 
+        var games = 0;
         foreach (var game in NewestFirstByGame(ArchivedSnapshots()))
-            if (game.FirstOrDefault(Reconcilable) is { } newest)
+            if (game.FirstOrDefault(ReconcilableIfReadable) is { } newest)
+            {
                 data.Add(newest);
+                games++;
+            }
 
         Assert.NotEmpty(data);
+
+        // An archive that is named and present but yields no game is the silent-green
+        // outcome this suite exists to rule out — an empty mirror, a layout change, a
+        // pull that wrote nothing. Only assert it when an archive was asked for by name:
+        // a hosted runner legitimately has none.
+        if (Environment.GetEnvironmentVariable(ArchiveDirectoryVariable) is { Length: > 0 })
+            Assert.True(games > 0,
+                $"{ArchiveDirectoryVariable} names an archive that holds no reconcilable game");
+
         return data;
     }
 
@@ -63,6 +77,29 @@ public static class ArchiveBoxscores
     {
         var payload = BoxscorePayload.Parse(File.ReadAllText(path));
         return !payload.IsEmptyShell && GameStatus.IsFinal(payload.GameStatus) && payload.Plays.Count > 0;
+    }
+
+    /// <summary>
+    /// <see cref="Reconcilable"/> for a file nobody committed. An archive is written by
+    /// two processes that do not stop for this suite — capture, and the nightly
+    /// <c>rclone copy</c> — so a half-written or zero-byte snapshot is an ordinary
+    /// occurrence rather than a corrupt archive. Left to throw it would take out every
+    /// test in the class from inside the <c>MemberData</c> source, with a JSON exception
+    /// that names no file; the newest-first walk makes the file most likely to be in
+    /// flight the very first one opened. So an unreadable snapshot is passed over, and
+    /// the next-newest is reconciled instead — an older snapshot that fails is a red
+    /// test with a path in it, which is a diagnosis rather than a puzzle.
+    /// </summary>
+    private static bool ReconcilableIfReadable(string path)
+    {
+        try
+        {
+            return Reconcilable(path);
+        }
+        catch (Exception exception) when (exception is JsonException or IOException)
+        {
+            return false;
+        }
     }
 
     private static IEnumerable<string> Fixtures() =>

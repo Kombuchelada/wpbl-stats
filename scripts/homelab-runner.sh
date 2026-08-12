@@ -71,6 +71,32 @@ registration_token() {
         || fail "could not get a registration token — is 'gh auth status' happy, and does the login administer $REPO?"
 }
 
+# A *removal* token, which is a different endpoint and a different token from
+# the registration one — `config.sh remove` rejects a registration token.
+removal_token() {
+    gh api --method POST "repos/$REPO/actions/runners/remove-token" --jq .token \
+        || fail "could not get a removal token — is 'gh auth status' happy, and does the login administer $REPO?"
+}
+
+# Stop the service and hand the registration back, leaving RUNNER_HOME on disk
+# but unconfigured. Both halves are best-effort: this runs on the paths where
+# something is already wrong, and a runner that cannot be unregistered locally
+# is still deregistered by id afterwards.
+#
+# It exists because `config.sh --replace` does not do it. That flag settles a
+# name collision on GitHub's side; the local check is separate and refuses
+# outright when `.runner` is already there — so without this, a second
+# `install` extracts new binaries under a running listener and then aborts.
+tear_down_local() {
+    if sudo test -x "$RUNNER_HOME/svc.sh"; then
+        sudo bash -c "cd '$RUNNER_HOME' && ./svc.sh stop && ./svc.sh uninstall" || true
+    fi
+    if sudo test -f "$RUNNER_HOME/.runner"; then
+        sudo -u "$RUNNER_USER" env HOME="$RUNNER_HOME" \
+            "$RUNNER_HOME/config.sh" remove --token "$(removal_token)" || true
+    fi
+}
+
 # The runner's own id on GitHub's side, or empty when GitHub has never heard of
 # it. Deregistering by id is what makes 'remove' work even when the local
 # config is already gone.
@@ -100,6 +126,14 @@ install_runner() {
     # half-made user.
     local token
     token=$(registration_token)
+
+    # An install onto an install is the upgrade path, and it starts by taking
+    # the old one down — never by unpacking a new runner underneath a listener
+    # that is running out of those files.
+    if sudo test -e "$RUNNER_HOME/.runner"; then
+        note "an existing runner is installed here; taking it down first"
+        tear_down_local
+    fi
 
     if ! id -u "$RUNNER_USER" >/dev/null 2>&1; then
         note "creating $RUNNER_USER"
@@ -159,15 +193,20 @@ remove_runner() {
     need gh
     [ "$(id -u)" -ne 0 ] || fail "run this as yourself, not as root — it needs your gh login"
 
-    if sudo test -x "$RUNNER_HOME/svc.sh"; then
-        sudo bash -c "cd '$RUNNER_HOME' && ./svc.sh stop && ./svc.sh uninstall" || true
-    fi
+    tear_down_local
 
-    if sudo test -f "$RUNNER_HOME/.runner"; then
-        local token
-        token=$(registration_token)
-        sudo -u "$RUNNER_USER" env HOME="$RUNNER_HOME" \
-            "$RUNNER_HOME/config.sh" remove --token "$token" || true
+    # The unit is the one thing here that outlives its own directory. `svc.sh
+    # uninstall` is best-effort, and the two lines after this delete the
+    # directory and the user it runs as — so a uninstall that quietly failed
+    # would leave `actions.runner.*.service` enabled, pointing at nothing, and
+    # failing on every boot from now on. Cheap to make certain.
+    local unit
+    unit=$(systemctl list-unit-files --no-legend 'actions.runner.*' | awk '{print $1}')
+    if [ -n "$unit" ]; then
+        note "clearing leftover unit $unit"
+        sudo systemctl disable --now "$unit" || true
+        sudo rm -f "/etc/systemd/system/$unit"
+        sudo systemctl daemon-reload
     fi
 
     # Whatever the local half managed, GitHub's half must end up clean: a

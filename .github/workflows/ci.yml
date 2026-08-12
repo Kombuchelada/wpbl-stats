@@ -37,32 +37,14 @@ jobs:
       labels: ${{ steps.probe.outputs.labels }}
       host: ${{ steps.probe.outputs.host }}
     steps:
-      # The workflow's own GITHUB_TOKEN cannot list runners at any permission —
-      # that read is Administration, which is not among the permissions a
-      # workflow token can be granted. RUNNER_PROBE_TOKEN is a fine-grained PAT
-      # on this repo with Administration: Read and nothing else
-      # (deploy/README.md § "What CI needs, once").
-      #
-      # Every failure lands on the hosted runner: a missing secret, an expired
-      # token, an API that is having a bad morning. Fail toward the path that
-      # needs nothing local.
+      # RUNNER_PROBE_TOKEN is a fine-grained PAT on this repo with
+      # Administration: Read and nothing else — deploy/README.md § "What CI
+      # needs, once", or ./scripts/runner-probe-token.sh, which mints it.
+      - uses: actions/checkout@v7
       - id: probe
-        env:
-          GH_TOKEN: ${{ secrets.RUNNER_PROBE_TOKEN }}
-        run: |
-          online=$(gh api "repos/${{ github.repository }}/actions/runners" \
-            --jq '[.runners[] | select(.status == "online")
-                   | select([.labels[].name] | index("homelab"))] | length') || online=0
-          if [ "${online:-0}" -gt 0 ]; then
-            host=homelab
-            labels='["self-hosted","homelab"]'
-          else
-            host=hosted
-            labels='["ubuntu-latest"]'
-          fi
-          echo "host=$host" >> "$GITHUB_OUTPUT"
-          echo "labels=$labels" >> "$GITHUB_OUTPUT"
-          echo "this run goes to $host: $labels"
+        uses: ./.github/actions/pick-runner
+        with:
+          token: ${{ secrets.RUNNER_PROBE_TOKEN }}
 
   test:
     needs: pick
@@ -106,7 +88,21 @@ jobs:
       # other.
       - env:
           WPBL_ARCHIVE_DIR: $WPBL_DATA_ROOT/backups/wpbl-archive/archive
-        run: dotnet test --filter "FullyQualifiedName~ReconciliationTests"
+        run: |
+          dotnet test --filter "FullyQualifiedName~ReconciliationTests" \
+            --logger "trx;LogFileName=reconcile.trx"
+
+          # `dotnet test` exits 0 when a filter matches nothing — it prints "No
+          # test matches" and succeeds. So renaming or moving the class turns
+          # this gate into a green job that ran no tests, and the release ships.
+          # Nothing else notices: the job is the only thing asserting on the
+          # archive, so there is no second opinion to disagree with it. Read the
+          # count back out of the run and refuse a silent zero.
+          trx=$(find . -name reconcile.trx -print -quit)
+          [ -n "$trx" ] || { echo "::error::the archive gate produced no test log"; exit 1; }
+          ran=$(grep -o 'executed="[0-9]*"' "$trx" | head -1 | tr -dc '0-9')
+          echo "the archive gate ran ${ran:-0} tests"
+          [ "${ran:-0}" -gt 0 ] || { echo "::error::the archive gate matched no tests — has ReconciliationTests moved?"; exit 1; }
 
   # The image that ships is built from the commit the tests passed on, and it is
   # built once — the deploy job pulls the same image rather than rebuilding it.
@@ -176,10 +172,31 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  deploy:
-    needs: [pick, publish]
+  # The deploy asks again rather than reusing the answer from the top of the
+  # run, and this is the one place the question has to be fresh. `publish` takes
+  # minutes; Homelab can pass the first probe and be off by the end of them. The
+  # deploy would then name a runner nobody is listening on and queue
+  # indefinitely — with the images already pushed, so the registry says the
+  # commit shipped and the droplet is still serving the old one. Fifteen
+  # seconds, immediately before the only job that mutates production.
+  repick:
+    needs: publish
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ fromJSON(needs.pick.outputs.labels) }}
+    runs-on: ubuntu-latest
+    outputs:
+      labels: ${{ steps.probe.outputs.labels }}
+      host: ${{ steps.probe.outputs.host }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: probe
+        uses: ./.github/actions/pick-runner
+        with:
+          token: ${{ secrets.RUNNER_PROBE_TOKEN }}
+
+  deploy:
+    needs: [repick, publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(needs.repick.outputs.labels) }}
     permissions:
       contents: read
       # The one permission the droplet borrows. It is what makes the token this
@@ -204,7 +221,7 @@ jobs:
       # #50 must keep when it tightens the policy, or this loses its route with
       # no other symptom than an ssh that hangs.
       - name: Join the tailnet
-        if: needs.pick.outputs.host != 'homelab'
+        if: needs.repick.outputs.host != 'homelab'
         uses: tailscale/github-action@v3
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -229,11 +246,19 @@ jobs:
       # for one would hand a CI job root on a machine in a house.
       - name: Find the droplet on the tailnet
         run: |
-          ts() { if [ "${{ needs.pick.outputs.host }}" = homelab ]; then tailscale "$@"; else sudo tailscale "$@"; fi; }
+          ts() { if [ "${{ needs.repick.outputs.host }}" = homelab ]; then tailscale "$@"; else sudo tailscale "$@"; fi; }
           ip=$(ts status --json \
             | jq -r '.Peer[] | select(.HostName == "wpbl-stats") | .TailscaleIPs[0]' | head -1)
           [ -n "$ip" ] || { echo "::error::no tailnet peer named wpbl-stats"; exit 1; }
-          ts ping --c=5 "$ip" || echo "::warning::ping did not confirm a path; trying the deploy anyway"
+
+          # A pong is a pong, relayed or not. `tailscale ping` exits nonzero
+          # when it never gets a *direct* path, which from Homelab it usually
+          # does not — the pongs come back via DERP and the command still fails.
+          # Warning on that would annotate every healthy deploy, which is how a
+          # real warning gets trained away; what this is watching for is the ACL
+          # wall of #41, where nothing comes back at all.
+          ts ping --c=5 "$ip" | tee /dev/stderr | grep -q "pong from" \
+            || echo "::warning::no pong from the droplet; trying the deploy anyway"
           echo "DROPLET_IP=$ip" >> "$GITHUB_ENV"
 
       # Host keys are not checked, and the trust does not come from them: the
