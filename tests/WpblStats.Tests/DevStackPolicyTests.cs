@@ -68,6 +68,21 @@ public sealed class DevStackPolicyTests
     }
 
     [Fact]
+    public void AFailedRestore_LeavesTheDatabaseEmptyEnoughToTryAgain()
+    {
+        // The restore is guarded by "is this database empty", so a restore that dies
+        // halfway poisons that guard for ever: the next `up` sees tables, decides
+        // someone is using this database, and quietly declines to seed it again — and
+        // the developer pays the cold ingest this script exists to avoid, on top of a
+        // schema missing whatever the restore never reached. --single-transaction makes
+        // the failure leave nothing behind, so the retry is just running it again.
+        var restore = Regex.Match(DevSiteCommands(), @"^.*\bpg_restore\b.*--no-owner.*$", RegexOptions.Multiline).Value;
+
+        Assert.NotEqual("", restore);
+        Assert.Contains("--single-transaction", restore);
+    }
+
+    [Fact]
     public void TheSeed_ReachesPgRestoreAsAFile_NeverOnStandardInput()
     {
         // `pg_restore ... < "$SEED"` is the shape that reads correctly and is wrong here:
@@ -102,6 +117,43 @@ public sealed class DevStackPolicyTests
                 Assert.DoesNotContain("--clean", line);
                 Assert.DoesNotContain("--create", line);
             });
+    }
+
+    [Fact]
+    public void TheDatabaseAndRole_ComeFromTheStackFile_NotTheInvokingShell()
+    {
+        // `POSTGRES_USER` and `POSTGRES_DB` are exported in plenty of developers'
+        // shells, and docker-compose.yml hardcodes `wpbl` for both — it does not read
+        // them. Defaulting to `${POSTGRES_USER:-wpbl}` therefore points psql at a role
+        // the container has never heard of, on precisely the machines whose owner works
+        // with Postgres most. It fails quietly: psql_scalar swallows stderr, so the
+        // empty answer reads as "not empty", `up` prints "the database already holds a
+        // schema", skips the seed, and cold-ingests twenty thousand snapshots.
+        var script = DevSiteCommands();
+        var compose = File.ReadAllText(Path.Combine(Repository.Root(), "docker-compose.yml"));
+
+        Assert.DoesNotContain("${POSTGRES_USER", script);
+        Assert.DoesNotContain("${POSTGRES_DB", script);
+        // And the literals the script does use have to be the ones the stack file sets.
+        Assert.Contains("POSTGRES_DB: wpbl", compose);
+        Assert.Contains("POSTGRES_USER: wpbl", compose);
+        Assert.Contains("DB=wpbl", script);
+        Assert.Contains("DB_USER=wpbl", script);
+    }
+
+    [Fact]
+    public void PrintingTheUrl_CannotEndTheRun()
+    {
+        // Cosmetics must not be able to fail the thing they describe. Under `pipefail` a
+        // `host="$(... | grep ...)"` that matches nothing exits 1, `set -e` takes the
+        // script with it, and `up` dies silently *after* the stack is up and the serve
+        // is wired — no URL, no error, and the `${host:-…}` fallback written one line
+        // below never runs. Every lookup that only decorates a message absorbs its own
+        // failure.
+        var lookup = Regex.Match(DevSiteCommands(), @"^\s*host=.*$", RegexOptions.Multiline).Value;
+
+        Assert.NotEqual("", lookup);
+        Assert.Contains("|| true", lookup);
     }
 
     [Fact]

@@ -41,8 +41,13 @@ SEED="${SEED:-$REPO_ROOT/dev-seed.dump}"
 # removed on every path out; nothing reads it between commands.
 IN_CONTAINER_SEED=/tmp/dev-seed.dump
 POSTGRES_SERVICE=postgres
-DB="${POSTGRES_DB:-wpbl}"
-DB_USER="${POSTGRES_USER:-wpbl}"
+# Literals, deliberately not `${POSTGRES_DB:-wpbl}`: docker-compose.yml hardcodes
+# both and does not read the environment, so honouring an exported POSTGRES_USER
+# here would aim psql at a role the container does not have — and would do it on
+# the machines of exactly the people who work with Postgres. Change one, change
+# the other.
+DB=wpbl
+DB_USER=wpbl
 
 # Whether a compose service is up. Read into a variable and matched there, never
 # piped into `grep -q`: that exits on its first match, kills `compose ps` with
@@ -89,8 +94,15 @@ restore_seed() {
     # no --create because this only ever runs against a database proved empty one
     # line above, and a restore that can drop is a restore that can drop the wrong
     # thing.
-    compose exec -T "$POSTGRES_SERVICE" pg_restore -U "$DB_USER" -d "$DB" --no-owner "$IN_CONTAINER_SEED" \
-        || { compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED"; fail "pg_restore failed — delete or re-save $SEED"; }
+    #
+    # --single-transaction is what makes a failure retryable. The guard above asks
+    # whether the database is empty, so a restore that dies halfway would answer
+    # that question "no" for ever after — every later `up` would decline to seed a
+    # database it had itself half-filled. All or nothing keeps the guard honest.
+    compose exec -T "$POSTGRES_SERVICE" \
+        pg_restore -U "$DB_USER" -d "$DB" --no-owner --single-transaction "$IN_CONTAINER_SEED" \
+        || { compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED" || true
+             fail "pg_restore failed and rolled back — the database is still empty; re-save or delete $SEED"; }
     compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED"
     log "seeded: $(psql_scalar 'select count(*) from "Games"') games, $(psql_scalar 'select count(*) from "IngestedSnapshots"') snapshots already ingested"
 }
@@ -98,8 +110,13 @@ restore_seed() {
 cmd_up() {
     command -v docker >/dev/null || fail "docker not found"
 
-    [ -d "$REPO_ROOT/archive" ] \
-        || log "no ./archive on this machine — the site will come up with an empty schedule"
+    # Created here rather than left to the bind mount in docker-compose.yml: Docker
+    # makes a missing mount source itself, as root, and the next archive-pull.sh
+    # then fails on permissions and needs sudo to clear up.
+    if [ ! -d "$REPO_ROOT/archive" ]; then
+        log "no ./archive on this machine — the site will come up with an empty schedule"
+        mkdir -p "$REPO_ROOT/archive" || fail "could not create $REPO_ROOT/archive"
+    fi
 
     # Postgres alone first, and only then the seed: the restore has to happen before
     # the web process migrates the database out from under it.
@@ -131,7 +148,12 @@ cmd_serve() {
     # --peers=false so the only DNSName in the document is this machine's. Without
     # it the first match is whichever node the daemon happened to serialise first,
     # and the script would confidently print a URL for someone else's laptop.
-    host="$(tailscale status --peers=false --json 2>/dev/null | grep -o '"DNSName": *"[^"]*"' | head -1 | cut -d'"' -f4)"
+    #
+    # `|| true` because this is only how the URL gets printed, and the serve above
+    # has already succeeded by the time we get here. Without it, `pipefail` hands
+    # grep's "no match" to `set -e` and the script dies right at the end of a
+    # successful `up` — no URL, no error, and the fallback below unreachable.
+    host="$(tailscale status --peers=false --json 2>/dev/null | grep -o '"DNSName": *"[^"]*"' | head -1 | cut -d'"' -f4 || true)"
     host="${host%.}"
     log "serving at https://${host:-<this machine>}:$SERVE_PORT"
 }
@@ -148,6 +170,10 @@ cmd_save() {
     service_is_running "$POSTGRES_SERVICE" \
         || fail "postgres is not running — there is nothing to save (./scripts/dev-site.sh up)"
 
+    # Every exit from here removes the container-side copy, including the failures
+    # below — enumerating the paths by hand is what left it behind before.
+    trap 'compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED" >/dev/null 2>&1 || true' RETURN
+
     log "dumping $DB"
     # Written inside the container and copied out, rather than streamed to a local
     # file: pg_restore has to read the result back as a seekable file, and the whole
@@ -161,17 +187,12 @@ cmd_save() {
     # Read it back before it is believed in. Through the same image that wrote it,
     # so the reader is never older than the writer.
     toc="$(compose exec -T "$POSTGRES_SERVICE" pg_restore --list "$IN_CONTAINER_SEED" 2>&1)" \
-        || { compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED"
-             fail "the dump is not readable by pg_restore: $(printf '%s\n' "$toc" | tail -3)"; }
+        || fail "the dump is not readable by pg_restore: $(printf '%s\n' "$toc" | tail -3)"
     tables="$(printf '%s\n' "$toc" | grep -c 'TABLE DATA' || true)"
-    if [ "$tables" -eq 0 ]; then
-        compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED"
-        fail "the dump parses but holds no table data — that is not a seed"
-    fi
+    [ "$tables" -gt 0 ] || fail "the dump parses but holds no table data — that is not a seed"
 
     compose cp "$POSTGRES_SERVICE:$IN_CONTAINER_SEED" "$SEED.part" >/dev/null \
         || fail "could not copy the dump out of the postgres container"
-    compose exec -T "$POSTGRES_SERVICE" rm -f "$IN_CONTAINER_SEED"
 
     # Into place only now: an interrupted save leaves the previous good seed rather
     # than a plausible-looking stub.
@@ -180,15 +201,25 @@ cmd_save() {
 }
 
 serve_off() {
+    # A machine with no tailscale is not a machine with a serve left running, so
+    # that is a success, not the warning below.
+    command -v tailscale >/dev/null || return 0
     # One port, turned off by name. Never `tailscale serve reset`: the serve
     # config belongs to the machine, not to this project, and a reset takes down
     # whatever else the box was serving without saying so.
-    tailscale serve --https="$SERVE_PORT" off >/dev/null 2>&1 || true
+    tailscale serve --https="$SERVE_PORT" off >/dev/null 2>&1
 }
 
 cmd_down() {
-    log "no longer serving on :$SERVE_PORT"
-    serve_off
+    # Reported after the fact, and honestly. A serve this fails to remove keeps
+    # proxying :$SERVE_PORT at a container that is about to stop, so tailnet
+    # devices get a connection error — saying "no longer serving" before trying
+    # is how that goes unnoticed.
+    if serve_off; then
+        log "no longer serving on :$SERVE_PORT"
+    else
+        log "could not turn off the serve on :$SERVE_PORT — check: tailscale serve status"
+    fi
     # No `-v`. The pgdata volume is what makes the next `up` quick, and a stack
     # that is merely stopped costs nothing to leave lying there.
     compose down
