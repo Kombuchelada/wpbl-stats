@@ -118,7 +118,21 @@ install_runner() {
         rm -f "$tarball"
         # libicu and friends. The runner ships the check as a script because the
         # failure without them is a .NET stack trace, not a missing package.
-        sudo "$RUNNER_HOME/bin/installdependencies.sh" >/dev/null
+        #
+        # From inside RUNNER_HOME: it resolves `./bin/...` relative to the
+        # working directory, so run it anywhere else and its verification step
+        # reports every runtime library as missing while installing nothing.
+        # Its output is held back and shown only on failure — on a current
+        # Ubuntu it walks a list of libicu versions and prints `E: Unable to
+        # locate package` for the ones that do not exist there, which is what
+        # success looks like and reads like a wall of errors.
+        local log
+        log=$(mktemp -t installdependencies-XXXXXX.log)
+        if ! sudo bash -c "cd '$RUNNER_HOME' && ./bin/installdependencies.sh" > "$log" 2>&1; then
+            cat "$log" >&2
+            fail "the runner's dependency install failed — see above"
+        fi
+        rm -f "$log"
         echo "$RUNNER_VERSION" | sudo tee "$RUNNER_HOME/.version" >/dev/null
         sudo chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME"
     fi
