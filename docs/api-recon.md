@@ -778,19 +778,33 @@ turns up a new one, record it here — code comments cite these items by name.
     a pregame state, not a start, so it can date nothing; `plays` appearing is the earliest
     honest signal that a game is under way, and it lags real time by a couple of minutes.
 
-24. **`pitcher_name` can miss a relief stint entirely, and the plays never name the
-    reliever.** In the 2026-08-07 game (`qik38y6p8336rqzc`) the official boxscore credits
-    Peyton Coria 2.0 IP over 11 batters faced — and no play in the game carries her as
-    `pitcher_name`, nor mentions her in any narrative, nor records the change to her.
-    Every one of those batters is stamped with the pitcher she relieved, Kelsie Whitmore,
-    whose official line is 3.0 IP over 19. The substitution narratives around it are
-    garbled too: `Niki Eckert to p for Jua Park.` names a position player who never
-    pitched, and `Rosi del Castillo to p.` repeats the change before it.
-    **Nothing derivable fixes this** — the innings are simply absent from the only
-    complete record the feed has (caveat 8), so the derived pitching lines cannot be made
-    to agree with the official ones and the game quarantines. Reconciliation is doing its
-    job here; the gap is upstream. A pitching line that appears in the boxscore and in no
-    play is the signature to look for.
+24. **A substitution row published with an empty narrative freezes `pitcher_name` on the
+    outgoing pitcher.** The field is populated from the substitution narratives, so a
+    blank one leaves it stamping the arm that has already left, and every plate appearance
+    after it is credited to the wrong pitcher. In the 2026-08-07 game (`qik38y6p8336rqzc`)
+    the official boxscore credits Peyton Coria 2.0 IP over 11 batters faced while no play
+    carries her as `pitcher_name` and no narrative mentions her — because sequence 44, the
+    row announcing her, is the only blank narrative in the game. Three rows earlier,
+    `Kelsie Whitmore to cf.` is independent proof on its own: a pitcher who moves to
+    centre field is not pitching what follows, whatever `pitcher_name` says. **The plays
+    are all present** — only the name on them is wrong — so this is derivable, and
+    `GameDerivation` tracks the pitcher of record instead of reading the field: a
+    fielding-position clause vacates the mound when it names the current pitcher, `to p`
+    fills it, and a mound vacated with nobody named takes the next arm in the boxscore's
+    `appear` order (caveat 29). The substitution narratives around it are garbled too:
+    `Niki Eckert to p for Jua Park.` names a position player who never pitched, and
+    `Rosi del Castillo to p.` repeats the change before it — so the grammar has to
+    tolerate a repeat naming the pitcher already on the mound.
+
+    The signature to look for is a pitching line in the boxscore that appears in no play.
+    Note that snapshots taken before the provider publishes the reliever are self-consistent
+    in the other direction: this game's boxscore credited Whitmore all five innings and
+    listed three Firebells pitchers as late as the `02:01:54Z` capture, and carried Coria
+    and four pitchers two minutes later — **with `source_updated_at` unchanged at
+    `01:56:16Z` across the two**, so that clock cannot rank them (caveat 20's half-life,
+    now seen on stat lines and not just tracking). An early snapshot of a game like this
+    reconciles under the old reading and quarantines under this one. The last snapshot is
+    the game.
 25. **The pitcher of record is revised after the game is final.** In `dmgjo870o24ty4q8`
     (2026-08-08) the `win` moved from one Boston pitcher to another and the `loss` moved
     between two New York pitchers, published at `2026-08-09T02:14:34Z` — **+4h56m past
@@ -863,6 +877,18 @@ turns up a new one, record it here — code comments cite these items by name.
     reconciled as `derived 1, boxscore 0` against a name far from the play that caused it.
     The table is now cleared between half-innings, which is true independently: nobody is
     on base across one.
+29. **A pitcher's `appear` is her appearance index, not a count**, and sorting a team's
+    pitchers by it reproduces the order they take the mound. Checked across three games
+    and six team-sides (`8alsgvzc90ypwphl`, `qk2oug9ikob2a1hl`, `qik38y6p8336rqzc`) —
+    every side matches the order the plays name, and the only side that disagrees is the
+    one whose plays are missing a name (caveat 24), where the missing arm sits in exactly
+    the slot `appear` puts her. **The order includes arms who faced nobody**: in
+    `qik38y6p8336rqzc` Niki Eckert is `{"appear": "3"}` with no `ip`, announced at
+    sequence 74 and replaced at 75 without throwing a pitch. So the order answers "who is
+    next" and never "who pitched"; it is the successor rule of caveat 24 and nothing more.
+    It is also not authoritative over a narrative that names a pitcher outright — in
+    `8alsgvzc90ypwphl` the last play of the game is `Maggie Fox to p.`, an `appear: 2` arm
+    returning after the `appear: 3` one, with the game over before she faces anyone.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

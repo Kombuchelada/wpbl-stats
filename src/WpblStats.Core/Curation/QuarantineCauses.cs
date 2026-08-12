@@ -8,34 +8,23 @@ namespace WpblStats.Core.Curation;
 /// Both layers are needed because roughly half the shapes carry their cause and the rest
 /// do not: <c>matches no rostered player</c> is this site's parser failing, <c>carries a
 /// stat line but no id</c> is the feed's, but a bare <c>derived 9, boxscore 6</c> is
-/// structurally ambiguous — and that shape is every discrepancy on the one game whose
-/// cause is known in full. Classification alone would print "we have not established why"
-/// precisely where we have.
+/// structurally ambiguous. Classification alone would print "we have not established why"
+/// wherever a cause has been worked out by hand and the shapes cannot show it.
 ///
 /// A note **explains, it never corrects** (ADR-0005): nothing here changes a number, and a
 /// well-explained line stays withheld. Notes self-expire — a game that reconciles leaves
-/// the quarantine list and takes its note with it.
+/// the quarantine list and takes its note with it. That is why the map below is empty:
+/// the one note it ever held said Peyton Coria's relief innings were absent from the
+/// play-by-play, and #89 found them under the wrong pitcher's name and reconciled the game.
 /// </summary>
 public static class QuarantineCauses
 {
     /// <summary>
     /// The curated notes, game provider id to prose. Editing one is a deploy, which is
     /// the trade-off ADR-0005 accepted against building storage that would look like the
-    /// correction mechanism this deliberately is not.
+    /// correction mechanism this deliberately is not. Empty until a game needs one again.
     /// </summary>
-    private static readonly Dictionary<string, string> Notes = new(StringComparer.Ordinal)
-    {
-        // api-recon caveat 24, verified against the live feed on 2026-08-09.
-        ["qik38y6p8336rqzc"] =
-            "The league's box score credits Peyton Coria with two innings of relief that " +
-            "appear in no play of this game — she is named as the pitcher on none of them, " +
-            "no narrative mentions her, and nothing records the change to her. All eleven " +
-            "batters she faced are stamped with Kelsie Whitmore, the pitcher she relieved. " +
-            "Those innings are missing from the play-by-play, which is the only complete " +
-            "record the feed publishes, so neither pitcher's line can be rebuilt to match " +
-            "the official one. The gap is in the feed rather than in this site's reading " +
-            "of it, and no amount of re-reading recovers plays that were never published.",
-    };
+    private static readonly Dictionary<string, string> Notes = new(StringComparer.Ordinal);
 
     /// <summary>The cause of this game's disagreement: the curated note if there is one, else the shape.</summary>
     public static string Explain(string gameProviderId, IReadOnlyList<string> reasons) =>

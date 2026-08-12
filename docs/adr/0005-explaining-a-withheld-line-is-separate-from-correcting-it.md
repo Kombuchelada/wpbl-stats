@@ -33,6 +33,18 @@ classification renders "we have not established why" for precisely the case wher
 So prose written by a person is unavoidable, which is exactly what makes the boundary
 worth drawing before the first sentence of it is written.
 
+> **2026-08-12: the motivating case dissolved, and the decision stands.** #89 found Peyton
+> Coria's relief innings in the play-by-play after all, under Kelsie Whitmore's name,
+> because the substitution row announcing her carried an empty narrative. `qik38y6p8336rqzc`
+> reconciles, its curated note self-expired as this ADR said a note should, and the map is
+> now empty. What that costs the argument above is its only worked example, not its
+> premise: a bare `derived 9, boxscore 6` still carries no cause, so the day a game needs
+> a person to say why, classification will still be unable to. The layering, the
+> self-expiry and the explain/correct boundary are unaffected. What it does show is that a
+> curated note is a claim about the data that can turn out to be wrong — this one asserted
+> the plays were missing for five days — so a note is worth writing only after the
+> derivable readings are exhausted, and is evidence of a parser gap until then.
+
 ## Decision
 
 **Explaining a withheld line and correcting one are different mechanisms with different

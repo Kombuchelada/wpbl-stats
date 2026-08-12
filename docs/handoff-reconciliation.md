@@ -16,6 +16,13 @@ provider defect that no parser change reaches, and the decision it needs is #78'
 > clause and on an advancement carrying an out, both fixed and both now api-recon
 > caveat 28. The counts in §4 and the "three games" framing above are as of 2026-08-09;
 > **§6.3 carries the current measurement.** This document is still owed its deletion.
+>
+> **2026-08-12, later the same day.** #89 overturned this document's central claim. The
+> relief stint it calls upstream and unfixable — every row that says "unfixable", "category
+> A", or "caveat 24", including the table in §3 — was derivable all along: the plays were
+> present under the wrong pitcher's name, because the substitution row announcing Coria
+> carried an empty narrative. `qik38y6p8336rqzc` reconciles. See the struck section in §3
+> for what replaced the reasoning, and the rewritten caveat 24 for the mechanism.
 
 ---
 
@@ -142,11 +149,22 @@ Two details worth carrying:
   `ip`, `h`, `r`, `er`, `bb`, `so`, `bf`, `hbp`, `hr` — no decision fields. Nothing on the
   site moved, and nothing would have.
 
-**The missing relief stint is still missing.** Checked against the live feed today, not
-the archive: Coria appears in **0 of 89 plays**, and the six pitchers the plays do name
-still stamp all 11 of her batters faced on Whitmore. Caveat 24 holds a day and a half on.
+~~**The missing relief stint is still missing.**~~ Checked against the live feed on
+2026-08-09: Coria appears in **0 of 89 plays**, and the six pitchers the plays do name
+still stamp all 11 of her batters faced on Whitmore. The first half of that is right and
+the conclusion drawn from it was wrong — see the overturned section below.
 
-### `qik38y6p8336rqzc` will not reconcile, and that is correct
+### ~~`qik38y6p8336rqzc` will not reconcile, and that is correct~~ — overturned 2026-08-12
+
+> **This section's premise is false and #89 disproved it.** The innings were never absent:
+> the substitution row announcing Coria was published with an **empty narrative**, and the
+> feed builds `pitcher_name` from those narratives, so the field froze on Whitmore and
+> stamped Coria's eleven batters with her. The plays were all there under the wrong name.
+> `GameDerivation` now tracks the pitcher of record — `Kelsie Whitmore to cf.` one row
+> earlier vacates the mound, and the boxscore's `appear` order names her successor — and
+> the game reconciles exactly, to the cell, for all three Firebells pitchers. Caveat 24 is
+> rewritten and the curated `/quarantine` note is deleted. Everything below is kept as the
+> record of what was believed on 2026-08-09; read it as history, not as fact.
 
 This is the game that started the whole investigation (reported as "Kelsie Whitmore got a
 hit but I don't see it on her player page"). It had **three independent causes**; two were
@@ -408,9 +426,14 @@ curl -s https://stats.womensprobaseballleague.com/v1/games/<gameId>/boxscore
 dotnet test tests/WpblStats.Tests --filter "FullyQualifiedName~ReconciliationTests"
 ```
 
-Expect 12 failures, all of them `qik38y6p8336rqzc` and all permanent (§6.3); before #79 it
-was 42. Fixtures for the known shapes are checked in — `boxscore-qik38y6p8336rqzc-20260808T015753Z.json`
-(the steal-then-scored and out-stretching clauses), `boxscore-dmgjo870o24ty4q8-20260808T214749Z.json`
+Since #89 (2026-08-12) expect **22 local failures, none in CI**: 15 superseded snapshots of
+`qik38y6p8336rqzc` — 12 carrying the provider's 22-minute id-less Coria line (caveat 9) and
+3 taken before it published her at all — plus 7 of `uqnlzivjhyjg4cj9` carrying the same
+id-less shape for Paloma Benach. All are snapshots the newest one has replaced; the last
+snapshot of both games reconciles. Before #89 it was 20, and before #79, 42. Fixtures for
+the known shapes are checked in — `boxscore-qik38y6p8336rqzc-20260810T132354Z.json`
+(the steal-then-scored and out-stretching clauses, and the unnamed relief stint of #89),
+`boxscore-dmgjo870o24ty4q8-20260808T214749Z.json`
 (advanced-then-scored, and the pickoff clause without `picked off,`) and
 `boxscore-8m8qyyfytlcngh7s-20260809T020737Z.json` (the same pickoff clause a night later).
 All three reconcile clean, so CI covers the fix on fixtures alone. `boxscore-corrupted-coria-missing-id.json`

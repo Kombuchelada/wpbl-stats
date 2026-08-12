@@ -7,9 +7,10 @@ namespace WpblStats.Tests;
 /// discrepancy strings in, one sentence of cause out, no database and no page (#81).
 ///
 /// The thing worth pinning here is the boundary between the two layers. Classification is
-/// the floor and it is genuinely blind to the most important case — a bare comparison
-/// carries no cause — so a game whose cause is known has to come from the curated map or
-/// the page prints "we have not established why" about the one game we have.
+/// the floor and it is genuinely blind to the case that matters most — a bare comparison
+/// carries no cause — so a game whose cause somebody has worked out has to come from the
+/// curated map or the page says nothing was established about it. The map is empty as of
+/// #89 (see the last test), which changes what the layer holds and not what it is for.
 /// </summary>
 public sealed class QuarantineCauseTests
 {
@@ -46,29 +47,18 @@ public sealed class QuarantineCauseTests
     }
 
     [Fact]
-    public void TheGameWhoseCauseIsKnown_ExplainsItInsteadOfSayingItCannotBeClassified()
+    public void TheGameThatHeldTheOnlyCuratedNote_NoLongerHasOne()
     {
-        // The acceptance case. Its discrepancies are all bare comparisons of Coria's and
-        // Whitmore's pitching — the shape classification cannot read — and it is the one
-        // game whose cause is documented in full (api-recon caveat 24).
-        //
-        // Written out rather than derived from the archived payload of that game: the
-        // snapshot this repo holds is from before the provider repaired Coria's empty id,
-        // and it reconciles clean here. The 12-discrepancy state is production's, and
-        // reproducing it would mean checking in a doctored payload to prove a mapping.
-        string[] reasons =
-        [
-            "Peyton Coria (vjeeaoxap16nadnw) pitching outs — derived 0, boxscore 6",
-            "Peyton Coria (vjeeaoxap16nadnw) pitching BF — derived 0, boxscore 11",
-            "Kelsie Whitmore (5htcb87cbshse09e) pitching outs — derived 15, boxscore 9",
-        ];
+        // The note that used to stand here said Peyton Coria's two innings of relief
+        // appeared in no play of `qik38y6p8336rqzc`. They did appear — under Kelsie
+        // Whitmore's name, because the substitution row announcing Coria was published
+        // with an empty narrative (#89) — and the game reconciles now. ADR-0005 has a
+        // note self-expire when that happens rather than get reworded, so the curated
+        // layer is empty and every game falls through to classification.
+        var cause = QuarantineCauses.Explain(
+            "qik38y6p8336rqzc", ["Peyton Coria (vjeeaoxap16nadnw) pitching outs — derived 0, boxscore 6"]);
 
-        // Same strings, no curated note: the floor is honest about knowing nothing.
-        Assert.Contains("has not been established", QuarantineCauses.Explain("unknown-game", reasons));
-
-        var cause = QuarantineCauses.Explain("qik38y6p8336rqzc", reasons);
-        Assert.Contains("Peyton Coria", cause);
-        Assert.Contains("appear in no play", cause);
-        Assert.DoesNotContain("has not been established", cause);
+        Assert.DoesNotContain("appear in no play", cause);
+        Assert.Contains("has not been established", cause);
     }
 }

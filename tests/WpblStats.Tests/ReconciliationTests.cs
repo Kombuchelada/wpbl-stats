@@ -74,7 +74,7 @@ public sealed class ReconciliationTests
         // credit "Jua Park stole third," — a phantom — so the steal is matched first
         // (api-recon caveat 15).
         var derived = GameDerivation.Derive(
-            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260808T015753Z.json")));
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260810T132354Z.json")));
 
         var park = Batting(derived, "Jua Park");
         Assert.Equal(1, park.StolenBases);
@@ -95,11 +95,72 @@ public sealed class ReconciliationTests
         // The out rides in the batter clause rather than a trailing runner clause, so
         // missing it leaves the half-inning an out short for every play after it.
         var derived = GameDerivation.Derive(
-            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260808T015753Z.json")));
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260810T132354Z.json")));
 
         Assert.Equal(2, Batting(derived, "Maggie Foxx").Hits);
         Assert.Equal(3, Pitching(derived, "Rosi del Castillo").Outs);
         Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheReliefStintNoPlayNames_IsAttributedFromTheAppearanceOrder()
+    {
+        // Same game, the defect that kept it quarantined for five days (#89). The feed's
+        // `pitcher_name` is populated from substitution narratives, and the row announcing
+        // Peyton Coria was published with an empty narrative — so the field froze on
+        // Kelsie Whitmore and stamped all eleven of Coria's batters with her. The plays
+        // are all there; only the name on them is wrong. Two rows say so: Whitmore moves
+        // to centre field at sequence 41, which she cannot do and keep pitching, and
+        // sequence 44 is the game's only blank narrative.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260810T132354Z.json")));
+
+        var coria = Pitching(derived, "Peyton Coria");
+        Assert.Equal(6, coria.Outs);
+        Assert.Equal(11, coria.BattersFaced);
+        Assert.Equal(2, coria.Hits);
+        Assert.Equal(2, coria.Runs);
+        Assert.Equal(3, coria.Walks);
+
+        var whitmore = Pitching(derived, "Kelsie Whitmore");
+        Assert.Equal(9, whitmore.Outs);
+        Assert.Equal(19, whitmore.BattersFaced);
+        Assert.Equal(8, whitmore.Hits);
+        Assert.Equal(7, whitmore.Runs);
+        Assert.Equal(1, whitmore.Walks);
+        Assert.Equal(2, whitmore.Strikeouts);
+
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheGameTheUnnamedReliefStintQuarantined_NowReconciles()
+    {
+        // The whole point of the split above: it is a reconciliation, not an inference.
+        // No other assignment of those two innings closes against the official lines.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260810T132354Z.json")));
+
+        Assert.True(report.IsClean,
+            $"{string.Join("\n", report.Discrepancies)}");
+    }
+
+    [Fact]
+    public void AMoundVacatedWithNoSuccessorLeft_QuarantinesRatherThanGuessing()
+    {
+        // The same payload with every relief line but the starter's removed, so the
+        // appearance order runs out at exactly the point the plays vacate the mound.
+        // Falling back has to be as loud as failing: with nobody to hand the innings to
+        // the game is game-scoped-quarantined, not quietly left on the pitcher who is
+        // provably in centre field.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-corrupted-vacated-mound-no-successor.json")));
+
+        Assert.Contains(report.Discrepancies,
+            d => d.IsGameScoped
+                && d.Description.Contains("Kelsie Whitmore")
+                && d.Description.Contains("left the mound"));
+        Assert.Null(report.Publishable);
     }
 
     [Fact]

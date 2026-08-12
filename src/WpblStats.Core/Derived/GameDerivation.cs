@@ -64,6 +64,24 @@ public static class GameDerivation
         /// </summary>
         private readonly HashSet<string> _placedRunners = [];
 
+        /// <summary>
+        /// Who is on the mound for each team, by provider team id. Tracked rather than
+        /// read off the play: the feed's <c>pitcher_name</c> is populated from the
+        /// substitution narratives, so a substitution row published with an empty
+        /// narrative freezes it on the outgoing pitcher and credits every plate
+        /// appearance after it to the wrong arm (caveat 24, #89).
+        /// </summary>
+        private readonly Dictionary<string, Mound> _mounds = [];
+
+        /// <summary>
+        /// Which team each player the boxscore lists belongs to, for attributing a
+        /// substitution to a mound — the announcement can come while her own team is
+        /// batting, so the clause decides the team and not the play. Includes the players
+        /// the feed gave no id (caveat 9): they are on the team all the same, and a
+        /// pitching change is not the place to notice their id is missing.
+        /// </summary>
+        private readonly Dictionary<string, string> _teamOfPlayer = new(StringComparer.Ordinal);
+
         private BoxscorePlay _play = null!;
         private (int Inning, InningHalf Half)? _half;
         private int _expectedOuts;
@@ -74,6 +92,26 @@ public static class GameDerivation
         {
             _teams[payload.AwayTeam!.TeamId] = new DerivedTeamTotals { TeamProviderId = payload.AwayTeam.TeamId };
             _teams[payload.HomeTeam!.TeamId] = new DerivedTeamTotals { TeamProviderId = payload.HomeTeam.TeamId };
+
+            foreach (var team in new[] { payload.AwayTeam, payload.HomeTeam })
+            {
+                var appearanceOrder = team.Players
+                    .Where(p => p.Pitching is not null)
+                    .OrderBy(p => p.Pitching!.AppearanceOrder)
+                    .Select(p => p.Name)
+                    .ToList();
+                _mounds[team.TeamId] = new Mound
+                {
+                    AppearanceOrder = appearanceOrder,
+                    // The starter, so the mound is never empty while a substitution row is
+                    // read: `appear: 1` is the first pitcher the plays name in every
+                    // archived game and team-side. A boxscore with no pitching lines at
+                    // all leaves it blank, and the first play to need a pitcher seeds it.
+                    Pitcher = appearanceOrder.FirstOrDefault() ?? "",
+                };
+                foreach (var name in team.Players.Select(p => p.Name).Concat(team.UnidentifiedPlayers))
+                    _teamOfPlayer.TryAdd(name, team.TeamId);
+            }
 
             foreach (var play in payload.Plays.OrderBy(p => p.Sequence))
                 ProcessPlay(play);
@@ -208,6 +246,11 @@ public static class GameDerivation
             _expectedOuts += _outsThisPlay;
             if (_expectedOuts > 3)
                 Problem($"derived outs reached {_expectedOuts}");
+
+            // Applied after the play's own stats, so a substitution riding on a play that
+            // carries them takes effect from the next one — which is how the feed's own
+            // pitcher_name reads it (it turns over on the row after the change).
+            ApplySubstitutions(segments);
         }
 
         private void Hit(int bases, string batterClause)
@@ -228,7 +271,7 @@ public static class GameDerivation
             {
                 Pitcher().HomeRuns++;
                 // The batter's own run; charged to the pitcher who served it.
-                ScoreRun(_play.BatterName, _play.PitcherName, unearned: batterClause.Contains("unearned"), fromRunnerClause: false);
+                ScoreRun(_play.BatterName, PitcherOnTheMound(), unearned: batterClause.Contains("unearned"), fromRunnerClause: false);
             }
             else if (ThrownOutStretchingPattern.IsMatch(batterClause))
             {
@@ -279,7 +322,7 @@ public static class GameDerivation
                 match = PlacedRunnerPattern.Match(clause);
 
             var runner = match.Groups["name"].Value;
-            _pitcherResponsibleFor[runner] = _play.PitcherName;
+            _pitcherResponsibleFor[runner] = PitcherOnTheMound();
             _placedRunners.Add(runner);
         }
 
@@ -345,7 +388,7 @@ public static class GameDerivation
             }
             else if (FailedPickoffPattern.IsMatch(segment)
                 || PinchHitPattern.IsMatch(segment)
-                || PositionChangePattern.IsMatch(segment)
+                || SubstitutionPattern.IsMatch(segment)
                 || MalformedSubstitutionPattern.IsMatch(segment))
             {
                 // Lineup moves carry no stats. The malformed "/  for X." form is the
@@ -383,7 +426,7 @@ public static class GameDerivation
 
         private void Reached(string runner)
         {
-            _pitcherResponsibleFor[runner] = _play.PitcherName;
+            _pitcherResponsibleFor[runner] = PitcherOnTheMound();
             // Reaching on her own retires any placement: she is this pitcher's runner now.
             _placedRunners.Remove(runner);
         }
@@ -392,6 +435,89 @@ public static class GameDerivation
         {
             _outsThisPlay += outs;
             Pitcher().Outs += outs;
+        }
+
+        /// <summary>
+        /// Reads every substitution clause on the play for what it does to the mound.
+        /// Two forms matter. <c>"X to p"</c> (with or without <c>" for Y"</c>) names the
+        /// incoming pitcher outright. <c>"X to cf"</c> vacates the mound when X is the one
+        /// standing on it — a pitcher cannot move to centre field and keep pitching — and
+        /// leaves nobody named, which is the shape a substitution row published with an
+        /// empty narrative leaves behind. Everything else is a lineup move with no
+        /// bearing on who is pitching: <c>"Jordan Eyster to lf for Rosi del Castillo"</c>
+        /// takes del Castillo out of left field, not off the mound.
+        /// </summary>
+        private void ApplySubstitutions(IEnumerable<string> segments)
+        {
+            foreach (var segment in segments)
+            {
+                if (Match(segment, SubstitutionPattern) is not { } substitution)
+                    continue;
+
+                var name = substitution.Groups["name"].Value;
+                if (substitution.Groups["position"].Value != "p")
+                {
+                    // Whose mound this is needs no roster: the clause matters only if it
+                    // names the woman already tracked as pitching, and that is a string
+                    // comparison against the same string she is tracked under. Going
+                    // through the roster instead would let a name the feed has corrupted
+                    // (caveat 7) fail to vacate silently.
+                    foreach (var vacated in _mounds.Values.Where(m => m.Pitcher == name))
+                        vacated.Vacated = true;
+                    continue;
+                }
+
+                // An incoming pitcher is nobody yet, so this one does need the roster —
+                // and it needs it because the announcement can come while her own team is
+                // batting, which makes the clause decide the team rather than the play.
+                if (!_teamOfPlayer.TryGetValue(name, out var teamId))
+                {
+                    Problem($"'{name}' was announced as pitcher but is on neither roster");
+                    continue;
+                }
+
+                // Assigning unconditionally is what makes the feed's habit of repeating a
+                // change harmless ("Rosi del Castillo to p." on the row after "Rosi del
+                // Castillo to p for Niki Eckert."): the second row names the pitcher
+                // already on the mound, and reading it as a new arrival would ask the
+                // appearance order for a successor nobody sent for.
+                var mound = _mounds[teamId];
+                mound.Pitcher = name;
+                mound.Vacated = false;
+            }
+        }
+
+        /// <summary>
+        /// Who this play's plate appearances belong to — the woman standing on the mound,
+        /// which is not the "pitcher of record" of caveat 25 (that is the win/loss
+        /// decision, and nothing here reads it). She is resolved as late as possible — a
+        /// mound vacated in one substitution row is routinely filled by a later one before
+        /// anybody bats — so the appearance order is only consulted when a stat is about
+        /// to be recorded and no narrative has named a successor.
+        /// </summary>
+        private string PitcherOnTheMound()
+        {
+            var mound = _mounds[FieldingTeamId()];
+            if (mound.Pitcher.Length == 0)
+            {
+                // Only reachable when the boxscore lists no pitching lines to seed from.
+                mound.Pitcher = _play.PitcherName;
+            }
+            else if (mound.Vacated)
+            {
+                // Nobody left is a problem rather than a fallback: the innings belong to
+                // someone, and leaving them on a woman the narrative has just put in
+                // centre field would be a wrong number published quietly.
+                if (mound.Successor() is { } successor)
+                    mound.Pitcher = successor;
+                else
+                    Problem($"{mound.Pitcher} left the mound and neither the plays nor the appearance order name her successor");
+            }
+
+            // Settling the question is what the resolution above is: the mound keeps
+            // whoever it lands on, so asking twice within a play cannot answer differently.
+            mound.Vacated = false;
+            return mound.Pitcher;
         }
 
         private DerivedBattingStats Batter() => BattingFor(_play.BatterName);
@@ -404,7 +530,7 @@ public static class GameDerivation
             return stats;
         }
 
-        private DerivedPitchingStats Pitcher() => PitchingFor(_play.PitcherName);
+        private DerivedPitchingStats Pitcher() => PitchingFor(PitcherOnTheMound());
 
         private DerivedPitchingStats PitchingFor(string name)
         {
@@ -517,7 +643,53 @@ public static class GameDerivation
         private static readonly Regex PinchRanPattern = new(@"^(?<name>.+?) pinch ran for (?<for>.+)$", RegexOptions.Compiled);
         private static readonly Regex PinchHitPattern = new(@"^.+? pinch hit for .+$", RegexOptions.Compiled);
         private static readonly Regex FailedPickoffPattern = new(@"Failed pickoff attempt$", RegexOptions.Compiled);
-        private static readonly Regex PositionChangePattern = new(@"^.+? to (?:p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
+        /// <summary>
+        /// A lineup move: who is taking which position, and whom from. It carries no
+        /// stats, but it is the only record of a pitching change — see
+        /// <see cref="ApplySubstitutions"/> for the two forms that move the mound.
+        /// </summary>
+        private static readonly Regex SubstitutionPattern = new(
+            @"^(?<name>.+?) to (?<position>p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
+
         private static readonly Regex MalformedSubstitutionPattern = new(@"^/\s+for .+$", RegexOptions.Compiled);
+    }
+
+    /// <summary>
+    /// One team's mound: who is on it, whether the last thing the narrative said about her
+    /// was that she left it, and the order the boxscore expects her team's pitchers in.
+    /// Vacated is not the same as unknown — an empty <see cref="Pitcher"/> means the
+    /// boxscore listed nobody to start, while a vacated one is a name still needed to ask
+    /// <see cref="Successor"/> who comes next.
+    /// </summary>
+    private sealed class Mound
+    {
+        /// <summary>
+        /// The team's pitchers in <c>appear</c> order (caveat 29): an appearance index
+        /// rather than a count, reproducing the order they take the mound, and including
+        /// arms who faced nobody. A pitcher the feed gave no id is missing from it — the
+        /// payload keeps only her name (caveat 9) — which costs nothing, because a stat
+        /// line with no id quarantines the whole game on its own account anyway.
+        /// </summary>
+        public required List<string> AppearanceOrder { get; init; }
+
+        public string Pitcher { get; set; } = "";
+        public bool Vacated { get; set; }
+
+        /// <summary>
+        /// Who follows the pitcher currently tracked, or null when the order does not say —
+        /// which is the whole of what <c>appear</c> is allowed to decide. It answers "who
+        /// is next" and never "who pitched", so a narrative that names a pitcher outright
+        /// overrides it — and is not checked against it. #89 asked for a discrepancy when
+        /// a named pitcher is not the one <c>appear</c> expects; the archive disproves that
+        /// rule. The last play of `8alsgvzc90ypwphl` is `Maggie Fox to p.`, an
+        /// <c>appear: 2</c> arm returning after the <c>appear: 3</c> one, in a game that
+        /// reconciles exactly. Only the fallback is held to the order, because only the
+        /// fallback is derived from it.
+        /// </summary>
+        public string? Successor()
+        {
+            var index = AppearanceOrder.IndexOf(Pitcher);
+            return index >= 0 && index + 1 < AppearanceOrder.Count ? AppearanceOrder[index + 1] : null;
+        }
     }
 }
