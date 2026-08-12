@@ -889,6 +889,33 @@ turns up a new one, record it here — code comments cite these items by name.
     It is also not authoritative over a narrative that names a pitcher outright — in
     `8alsgvzc90ypwphl` the last play of the game is `Maggie Fox to p.`, an `appear: 2` arm
     returning after the `appear: 3` one, with the game over before she faces anyone.
+30. **A final boxscore settles in stages over the following minutes, and a snapshot taken
+    inside that window is wrong rather than early.** Found 2026-08-12 by running the
+    reconciliation suite over every archived snapshot rather than one per game. Two games
+    have windows, and both are the same shape — a relief appearance arriving in pieces:
+    - `qik38y6p8336rqzc` (2026-08-08), the game of caveats 24 and 29. At
+      `source_updated_at 01:55:36` the game is `complete: true` with 88 plays and Peyton
+      Coria's relief stint **absent from the boxscore entirely** — her outs are in the
+      play-by-play and her line is not there, which is `derived 6, boxscore 0` against the
+      pitcher the successor rule hands the unnamed stint to. At `01:56:16` a 89th play
+      appears and so does her line, `ip: "2.0"`, with `id: ""`. At `02:01:58`, roughly six
+      minutes after the game ended, she gains her real id and the game reconciles. 17
+      archived snapshots fall inside that window.
+    - `uqnlzivjhyjg4cj9` (2026-08-10). Paloma Benach carries `ip: "2.2"` and `id: ""` from
+      the first final snapshot; the id arrives about 14 minutes later. 7 snapshots inside.
+    Two things follow, and the second is the sharp one. First, **an id-less line here is
+    not caveat 9's bench player**: those have no stat objects at all and are dropped at
+    parse, whereas this is a player who pitched, and dropping her loses real outs. Second,
+    **`source_updated_at` does not always move when the payload does** — Benach's id
+    appears between two snapshots that both report `2026-08-10T02:28:32Z`. Caveat 25 says
+    that field moving does not mean the plays changed; this says the converse fails too,
+    so it cannot be used as a change detector in either direction. Diff the payload.
+    The consequence for us is that the release gate reconciles **the last snapshot of each
+    archived game, not every snapshot** (`ArchiveBoxscores`, issue #51). Every one of these
+    24 failures is a provider correction already withdrawn, and gating releases on them
+    would be gating on mistakes nobody can fix. It is the same reading as ADR-0006 and as
+    caveat 24's "the last snapshot is the game", now with a measured lower bound on how
+    long "last" takes to arrive: **six minutes at least, fourteen observed**.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

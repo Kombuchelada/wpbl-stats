@@ -1,0 +1,35 @@
+name: Few-core canary
+
+# Two jobs in one, both about things that only fail when nobody is looking.
+#
+# 1. **Small iron finds races that big iron hides.** The harness race fixed in
+#    d2235dd passed on this developer's 32-core box every time for a day and
+#    failed on a two-core hosted runner the first time it saw one (`taskset -c 0`
+#    reproduced it 3/3 afterwards). With CI's ordinary path now preferring
+#    Homelab, which is the big box, nothing would run narrow again.
+# 2. **A fallback that is never taken is a fallback that has rotted.** This run
+#    is the hosted path — checkout, SDK, restore, Testcontainers on the runner's
+#    Docker — exercised end to end on a schedule, so the day Homelab is off is
+#    not the day we find out the hosted path stopped working months ago.
+#
+# It does not build, publish or deploy: it is a canary, and what it is watching
+# for is a red test.
+
+on:
+  schedule:
+    # 06:17 UTC on Mondays. Off the hour because everyone else's cron is on it,
+    # and GitHub's scheduler drops runs it cannot place.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet test

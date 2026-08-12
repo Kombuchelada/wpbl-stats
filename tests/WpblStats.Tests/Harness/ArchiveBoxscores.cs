@@ -5,25 +5,34 @@ namespace WpblStats.Tests.Harness;
 
 /// <summary>
 /// Discovers archived boxscore payloads for the seam-2 reconciliation suite: every
-/// checked-in fixture always, plus the full local raw archive when it is present (it is
-/// gitignored, so CI covers fixtures only).
+/// checked-in fixture always, plus a raw archive when one is at hand — the gitignored
+/// <c>archive/</c> beside the checkout, or whatever <see cref="ArchiveDirectoryVariable"/>
+/// names. A hosted runner has neither and covers fixtures only.
 /// </summary>
 public static class ArchiveBoxscores
 {
     /// <summary>
-    /// Paths of every discovered final-game boxscore snapshot that carries play-by-play.
-    /// Non-final snapshots are excluded: their lines move with every play, so a snapshot
-    /// is only guaranteed self-consistent once the game is final.
+    /// Names an archive root — the directory holding <c>rest/boxscore</c> — for a machine
+    /// where the archive is not beside the checkout. On Homelab that is the nightly
+    /// mirror of the whole bucket, on another disk (#18).
+    /// </summary>
+    public const string ArchiveDirectoryVariable = "WPBL_ARCHIVE_DIR";
+
+    /// <summary>
+    /// One boxscore snapshot per game to reconcile: every checked-in fixture that
+    /// qualifies, plus the <em>last</em> qualifying snapshot of each archived game.
+    /// Qualifying means final and carrying play-by-play — a snapshot's lines move with
+    /// every play, so it is only guaranteed self-consistent once the game is over.
     /// </summary>
     public static TheoryData<string> FinalSnapshotPaths()
     {
         var data = new TheoryData<string>();
-        foreach (var path in AllSnapshotPaths())
-        {
-            var payload = BoxscorePayload.Parse(File.ReadAllText(path));
-            if (!payload.IsEmptyShell && GameStatus.IsFinal(payload.GameStatus) && payload.Plays.Count > 0)
-                data.Add(path);
-        }
+        foreach (var path in Fixtures().Where(Reconcilable))
+            data.Add(path);
+
+        foreach (var game in NewestFirstByGame(ArchivedSnapshots()))
+            if (game.FirstOrDefault(Reconcilable) is { } newest)
+                data.Add(newest);
 
         Assert.NotEmpty(data);
         return data;
@@ -31,24 +40,65 @@ public static class ArchiveBoxscores
 
     public static BoxscorePayload Load(string path) => BoxscorePayload.Parse(File.ReadAllText(path));
 
-    private static IEnumerable<string> AllSnapshotPaths()
+    /// <summary>
+    /// The archive's snapshots grouped by game, newest snapshot first inside each group.
+    /// A game is a directory and a snapshot is the capture timestamp in its filename,
+    /// which sorts lexicographically because it is ISO 8601 and always UTC.
+    /// </summary>
+    internal static IEnumerable<string[]> NewestFirstByGame(IEnumerable<string> paths) =>
+        paths
+            .GroupBy(Path.GetDirectoryName)
+            .Select(game => game.OrderByDescending(Path.GetFileName, StringComparer.Ordinal).ToArray());
+
+    /// <summary>
+    /// Why only the newest: a final boxscore settles in stages over the minutes after the
+    /// game — a relief appearance missing entirely, then present with no player id, then
+    /// whole — and every snapshot taken inside that window carries the error (api-recon
+    /// caveat 30). Those are not parser bugs and there is nothing to fix in them;
+    /// reconciling all of them would gate every release on mistakes the provider has
+    /// already withdrawn. The last snapshot is also what production reads (ADR-0006), so
+    /// it is what a release gate should be asserting on.
+    /// </summary>
+    private static bool Reconcilable(string path)
     {
-        var fixtures = Directory
+        var payload = BoxscorePayload.Parse(File.ReadAllText(path));
+        return !payload.IsEmptyShell && GameStatus.IsFinal(payload.GameStatus) && payload.Plays.Count > 0;
+    }
+
+    private static IEnumerable<string> Fixtures() =>
+        Directory
             .EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "Fixtures"), "boxscore-*.json")
             .Where(f => !Path.GetFileName(f).StartsWith("boxscore-corrupted", StringComparison.Ordinal));
 
-        var archive = LocalArchiveDirectory();
-        var archived = archive is null
-            ? []
-            : Directory.EnumerateFiles(archive, "*.json", SearchOption.AllDirectories);
+    private static IEnumerable<string> ArchivedSnapshots()
+    {
+        var archive = BoxscoreDirectory(
+            Environment.GetEnvironmentVariable(ArchiveDirectoryVariable),
+            Repository.Root());
 
-        return fixtures.Concat(archived);
+        return archive is null ? [] : Directory.EnumerateFiles(archive, "*.json", SearchOption.AllDirectories);
     }
 
-    /// <summary>The repo's archive/rest/boxscore directory, or null when absent (CI).</summary>
-    private static string? LocalArchiveDirectory()
+    /// <summary>
+    /// The boxscore directory to read, or null when there is no archive to read — which
+    /// is the ordinary hosted-runner case and not an error. An archive named outright and
+    /// then missing <em>is</em> an error: an unmounted disk or a moved path would
+    /// otherwise leave the suite running the handful of committed fixtures and reporting
+    /// green, which is the one outcome this job exists to rule out.
+    /// </summary>
+    internal static string? BoxscoreDirectory(string? configuredRoot, string repositoryRoot)
     {
-        var boxscores = Path.Combine(Repository.Root(), "archive", "rest", "boxscore");
-        return Directory.Exists(boxscores) ? boxscores : null;
+        if (string.IsNullOrWhiteSpace(configuredRoot))
+        {
+            var beside = Path.Combine(repositoryRoot, "archive", "rest", "boxscore");
+            return Directory.Exists(beside) ? beside : null;
+        }
+
+        var boxscores = Path.Combine(configuredRoot.Trim(), "rest", "boxscore");
+        return Directory.Exists(boxscores)
+            ? boxscores
+            : throw new DirectoryNotFoundException(
+                $"{ArchiveDirectoryVariable} names '{configuredRoot.Trim()}', but '{boxscores}' does not exist — "
+                + "is the disk holding the archive mounted?");
     }
 }

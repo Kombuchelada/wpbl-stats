@@ -216,8 +216,80 @@ Both paths only reach back as far as the first commit CI deployed. Older than th
 is no published image to pull and no `deploy.sh` in the checkout to run — recovering to
 one of those is building it by hand, not a rollback.
 
+### Which machine a run lands on
+
+Every push starts with a `pick` job on a hosted runner that asks GitHub whether Homelab's
+self-hosted runner is online, and every later job takes its `runs-on` from the answer
+(issue #51). Homelab is preferred for two reasons and neither is money — this repo's
+Actions minutes run at a few percent of the free allowance:
+
+- **The reconciliation suite can see the whole archive.** Homelab holds the nightly mirror
+  of the bucket on local disk, so a `reconcile-archive` job re-derives the last snapshot of
+  every archived game rather than the handful of committed fixtures (#18) — last, because a
+  final boxscore settles in stages over the following minutes and the snapshots inside that
+  window carry provider errors already withdrawn (api-recon caveat 30). It exists only on runs that
+  landed there, and it is pointed at the archive by `WPBL_ARCHIVE_DIR`. An archive named
+  and then not found **fails that job** rather than quietly falling back to the fixtures.
+- **Speed**, from warm NuGet and Docker caches and 32 cores.
+
+The probe exists because GitHub has none of this natively. `runs-on` is static, and a job
+naming an offline self-hosted runner **queues indefinitely** rather than rerouting — no
+failure, no annotation, no `timeout-minutes`, because queue time is not run time. So the
+choice is made first, on iron that is always there, and every way the probe can fail lands
+on `ubuntu-latest`. `CiPolicyTests` asserts that, and asserts no job names the runner
+inline.
+
+Two things the arrangement does not buy, and one it costs:
+
+- **It is not outage insurance.** Webhooks, run creation, scheduling and token minting are
+  GitHub's regardless of whose iron executes the job; during the 2026-08-06 Actions outage
+  a Homelab runner would have idled while nothing was dispatched. The outage path is still
+  the by-hand deploy above.
+- **It does not cover few-core races.** The harness race fixed in d2235dd passed on
+  Homelab's 32 cores every time for a day and failed on a two-core hosted runner
+  immediately. That coverage moved to a scheduled weekly run on `ubuntu-latest`
+  ([`canary.yml`](../.github/workflows/canary.yml)), which doubles as the thing that keeps
+  the hosted fallback from rotting unnoticed.
+- **The probe can be right and then wrong.** Homelab can pass the probe and go offline
+  before the job is picked up, and the run then queues. It is a manual cancel, not a
+  silent one — the run sits visibly in the Actions list — and it is rare enough that a
+  watchdog job costs more than it saves.
+
+`publish` stays hosted whoever ran the tests: its build cache is GitHub's either way, so
+Homelab wins nothing on the build and pays for the push — a fresh image layer to GHCR over
+a domestic upstream link is minutes where a datacentre runner takes seconds.
+
+**Installing, replacing or removing the runner** is [`scripts/homelab-runner.sh`](../scripts/homelab-runner.sh),
+run on Homelab as yourself (it elevates where it must, and needs your `gh` login for the
+registration token):
+
+```sh
+./scripts/homelab-runner.sh install    # first time, and to upgrade
+./scripts/homelab-runner.sh status     # what systemd and GitHub each think
+./scripts/homelab-runner.sh remove     # deregister and delete everything
+```
+
+It runs as a dedicated `github-runner` user in the `docker` group, with no sudo and no
+`CPUQuota`. Not your own account: that home is an encrypted mount that only exists while
+you are logged in, and a service living there would die at logout and take CI with it. The
+`docker` group is root on that box by another name — which is the honest cost of running a
+CI runner at home, and the reason the runner is a user of its own with nothing else on it.
+
+Removing it needs no coordination with anything: the next push probes, gets no runner, and
+goes hosted.
+
 ### What CI needs, once
 
+- **An Actions secret `RUNNER_PROBE_TOKEN`** — a fine-grained PAT on this repository with
+  **Administration: Read** and nothing else. The workflow's own `GITHUB_TOKEN` cannot list
+  runners at any permission setting, so without this the probe fails and every run goes
+  hosted, which is the safe direction but not the intended one. Mint it at
+  github.com/settings/personal-access-tokens, then:
+  ```sh
+  gh secret set RUNNER_PROBE_TOKEN
+  ```
+  It expires. When it does, runs quietly go hosted and stay there — the probe's log line
+  (`this run goes to hosted`) is the only symptom, so it is worth a calendar note.
 - **Actions secrets** `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET` — a Tailscale
   OAuth client scoped to `auth_keys` and tagged `tag:ci`. No SSH key: Tailscale SSH
   authenticates the runner as a tailnet node, so there is no key to hold in the first
@@ -230,6 +302,10 @@ one of those is building it by hand, not a rollback.
   { "action": "accept", "src": ["autogroup:member"], "dst": ["tag:wpbl"], "users": ["root", "autogroup:nonroot"] },
   { "action": "accept", "src": ["tag:ci"],           "dst": ["tag:wpbl"], "users": ["deploy"] }
   ```
+  A deploy from Homelab does not use the second rule and never joins as `tag:ci`: the box
+  is already a tailnet node, so the job skips the join and reaches the droplet as *itself*,
+  under the first rule. Both rules are load-bearing now, and #50's tightening has to keep
+  both — lose the Homelab path and the only symptom is an `ssh` that hangs.
 - **A checkout on the box that already contains `deploy.sh`.** CI runs the script *from*
   the box and the script is what fetches, so the very first deploy has nowhere to start
   from: `sudo -u deploy git -C /opt/wpbl-stats pull` once, and never again. A droplet
