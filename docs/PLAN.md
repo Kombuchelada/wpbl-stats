@@ -11,6 +11,30 @@ The Women's Pro Baseball League (WPBL) played its first game on **August 1, 2026
 
 The goal: be first with a real reference site — sortable leaderboards, player pages with game logs, box scores, standings — and own the complete historical record of the inaugural season by archiving raw data from game 1.
 
+**Update 2026-08-12 — that premise no longer holds.** `sportydolphin.fun/wpbl` is a real
+competitor and is ahead of us on several fronts. It is a React SPA over Supabase, covering
+MLB and WPBL, and as of its v1.33.0 it **defaults to WPBL over MLB**. It ships fast: v1.37.1
+was dated 2026-08-10 with several releases that same day. What it already has that we
+claimed as our differentiator:
+
+- Batting and pitching **leaders**, player pages, team stats, standings with run
+  differential, schedule, box scores (substitutions indented under the starter they
+  replaced).
+- **Per-pitcher pitch-location maps** built on the TrackMan activities — we hold the same
+  766 activities and render nothing from them.
+- WPBL-specific rule modelling, not just feed passthrough: they moved ERA to a **7-inning**
+  basis on 2026-08-10.
+- A public **API docs** route (`/wpbl/api`), courting the same data-consumer audience.
+- PWA install, push notifications, a predictions game, a fan Discord.
+
+Their whole store is readable anonymously (the Supabase publishable key ships in their JS
+bundle), so their coverage is checkable at any time — that is how the TrackMan two-game
+cliff was confirmed from outside our pipeline (see `docs/api-recon.md` § TrackMan).
+
+What still differentiates us is narrower than "nobody else is doing it": the **raw
+capture-first archive** (nobody else keeps the bytes), and depth of the reference layer —
+splits, cross-season player pages, advanced metrics — rather than its existence.
+
 ## Data source (recon findings — the critical asset)
 
 The official stats site runs on **Presto Sports** and exposes an **open, unauthenticated JSON API**:

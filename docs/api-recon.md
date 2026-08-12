@@ -158,19 +158,40 @@ view of a game as it happens, and the one thing that cannot be backfilled.
 
 ## TrackMan
 
-**It lit up.** (Recon 2026-08-07; the paragraphs below supersede the original 2026-08-02
-finding that tracking was off at the source.) TrackMan data exists for two of the four
-completed games, and it is Statcast-grade: per-pitch release speed, spin rate, extension,
-vertical/horizontal break, and plate location; per-batted-ball exit speed, launch angle,
-horizontal angle, and (sometimes) distance.
+**It lit up, then it stopped.** (Recon 2026-08-07; the paragraphs below supersede the
+original 2026-08-02 finding that tracking was off at the source.) TrackMan data is
+Statcast-grade — per-pitch release speed, spin rate, extension, vertical/horizontal break,
+and plate location; per-batted-ball exit speed, launch angle, horizontal angle, and
+(sometimes) distance — but it exists for **exactly two games, both from the opening
+series**: `8alsgvzc90ypwphl` (Aug 1, 382 activities) and `qk2oug9ikob2a1hl` (Aug 2, 384).
+Nothing since.
 
 **How it arrives: reconciliation, days after finality.** `8alsgvzc90ypwphl` (played
 Aug 1) got its data on 2026-08-03T14:32Z as a burst of ~526 `tracking_activity_updated`
 frames over four seconds, each tagged `event_type: "rest_reconciliation"`, followed by
 `boxscore.tracking_activity` appearing in the REST payload two minutes later.
-`qk2oug9ikob2a1hl`'s list appeared sometime between Aug 3 and Aug 6. The two games played
-Aug 5–6 have nothing yet as of Aug 7 — arrival lag is days and per-game, so "no tracking"
-never means "no tracking coming".
+`qk2oug9ikob2a1hl`'s list appeared sometime between Aug 3 and Aug 6.
+
+**The reconciliation-lag hedge was wrong; the source went dark.** This section used to
+read "arrival lag is days and per-game, so 'no tracking' never means 'no tracking
+coming'." Recheck 2026-08-12: all six games from Aug 5 onward (`v7zr9elz0xc5lqbw`,
+`tcvtrxvuqrl488nu`, `qik38y6p8336rqzc`, `dmgjo870o24ty4q8`, `8m8qyyfytlcngh7s`,
+`uqnlzivjhyjg4cj9`) return `count: 0` from `/v1/games/<id>/activity`, and an empty
+`boxscore.tracking_activity`, while all six carry a full `plays[]` (89–111 each) — so the
+games ingested fine and only tracking is absent. A two-day reconciliation lag does not
+explain seven days across six consecutive games. Read this as TrackMan Stadium capture
+having run for the opening series and not since: a source-side gap, not a retrieval one.
+
+Confirmed from outside our own pipeline, which is what rules out "we queried it wrong":
+`wpblscores.com` renders no pitch-level data for any game (not even the two tracked ones),
+and `sportydolphin.fun` — which ingests the same feed into its own store — holds 766
+tracking rows total, split 382/384 across those same two `api_game_id`s, with all eight
+Finals otherwise ingested. Three independent consumers, same cliff. See `docs/PLAN.md`
+§ Context for the competitive read on sportydolphin.
+
+Two consequences. Tracking is **not** a dependable feed: anything built on it must degrade
+to nothing, since six games in seven have none. And "no tracking yet" is no longer a reason
+to keep watching a final game — revisit #68 on that basis.
 
 One activity, shortened (`kind: "pitch"`; a `"hit"` adds `hit_type`, `exit_speed`,
 `launch_angle_deg`, `horizontal_angle_deg`, sometimes `distance` — *alongside* the pitch
@@ -650,6 +671,9 @@ turns up a new one, record it here — code comments cite these items by name.
     accidentally paid for itself first: the socket it wrongly held open on this "finished"
     game is the only reason innings 1–2 of its TrackMan burst were captured — see
     § TrackMan.)
+    *Update 2026-08-12:* the "watch a final game for reconciliation" rationale is largely
+    gone — nothing has reconciled since Aug 2, so watching a final game buys nothing at
+    present (§ TrackMan).
 17. **The feed misspells names the league spells correctly.** Beyond the mojibake of
     caveat 7, the stats feed and the league's own WordPress records disagree on ordinary
     spelling: `8alsgvzc90ypwphl` has "Maggie Fox" where the league has "Maggie Foxx",
