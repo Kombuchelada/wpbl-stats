@@ -190,8 +190,9 @@ Finals otherwise ingested. Three independent consumers, same cliff. See `docs/PL
 § Context for the competitive read on sportydolphin.
 
 Two consequences. Tracking is **not** a dependable feed: anything built on it must degrade
-to nothing, since six games in seven have none. And "no tracking yet" is no longer a reason
-to keep watching a final game — revisit #68 on that basis.
+to nothing, since six games in eight have none — see caveat 27. And "no tracking yet" is no
+longer a reason to keep watching a final game, which retires the last argument for #68
+(closed) and #69 (closed); nothing here reopens either.
 
 One activity, shortened (`kind: "pitch"`; a `"hit"` adds `hit_type`, `exit_speed`,
 `launch_angle_deg`, `horizontal_angle_deg`, sometimes `distance` — *alongside* the pitch
@@ -673,7 +674,7 @@ turns up a new one, record it here — code comments cite these items by name.
     § TrackMan.)
     *Update 2026-08-12:* the "watch a final game for reconciliation" rationale is largely
     gone — nothing has reconciled since Aug 2, so watching a final game buys nothing at
-    present (§ TrackMan).
+    present (§ TrackMan, caveat 27).
 17. **The feed misspells names the league spells correctly.** Beyond the mojibake of
     caveat 7, the stats feed and the league's own WordPress records disagree on ordinary
     spelling: `8alsgvzc90ypwphl` has "Maggie Fox" where the league has "Maggie Foxx",
@@ -806,6 +807,19 @@ turns up a new one, record it here — code comments cite these items by name.
     reasoning about a player's absence from the derived lines has to test the official
     line for content rather than existence, or every one of these reads as a stat line we
     failed to publish (`WithheldLines`, issue #80).
+27. **Tracking is present on 2 games in 8, and absence is permanent, not pending.**
+    TrackMan activities exist only for `8alsgvzc90ypwphl` (Aug 1) and `qk2oug9ikob2a1hl`
+    (Aug 2). Every Final since — six consecutive games as of 2026-08-12 — returns
+    `count: 0` from `/v1/games/<id>/activity` and an empty `boxscore.tracking_activity`,
+    while carrying a complete `plays[]` of 89–111 entries. So a game ingesting cleanly
+    tells you nothing about whether it has tracking, and the two are independent enough
+    that no derived figure may assume both. This supersedes the old reading that a
+    tracking-less game was merely awaiting reconciliation: the lag was ~2 days for both
+    tracked games, and the untracked ones are now 7 days out. **Treat tracking as an
+    optional per-game extra**, the rare case rather than the norm — anything built on it
+    degrades to nothing for most of the season, and a "no tracking yet" state should not
+    imply data is coming. Verified from outside our pipeline (§ TrackMan); code that
+    consumes tracking must not present emptiness as a loading or pending state.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
