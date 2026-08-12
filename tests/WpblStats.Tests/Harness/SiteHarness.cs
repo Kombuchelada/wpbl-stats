@@ -309,6 +309,25 @@ public sealed class SiteHarness : IAsyncDisposable
         return await _client.SendAsync(request);
     }
 
+    /// <summary>
+    /// Every same-origin asset a page tells the browser to fetch: <c>link</c> hrefs and
+    /// <c>script</c> srcs, in document order, deduplicated.
+    /// </summary>
+    /// <remarks>
+    /// Discovered from the rendered markup rather than listed here, so an asset added later
+    /// is covered without anyone remembering to add it. Only root-relative URLs are returned:
+    /// the canonical link and the Open Graph URLs are absolute and are not assets, and an
+    /// external one is not ours to hold to a status code.
+    /// </remarks>
+    public async Task<IReadOnlyList<string>> GetSubresourceUrlsAsync(string path)
+    {
+        var html = await GetPageAsync(path);
+        return Regex.Matches(html, """"<(?:link|script)[^>]*\s(?:href|src)="(/[^"]+)"""")
+            .Select(match => match.Groups[1].Value)
+            .Distinct()
+            .ToList();
+    }
+
     /// <summary>A stylesheet as served: the href the page linked and the resolved CSS text.</summary>
     public sealed record Stylesheet(string Href, string Body);
 
