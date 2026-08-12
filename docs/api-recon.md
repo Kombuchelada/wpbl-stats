@@ -657,6 +657,18 @@ turns up a new one, record it here — code comments cite these items by name.
     is in that state today (checked 2026-08-09: no `advanced to …` clause carries a second
     `out at` / `caught stealing` / `picked off` event), but the next one will surface only
     as a stat that does not add up.
+    It arrived that night. `uqnlzivjhyjg4cj9` (2026-08-09) has two:
+    `Kate Blunt advanced to second, out at third rf to ss.` and
+    `Edith De Leija advanced to third, out at home rf to c.` — an advancement carrying an
+    out rather than a run, the one combination of the family that had not turned up. It
+    surfaced exactly as predicted: not as anything naming those two clauses, but as a run
+    of `outs field says N but 0 were derived` on the plays after them and a pitcher two
+    outs short. The parser no longer takes a branch per shape — the trailing event of a
+    two-event clause is now re-read under the runner's own name, so it reaches whichever
+    branch it would have arrived in as a clause of its own, and the next combination
+    (advanced-then-caught-stealing, say) is already handled. The alternation that finds
+    that trailing event is the set of clause-opening verbs rather than a catch-all, so a
+    modifier like `advanced to second on a wild pitch` is still left alone.
 
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
@@ -820,6 +832,37 @@ turns up a new one, record it here — code comments cite these items by name.
     degrades to nothing for most of the season, and a "no tracking yet" state should not
     imply data is coming. Verified from outside our pipeline (§ TrackMan); code that
     consumes tracking must not present emptiness as a loading or pending state.
+
+28. **Extra innings open with a runner placed on second, in a clause that carries two
+    names.** First seen 2026-08-09 (`uqnlzivjhyjg4cj9`), the first archived game to go
+    past seven. Each extra half opens with its own play — `event_type: "unknown"`, no
+    pitch events, `runs_scored: 0` — reading
+    `Elodie Ciamarro London Studer placed on second (0-0).` The clause names **the batter
+    due up and then the runner**, in that order and with nothing between them, so it must
+    be read against `batter_name` and that prefix taken off; matched whole it invents a
+    two-woman name no roster has. The bases fields confirm the reading: the next play
+    carries `second_base: "London Studer"`. Both of this game's placements name a runner
+    who is not the batter, and one of them (`Kate Blunt Hyeonah Kim placed on second`) is
+    a woman who entered as a substitute one play earlier, so the runner cannot be inferred
+    from the previous half-inning's last out either — read the clause, not the rule.
+
+    The placement is **not a plate appearance and not a time on base**: it adds nothing to
+    either line. Its whole stat consequence is the run, and it is the one case where
+    earned/unearned is not in the narrative — the tiebreaker rule says the placed runner's
+    run is charged to the pitcher who starts the inning but never earned, and the feed says
+    it only in the official `er`. Verified against the official box score in this game:
+    Kate Blunt `r: 2, er: 1`, Claire O'Sullivan `r: 1, er: 0`, both with the placed run in
+    the `r` and out of the `er`. This is the sole exception to caveat 15's rule that
+    earned/unearned is explicit in the text.
+
+    The placement also **ends the assumption that a baserunner was put on base by a
+    pitcher**. Before this the responsible-pitcher table only ever grew by someone
+    reaching, so a stale entry was harmless; here London Studer was already in it from
+    reaching against Paloma Benach in the 5th, and with the placement unread her 8th-inning
+    run went to a pitcher who had left the game three innings earlier — a wrong number that
+    reconciled as `derived 1, boxscore 0` against a name far from the play that caused it.
+    The table is now cleared between half-innings, which is true independently: nobody is
+    on base across one.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

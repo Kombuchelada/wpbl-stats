@@ -143,6 +143,65 @@ public sealed class ReconciliationTests
         Assert.Empty(derived.Problems);
     }
 
+    [Fact]
+    public void TheExtraInningsRunnerPlacedOnSecond_IsCharged_ButNeverEarned()
+    {
+        // 2026-08-09 (uqnlzivjhyjg4cj9), the first archived game to go past seven. Each
+        // extra half opens with "Elodie Ciamarro London Studer placed on second (0-0)" —
+        // the batter due up in front of the runner the tiebreaker puts on (caveat 28).
+        // The placement is no plate appearance and nobody's time on base; its whole stat
+        // consequence is the run, charged to the pitcher who starts the inning and never
+        // earned, which no word in the narrative says.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-uqnlzivjhyjg4cj9-20260810T132354Z.json")));
+
+        var studer = Batting(derived, "London Studer");
+        Assert.Equal(1, studer.Runs);
+        Assert.Equal(4, studer.PlateAppearances); // Her four trips; the placement is not one.
+
+        var blunt = Pitching(derived, "Kate Blunt");
+        Assert.Equal(2, blunt.Runs);
+        Assert.Equal(1, blunt.EarnedRuns);
+
+        var osullivan = Pitching(derived, "Claire O'Sullivan");
+        Assert.Equal(1, osullivan.Runs);
+        Assert.Equal(0, osullivan.EarnedRuns);
+
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void APlacedRunnersRun_IsNotChargedToThePitcherWhoFacedHerInningsEarlier()
+    {
+        // Same game, the half of the defect that was not a clause the parser could not
+        // read: London Studer had reached against Paloma Benach in the 5th, and the entry
+        // saying so was still in the responsible-pitcher table three innings later. With
+        // the placement unread the run went to Benach — a wrong number that reconciled
+        // as "derived 1, boxscore 0" against a pitcher who was no longer in the game.
+        // Runners do not survive a half-inning, so neither does the table.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-uqnlzivjhyjg4cj9-20260810T132354Z.json")));
+
+        var benach = Pitching(derived, "Paloma Benach");
+        Assert.Equal(0, benach.Runs);
+        Assert.Equal(0, benach.EarnedRuns);
+    }
+
+    [Fact]
+    public void ARunnerThrownOutAfterAdvancing_IsStillOut()
+    {
+        // Same game: "Kate Blunt advanced to second, out at third rf to ss" is the
+        // two-event clause family (caveat 15) in the one combination that had not turned
+        // up — an advancement carrying an out rather than a run. The advancement branch
+        // used to look only for ", scored", so both of this game's ran-into-an-out
+        // clauses dropped their out, and every play after them read an out short.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-uqnlzivjhyjg4cj9-20260810T132354Z.json")));
+
+        Assert.Equal(11, Pitching(derived, "Claire O'Sullivan").Outs);
+        Assert.DoesNotContain(derived.Problems, p => p.Contains("outs field says"));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)

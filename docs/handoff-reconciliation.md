@@ -11,6 +11,12 @@ came from a specific check, the check is given so you can redo it rather than tr
 three games are ours to fix and the change is written out and measured; the third is a
 provider defect that no parser change reaches, and the decision it needs is #78's.
 
+> **2026-08-12.** #79 has landed and a fourth game has been and gone since: the
+> 2026-08-09 extra-innings game `uqnlzivjhyjg4cj9`, quarantined on the placed-runner
+> clause and on an advancement carrying an out, both fixed and both now api-recon
+> caveat 28. The counts in §4 and the "three games" framing above are as of 2026-08-09;
+> **§6.3 carries the current measurement.** This document is still owed its deletion.
+
 ---
 
 ## 1. What the reconciliation process is
@@ -352,6 +358,19 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
    Undecided: whether the gate should carry a known-defect exclusion or gate only the
    newest snapshot per game. §4.1 is the argument that it needs one either way — category
    A never goes green, so the gate cannot be a pass/fail signal without it.
+
+   **Measured again 2026-08-12, after the caveat-28 fix: the floor is 20 of 7,681, and it
+   is entirely category A.** 13 on `qik38y6p8336rqzc` (12 + 1, two discrepancy shapes on
+   the same game) and **7 new ones on `uqnlzivjhyjg4cj9`** that the caveat-28 fix did not
+   create so much as uncover: for the first seven minutes after that game went final the
+   feed served Paloma Benach's stat line with `id: ""` — the same transient corruption as
+   Coria's, and it healed itself at 02:43. Those seven snapshots were already failing on
+   the parser problems in front of them, and clearing those left the provider's defect
+   showing. So category A now has two members, and one of them **is green on its own
+   newest snapshot** — which is the case for gating on the newest snapshot per game rather
+   than on an exclusion list, and the closest thing to a decision this open question has
+   had. Until it is decided: 20 is the floor, and anything outside these two games means
+   you broke something.
 
 4. **The ingest ledger is cached in memory.** Re-ingesting an object needs a ledger delete
    *and* a web restart.
