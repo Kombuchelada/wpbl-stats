@@ -16,6 +16,20 @@ docker compose up --build
 
 brings up Postgres and the site at <http://localhost:8090>. The site ingests the Archive itself — a background job inside the web process reads every archived snapshot under `archive/` ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so there is no separate ingest container to run.
 
+To look at it from another device — a phone, a laptop — put it on the tailnet, which is one command rather than the hand-typed sequence it used to be (#90):
+
+```sh
+./scripts/dev-site.sh up      # build, seed, start, serve; prints the https URL
+./scripts/dev-site.sh save    # dump the database as the seed for next time
+./scripts/dev-site.sh down    # stop serving and stop the stack, keeping the data
+```
+
+The slow part of a cold start is not the build, it's the ingest: on a full `archive/` that is twenty thousand snapshots, and the site is not worth looking at until it finishes. So `save` writes a `dev-seed.dump` (gitignored, ~500 KB) and `up` restores it into an empty database before the web process starts — the ledger comes with it, so ingest skips everything the seed already covers and tops up only what's new. A stand-up from a destroyed volume is then half a minute rather than an hour.
+
+`up` will not restore over a database that already holds a schema; there it leaves what's there and lets ingest top it up. To deliberately start clean, `docker compose down -v` first — the script never does that itself, because the volume is the thing that makes the next `up` quick.
+
+The serve is on `:8443` rather than `:443`, since a machine's root serve is usually already something else's, and `down` turns off that one port rather than resetting the machine's whole serve config.
+
 Capture is not in that `up`. It sits behind a compose profile so a routine deploy cannot restart the one process that cannot lose a minute ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)); starting it is always a deliberate act, at an hour with no game on:
 
 ```sh

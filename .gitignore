@@ -9,6 +9,11 @@ archive/
 archive-bucket/
 capture.env
 
+# scripts/dev-site.sh's database seed — derived from the Archive, rebuildable,
+# and far too large to want in history
+dev-seed.dump
+dev-seed.dump.part
+
 # Environment / secrets
 .env
 *.local.json
