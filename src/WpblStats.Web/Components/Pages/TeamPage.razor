@@ -203,6 +203,8 @@
             .Include(g => g.HomeTeam)
             .Include(g => g.AwayTeam)
             .Where(g => g.HomeTeamId == _team.Id || g.AwayTeamId == _team.Id)
+            // Superseded entries are not games this team plays; see the home page's schedule.
+            .Where(g => g.SupersededByGameId == null)
             .OrderBy(g => g.ScheduledStart).ThenBy(g => g.ProviderId)
             .ToListAsync();
 

@@ -268,6 +268,9 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("HomeTeamId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsLeagueConfirmed")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsNoContest")
                         .HasColumnType("boolean");
 
@@ -314,6 +317,9 @@ namespace WpblStats.Data.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("SupersededByGameId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("TicketStatus")
                         .IsRequired()
@@ -367,6 +373,8 @@ namespace WpblStats.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("SeasonId");
+
+                    b.HasIndex("SupersededByGameId");
 
                     b.ToTable("Games");
                 });
@@ -1239,6 +1247,11 @@ namespace WpblStats.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("WpblStats.Core.Domain.Game", "SupersededBy")
+                        .WithMany()
+                        .HasForeignKey("SupersededByGameId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("AwayTeam");
 
                     b.Navigation("HomeTeam");
@@ -1246,6 +1259,8 @@ namespace WpblStats.Data.Migrations
                     b.Navigation("LeagueVenue");
 
                     b.Navigation("Season");
+
+                    b.Navigation("SupersededBy");
                 });
 
             modelBuilder.Entity("WpblStats.Core.Domain.Linescore", b =>

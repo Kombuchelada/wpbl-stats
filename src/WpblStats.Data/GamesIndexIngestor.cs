@@ -38,6 +38,16 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
 
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+
+        // Then, on the saved rows: the snapshot may have brought the entry that replaces one
+        // already stored (api-recon caveat 2), and only this can say. It runs after the save
+        // rather than beside the upserts because it groups entries by their season and their
+        // two teams, and a row this snapshot created carries those as navigation properties
+        // with no key behind them until it lands. The second bump is the mapping's own — a
+        // snapshot that moved nothing leaves the cache warm, as one that moved no row does.
+        await SupersededEntryResolver.StageAsync(db, games.Values, cancellationToken);
+        await DataVersions.BumpIfChangedAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private Season UpsertSeason(Dictionary<string, Season> seasons, GamesIndexGame entry)

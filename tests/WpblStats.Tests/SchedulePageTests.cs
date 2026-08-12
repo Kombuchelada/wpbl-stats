@@ -11,15 +11,22 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
     private const string EarlySnapshot = "games-index-20260803T004813Z.json";
     private const string LateSnapshot = "games-index-20260803T031324Z.json";
 
+    /// <summary>
+    /// Fixtures in the snapshot, which is not the same as entries in it: two of the 32 are
+    /// ones the provider abandoned at first pitch and replaced with a new id, and the site
+    /// renders the game rather than both entries (issue #16, SupersededEntryTests).
+    /// </summary>
+    private const int Fixtures = 30;
+
     [Fact]
-    public async Task HomePage_ListsEveryCapturedGame()
+    public async Task HomePage_ListsEveryGameTheSnapshotDescribes()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(EarlySnapshot);
 
         var html = await site.GetHomePageAsync();
 
-        Assert.Equal(32, GameRowCount(html));
+        Assert.Equal(Fixtures, GameRowCount(html));
 
         // The completed game shows teams, score, and status.
         var finalRow = GameRow(html, "8alsgvzc90ypwphl");
@@ -32,7 +39,7 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         Assert.Contains("In Progress - Top of 3rd", GameRow(html, "qk2oug9ikob2a1hl"));
 
         // Unplayed games are listed with their status and no score.
-        Assert.Equal(30, Regex.Matches(html, "Not Started").Count);
+        Assert.Equal(28, Regex.Matches(html, "Not Started").Count);
     }
 
     [Fact]
@@ -46,7 +53,7 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         // Every schedule row carries a stable link to its box score page.
         var gameIds = Regex.Matches(html, "data-game-id=\"([^\"]+)\"")
             .Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(32, gameIds.Count);
+        Assert.Equal(Fixtures, gameIds.Count);
         foreach (var gameId in gameIds)
             Assert.Contains($"href=\"/games/{gameId}\"", GameRow(html, gameId));
     }
@@ -63,7 +70,7 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         var second = await site.GetHomePageAsync();
 
         Assert.Equal(first, second);
-        Assert.Equal(32, GameRowCount(second));
+        Assert.Equal(Fixtures, GameRowCount(second));
     }
 
     [Fact]
@@ -77,7 +84,7 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         var html = await site.GetHomePageAsync();
 
         // Still one row per game — the newer snapshot updated rows rather than adding them.
-        Assert.Equal(32, GameRowCount(html));
+        Assert.Equal(Fixtures, GameRowCount(html));
 
         // The game that finished between the two snapshots now shows its final state.
         var row = GameRow(html, "qk2oug9ikob2a1hl");

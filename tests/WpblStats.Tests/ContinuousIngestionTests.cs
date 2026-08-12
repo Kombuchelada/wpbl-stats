@@ -21,7 +21,9 @@ public sealed class ContinuousIngestionTests(PostgresFixture postgres)
         await site.ArchiveFixtureAsync("rest/games/20260803T031324Z.json", GamesSnapshot);
         var schedule = await site.WaitForPageAsync(
             "/", html => html.Contains($"data-game-id=\"{GameId}\"", StringComparison.Ordinal));
-        Assert.Equal(32, Regex.Matches(schedule, "data-game-id=\"").Count);
+        // 32 entries in the snapshot, 30 fixtures: two of them are entries the provider
+        // abandoned at first pitch and the site does not render (issue #16).
+        Assert.Equal(30, Regex.Matches(schedule, "data-game-id=\"").Count);
 
         // A boxscore lands later, under its per-game prefix; a later poll ingests it and
         // the play-by-play reaches the box score page.

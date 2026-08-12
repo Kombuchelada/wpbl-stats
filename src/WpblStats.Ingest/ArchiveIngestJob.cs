@@ -55,6 +55,13 @@ public sealed class ArchiveIngestJob(
                 if (!ledgerLoaded)
                 {
                     await LoadLedgerAsync(stoppingToken);
+                    // Once per process start, and in the same cycle as the ledger read for
+                    // the same reason: a database that isn't up yet costs one skipped poll.
+                    // Replaying the ledger does not backfill a column (issue #72), so a
+                    // deploy that adds one — or changes how a derived reading is computed —
+                    // would otherwise wait for the next games-index snapshot to happen to
+                    // arrive before the site reflected it.
+                    await ResolveSupersededEntriesAsync(stoppingToken);
                     ledgerLoaded = true;
                 }
 
@@ -113,6 +120,17 @@ public sealed class ArchiveIngestJob(
 
         if (_processed.Count > 0)
             logger.LogInformation("Ledger holds {Count} already-ingested snapshots; skipping them", _processed.Count);
+    }
+
+    private async Task ResolveSupersededEntriesAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
+        var superseded = await SupersededEntryResolver.RunAsync(db, cancellationToken);
+
+        logger.LogInformation(
+            "Superseded schedule entries resolved on startup: {Count} entry(ies) the provider replaced",
+            superseded);
     }
 
     private async Task<int> IngestNewSnapshotsAsync(

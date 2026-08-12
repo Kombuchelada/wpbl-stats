@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Data;
 using WpblStats.Ingest;
+using WpblStats.Web;
 using WpblStats.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -66,6 +67,8 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 app.UseOutputCache();
 
+app.UseSupersededBoxscoreRedirect();
+
 app.MapStaticAssets();
 app.MapRazorComponents<App>();
 
@@ -79,7 +82,11 @@ app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, Cancellati
         .Select(t => "/teams/" + t.ProviderId).ToListAsync(cancellationToken));
     paths.AddRange(await db.Players.AsNoTracking()
         .Select(p => "/players/" + p.ProviderId).ToListAsync(cancellationToken));
+    // Superseded entries are left out: their box score pages have no content, and every one
+    // of them redirects to the game that was actually played, so listing them would spend
+    // crawl budget to be told to go somewhere else (issue #21).
     paths.AddRange(await db.Games.AsNoTracking()
+        .Where(g => g.SupersededByGameId == null)
         .Select(g => "/games/" + g.ProviderId).ToListAsync(cancellationToken));
 
     XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";

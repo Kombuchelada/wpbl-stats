@@ -386,42 +386,71 @@ turns up a new one, record it here — code comments cite these items by name.
    Three entries are genuinely malformed: one empty `narrative`, and two of the form
    `/  for Ayami Sato.` with the incoming player's name missing. Fail loudly on those
    rather than silently dropping a substitution.
-2. **Ghost schedule entries.** `mcns90grkf4vinwa` is LA @ NY at `2026-08-01T22:00:00Z`,
-   permanently `Not Started`, while the game that actually happened is
-   `8alsgvzc90ypwphl` at `21:00:00Z` (`Final - Weather Delay`). Both appear in `/v1/games`
-   with distinct ids. Requesting the ghost's boxscore returns a valid 796-byte empty
-   shell, **not** a 404 — so an empty boxscore does not mean "not yet started."
+2. **The provider abandons a schedule entry at first pitch and mints a new game id.**
+   Superseded once per game day, and growing: the games index carried 32 entries when the
+   season opened and 37 by 2026-08-09, against 30 games actually played. Shortly before
+   first pitch the entry a fixture was scheduled under stops updating and a *new* `game_id`
+   appears for the game that is played; the original is never touched again and reads
+   `Not Started` for ever. Requesting its boxscore returns a valid ~796-byte empty shell,
+   **not** a 404 — so an empty boxscore does not mean "not yet started" (see caveat 11 for
+   the case where it does).
 
-   **It is a pattern, not a one-off** (observed 2026-08-07). `7e3ys466tbcontza` sits at
-   `2026-08-06T22:30:00Z`, permanently `Not Started`, beside `tcvtrxvuqrl488nu` at the same
-   instant which went `Final` — so the twin now shares the start rather than missing it by
-   an hour, and the pair is told apart by status alone. The newer twins also carry their
-   team ids with **blank names**, which is the inverse of caveat 3's shape and means
-   blankness identifies neither the ghost nor the real entry. The one thing that has held
-   across all three is orientation: `7e3ys` lists home/away swapped relative to the game
-   that happened. Don't lean on that either — it is an observation about two entries.
+   Derived 2026-08-12 from 13,583 archived games-index snapshots plus the league's own game
+   records. Seven forks are witnessed in this copy of the Archive:
 
-   Consequence for the league's game records: a ghost with team ids is an ordinary `Game`
-   row, so a league record matched on date + teams can find two candidates. That is why
-   `LeagueGameIngestor` treats an ambiguous match as no match — the Aug 1 pair are both
-   LA @ NY within an hour of the league's stated start, and would otherwise be a coin
-   toss. The cost is that a real game beside a ghost silently loses its venue and ticket
-   line until the league fills in its `stats_game_id`; the unmatched count in the ingest
-   log is the only signal.
-3. **Blank records.** `gnja1cz7onrn3lmt` has empty `home_team_name` and `away_team_name`
-   and collides on start time with a real game. Don't assume team fields are populated.
-   From 2026-08-03T16:35Z the same entry also arrives with empty `home_team_id` and
-   `away_team_id` (everything else intact, still `Not Started`). An id-less entry can't
-   key a team upsert, so `GamesIndexPayload.Parse` skips it; a previously ingested
-   version of the game keeps its last state.
+   | Date | Superseded entry | The game that was played | Replacement first seen |
+   | --- | --- | --- | --- |
+   | Aug 1 | `mcns90grkf4vinwa` | `8alsgvzc90ypwphl` | before this copy begins |
+   | Aug 2 | `gnja1cz7onrn3lmt` | `qk2oug9ikob2a1hl` | before this copy begins |
+   | Aug 6 | `7e3ys466tbcontza` | `tcvtrxvuqrl488nu` | 2026-08-06T22:44Z |
+   | Aug 7 | `8ohszkk3oa3uxeie` | `qik38y6p8336rqzc` | 2026-08-07T22:18Z |
+   | Aug 8 | `3cqcsl5hdrdcd85s` | `dmgjo870o24ty4q8` | 2026-08-08T16:33Z |
+   | Aug 8 | `r2eioirzu8zu8jfp` | `8m8qyyfytlcngh7s` | 2026-08-08T17:03Z |
+   | Aug 9 | `kjjb80bc5thdl7x0` | `uqnlzivjhyjg4cj9` | 2026-08-09T21:55Z |
 
-   Updated 2026-08-07: **blank names are no longer confined to that one entry, and no
-   longer imply a bogus one.** Three of the 33 entries now serve blank team names, and two
-   of them — `7e3ys466tbcontza`, `8ohszkk3oa3uxeie` — keep their team *ids* while doing so,
-   one of them blanking a single side (`away_team_name` set, `home_team_name` empty). So
-   the skip rule stays keyed on the ids, which is the only field a team upsert needs;
-   names are recovered from the team records regardless (`TeamNames.ShouldReplace` never
-   downgrades a real name to a blank).
+   **This entry used to have the direction backwards**, and it is worth saying so: it read
+   as though a spurious twin appeared *beside* the real game, where in fact the original
+   scheduled entry is the leftover and the game is the newcomer. Two other things it claimed
+   are also not general. Orientation is not a tell — `7e3ys466tbcontza` and
+   `tcvtrxvuqrl488nu` list home and away identically in the current feed. Nor is start time:
+   the pairs sit 0 or 1 hour apart, the hour being caveat 22's zone artefact applied to one
+   entry of a pair and not the other.
+
+   **`v7zr9elz0xc5lqbw` (Aug 5) went `Final` in place, with no replacement ever minted.**
+   "A played game always forks" is not a rule, and code that assumes it hides a real game.
+
+   **What separates the two, in two tiers.** The league's own game records carry
+   `stats_game_id`, empty until a game goes final and then naming the entry that was played:
+   on the 2026-08-10 capture, 8 filled, all 8 naming a game that was played and none naming
+   an abandoned entry. That is an external statement of fact and wins wherever it exists.
+   For the ~3 hours before it is filled, the feed separates them itself: the replacement is
+   always born carrying a newer `updated_at` than the abandoned entry's last touch, and the
+   abandoned entry is never touched again. That held across all seven forks, the tightest
+   margin being Aug 8's eight minutes (original last touched `16:23:57Z`, replacement born
+   `16:31:53Z`). There is a window of roughly 30–50 minutes in which both entries read
+   `Not Started`; `updated_at` separates them throughout it.
+
+   `SupersededEntries` holds both tiers, `SupersededEntryResolver` runs them on every
+   games-index and league-records ingest, and the site renders the game rather than both
+   entries (ADR-0006, issue #16). Consequence for the league's game records: excluding
+   superseded entries from the date-and-teams candidate set is what removes the ambiguity
+   that used to cost a real game its stadium and ticket line for the hours between first
+   pitch and finality — `LeagueGameIngestor` treats an ambiguous match as no match, and the
+   abandoned twin was always in the set.
+3. **Blank team fields — folded into caveat 2 above, and still load-bearing on its own.**
+   `gnja1cz7onrn3lmt` is not a separate phenomenon: it is the Aug 2 superseded entry, which
+   additionally lost its team *names* and then, from 2026-08-03T16:35Z, its team *ids*
+   (everything else intact, still `Not Started`). An id-less entry can't key a team upsert,
+   so `GamesIndexPayload.Parse` skips it; a previously ingested version of the game keeps its
+   last state, which is why the superseded-entry grouping reads team ids from the stored row
+   rather than from the payload.
+
+   **Blank names are not confined to that entry and do not imply a bogus one.** Three of the
+   entries serve blank team names, and two — `7e3ys466tbcontza`, `8ohszkk3oa3uxeie` — keep
+   their team ids while doing so, one blanking a single side (`away_team_name` set,
+   `home_team_name` empty). So the skip rule stays keyed on the ids, which is the only field
+   a team upsert needs; names are recovered from the team records regardless
+   (`TeamNames.ShouldReplace` never downgrades a real name to a blank).
 4. **`/v1/teams` standings are dead.** `wins`, `losses`, `ties` are all `0` and `record`,
    `streak`, `conference_record`, `color`, `division` are empty strings — even after a
    completed game. Live records appear in `boxscore.teams[].record` instead. Don't trust
@@ -532,7 +561,8 @@ turns up a new one, record it here — code comments cite these items by name.
     2026-08-02 SF@BOS play-by-play: away narratives show 4 strikeouts (3 looking,
     1 swinging) against totals `so: 4, kl: 3`; home shows 6 (4 looking) against
     `so: 6, kl: 4`. Render `so` as the box score SO column; don't add them.
-11. **Every unplayed game serves an empty-shell boxscore.** Not just ghosts (item 2):
+11. **Every unplayed game serves an empty-shell boxscore.** Not just superseded entries
+    (item 2):
     the boxscore endpoint returns a ~786-byte shell for any `Not Started` game — teams
     carry empty `id`/`code`/`record` and null `line`/`players`/`starters`, and the
     capture worker archives these on every poll. A shell is not an error and carries
@@ -846,11 +876,14 @@ the clean scalar.
 GET /wp-json/wp/v2/wpbl_game?per_page=100
 ```
 
-**31 records against the feed's 33 entries, and the difference is the feed's own junk.**
-Take out the ghost (`mcns90grkf4vinwa`, caveat 2) and the id-less blank collision
-(`gnja1cz7onrn3lmt`, caveat 3) and the feed describes 31 games — exactly what the league
-publishes. That is independent corroboration that those two entries are not games, from a
-source that has no reason to agree with our reading of the first one.
+**31 records against the feed's 33 entries, and the difference is the two entries the
+provider had abandoned by then.** Take out `mcns90grkf4vinwa` and `gnja1cz7onrn3lmt`
+(caveat 2) and the feed describes 31 games — exactly what the league publishes. That was
+independent corroboration that those two entries are not games, from a source with no
+reason to agree with our reading of the first one, and it is now the weaker half of the
+argument: the league names the entry that was played outright, in `stats_game_id`. The
+counts have moved on since — the feed carried 37 entries by 2026-08-09, one abandoned per
+game day.
 
 One of the 31 is a placeholder: the `20260909` record carries a date and nothing else — no
 time, no teams, no venue. It parses like any other record and joins to nothing, which is
@@ -925,8 +958,10 @@ stat page is a design decision (ADR-0004), not an ingest one.
 - Poll `/v1/games` for the schedule and `state` deltas, then pull boxscores for games whose
   `updated_at` moved. `state` gives `home_score`, `away_score`, `inning`, `half`, `outs`,
   `batter_id` without paying 82 KB per poll.
-- Dedupe on `game_id`, but detect ghosts by matchup + start-time proximity, and treat
-  `Not Started` with a nonempty sibling as suspect.
+- Dedupe on `game_id`, and expect the provider to abandon an entry and mint a new id per
+  game day (caveat 2). Group entries by matchup + start-time proximity, prefer the league's
+  `stats_game_id` where it is filled and the newer `updated_at` where it is not, and never
+  hide an entry that has progressed, scored, or produced a stat line.
 - No player collection endpoint exists **on the proxy**, so the player universe has to be
   accumulated from boxscore `players[]` across games. Biographical detail — portraits,
   bios, birthdate, hometown, jersey — comes from the league's WordPress

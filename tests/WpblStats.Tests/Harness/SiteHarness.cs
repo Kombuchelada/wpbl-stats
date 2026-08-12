@@ -289,6 +289,19 @@ public sealed class SiteHarness : IAsyncDisposable
 
     public Task<HttpResponseMessage> GetAsync(string path) => _client.GetAsync(path);
 
+    /// <summary>
+    /// The response to a GET with the redirect left unfollowed — the status code and the
+    /// <c>Location</c> it answered with, rather than whatever is at the other end. The
+    /// default client follows redirects, which would hide a permanent one entirely
+    /// (issue #16).
+    /// </summary>
+    public async Task<HttpResponseMessage> GetWithoutRedirectsAsync(string path)
+    {
+        using var client = _factory.CreateClient(
+            new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        return await client.GetAsync(path);
+    }
+
     /// <summary>A bodiless probe of a path: the response to <c>HEAD</c>, headers and all.</summary>
     public async Task<HttpResponseMessage> HeadAsync(string path)
     {

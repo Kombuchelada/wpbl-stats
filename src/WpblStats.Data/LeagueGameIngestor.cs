@@ -57,6 +57,12 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
             Apply(record, game, venues);
         }
 
+        // Recomputed here as well as in the games index because this ingestor writes the
+        // authority the resolution prefers: the league naming an entry by stats_game_id
+        // settles a fork the feed's clock could only guess at, and it settles it on the
+        // ingest that read it rather than on the next poll of the schedule.
+        await SupersededEntryResolver.StageAsync(db, games, cancellationToken);
+
         var unmatched = payload.Games.Count - matched;
         if (unmatched > 0)
             logger?.LogInformation(
@@ -82,6 +88,12 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
 
         var candidates = games
             .Where(game =>
+                // A superseded entry is not a candidate for anything. Excluding it is what
+                // removes the ambiguity that costs a real game its stadium and ticket line
+                // for the hours between first pitch and going final (api-recon caveat 2):
+                // the abandoned twin sits within the window on the same two teams, and the
+                // guard below would otherwise read that as a shape change.
+                !game.IsSuperseded &&
                 game.HomeTeam?.LeaguePostId == record.HomeTeamPostId &&
                 game.AwayTeam?.LeaguePostId == record.AwayTeamPostId &&
                 game.ScheduledStart is { } scheduled &&
@@ -97,6 +109,16 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
 
     private static void Apply(LeagueGameRecord record, Game game, IReadOnlyDictionary<string, Venue> venues)
     {
+        // Recorded on the row because the superseded-entry resolution has to know at its own
+        // time which entry the league pointed at, and everything else written below is
+        // written on a date-and-teams match too, so none of it can say. Never cleared: this
+        // ingestor is update-only by design, and a record that stops naming a row is
+        // indistinguishable from a collection that has not been captured yet. If the league
+        // ever named two entries for one fixture the resolution declines to hide either,
+        // which is the right way round to be wrong.
+        if (record.StatsGameId.Length > 0)
+            game.IsLeagueConfirmed = true;
+
         game.LeagueStart = record.Start;
 
         // Carried into the rendered column here as well as in the games index, so a league

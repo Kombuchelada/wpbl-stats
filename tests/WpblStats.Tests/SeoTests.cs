@@ -58,8 +58,10 @@ public sealed class SeoTests(PostgresFixture postgres)
         })
             Assert.Contains($"<loc>http://localhost{path}</loc>", xml);
 
-        // 4 fixed URLs + 4 teams + 55 players + 32 games.
-        Assert.Equal(95, Regex.Matches(xml, "<loc>").Count);
+        // 4 fixed URLs + 4 teams + 55 players + 30 games — the snapshot's other two entries
+        // are ones the provider abandoned at first pitch, whose box scores redirect to the
+        // games that were played rather than carrying content of their own (issue #16).
+        Assert.Equal(93, Regex.Matches(xml, "<loc>").Count);
     }
 
     [Fact]

@@ -63,6 +63,19 @@ and the game's boxscore still serves it. What is withheld is our own reconstruct
 the site says so wherever a total is short because of one.
 _Avoid_: dropped, suppressed, hidden, missing
 
+**Superseded entry**:
+A schedule entry the provider abandoned and replaced. Shortly before first pitch it stops
+updating the entry a fixture was scheduled under, mints a new game id for the game that is
+actually played, and never touches the original again — so it reads `Not Started` for ever.
+The site works out which of the two is the game, marks the other as superseded, and stops
+rendering it; the row itself stays, because it is a real thing the provider said and the
+derived state is a reading of the Archive rather than an edit of it. Before the fork the
+abandoned entry *is* the game, and is rendered as one: there is nothing else to be. Note
+that this is not a **ghost**, which is the provider's other habit of serving an entry with
+its team fields blanked — the two coincide on one entry of the inaugural season and are
+otherwise unrelated.
+_Avoid_: ghost, duplicate, phantom (that is a name the parser invented), deleted
+
 **Phantom name**:
 A player the derivation invented by reading a narrative clause wrong — "Jaida Lee advanced
 to third," credited with a run. It happens when a name group spans the **action phrase**

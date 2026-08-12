@@ -1,0 +1,400 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using WpblStats.Data;
+using WpblStats.Tests.Harness;
+
+namespace WpblStats.Tests;
+
+/// <summary>
+/// The provider abandons a game's original schedule entry shortly before first pitch and
+/// mints a new id for the game that is actually played (api-recon caveat 2, issue #16).
+/// The abandoned entry stays <c>Not Started</c> for ever, so without this the schedule
+/// shows the same fixture twice and the dead entry has its own empty box score page.
+/// </summary>
+/// <remarks>
+/// Everything here is asserted through what a reader or a crawler receives — rendered
+/// rows, status codes, sitemap URLs — rather than on the resolver's own shape, which is
+/// free to change. The fixtures are real captures spanning the Aug 8 and Aug 9 forks.
+/// </remarks>
+[Collection(PostgresCollection.Name)]
+public sealed class SupersededEntryTests(PostgresFixture postgres)
+{
+    /// <summary>The Aug 3 schedule, back when the ghost still carried its team ids.</summary>
+    private const string AugustThird = "games-index-20260803T031324Z.json";
+
+    /// <summary>Aug 9, before the replacement was minted: the abandoned entry is the game.</summary>
+    private const string BeforeTheFork = "games-index-20260809T013835Z.json";
+
+    /// <summary>Aug 9 at 21:55Z: both entries exist and both read <c>Not Started</c>.</summary>
+    private const string DuringTheFork = "games-index-20260809T215500Z.json";
+
+    /// <summary>Aug 9 at 22:25Z: the replacement is in progress, the abandoned entry is not.</summary>
+    private const string AfterTheFork = "games-index-20260809T222506Z.json";
+
+    /// <summary>
+    /// Aug 8 at 16:33Z, the tier-2 boundary: the abandoned entry was last touched at
+    /// 16:23:57Z and its replacement was born at 16:31:53Z — eight minutes apart, both
+    /// reading <c>Not Started</c>.
+    /// </summary>
+    private const string EightMinuteMargin = "games-index-20260808T163309Z.json";
+
+    private const string AbandonedAugustNinth = "kjjb80bc5thdl7x0";
+    private const string PlayedAugustNinth = "uqnlzivjhyjg4cj9";
+    private const string AbandonedAugustEighth = "3cqcsl5hdrdcd85s";
+    private const string PlayedAugustEighth = "dmgjo870o24ty4q8";
+
+    /// <summary>The Aug 5 game that went final in place, with no replacement ever minted.</summary>
+    private const string FinalInPlace = "v7zr9elz0xc5lqbw";
+
+    /// <summary>
+    /// Authored from the Aug 9 pair with the abandoned entry's clock moved past its
+    /// replacement's, so that the two tiers of the rule disagree and only tier 1 is right.
+    /// </summary>
+    private const string TierOneDisagrees = "games-index-tier1-disagrees.json";
+
+    private const string Venues = "wp-venues-20260807T212528Z.json";
+    private const string Teams = "wp-teams-20260807T212528Z.json";
+
+    /// <summary>The league's records of 2026-08-10: <c>stats_game_id</c> filled on all 8 games that had gone final.</summary>
+    private const string ConfirmedGameRecords = "wp-games-20260810T132353Z.json";
+
+    /// <summary>The league's records of 2026-08-07, before it had named any of the Aug 8 games.</summary>
+    private const string PendingGameRecords = "wp-games-20260807T212528Z.json";
+
+    [Fact]
+    public async Task TheSchedule_ShowsEachGameOnce()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        // The Aug 3 snapshot first, so the Aug 2 entry the feed later blanks the team ids
+        // of is in the database at all; the Aug 9 one carries every fork the season has had.
+        await site.IngestGamesIndexAsync(AugustThird);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        // 37 entries in the feed, seven of them abandoned, 30 games in the season.
+        Assert.Equal(30, GameRowCount(html));
+        Assert.Equal(37, await site.QueryAsync(db => db.Games.CountAsync()));
+    }
+
+    [Fact]
+    public async Task AGameThatWentFinalInPlace_IsNeverSuperseded()
+    {
+        // "A played game always forks" is not a rule: the Aug 5 game went Final on the id
+        // it was scheduled under, and an implementation that assumed otherwise would hide
+        // a real game.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains($"data-game-id=\"{FinalInPlace}\"", html);
+    }
+
+    [Fact]
+    public async Task BeforeTheReplacementExists_TheOriginalEntryIsTheGame()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(BeforeTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains($"data-game-id=\"{AbandonedAugustNinth}\"", html);
+        Assert.DoesNotContain($"data-game-id=\"{PlayedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task WhileBothEntriesReadNotStarted_OnlyTheReplacementIsRendered()
+    {
+        // The ambiguous window: for roughly half an hour after the fork the two entries are
+        // told apart by the feed's own clock alone.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(BeforeTheFork);
+        await site.IngestGamesIndexAsync(DuringTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains($"data-game-id=\"{PlayedAugustNinth}\"", html);
+        Assert.DoesNotContain($"data-game-id=\"{AbandonedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task OnceTheReplacementIsInProgress_OnlyItIsRendered()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(DuringTheFork);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains("In Progress", GameRow(html, PlayedAugustNinth));
+        Assert.DoesNotContain($"data-game-id=\"{AbandonedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task EightMinutesOfDaylight_IsEnoughToTellTheEntriesApart()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EightMinuteMargin);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains($"data-game-id=\"{PlayedAugustEighth}\"", html);
+        Assert.DoesNotContain($"data-game-id=\"{AbandonedAugustEighth}\"", html);
+    }
+
+    [Fact]
+    public async Task TwoRealGamesOnOneDate_AreBothRendered()
+    {
+        // Aug 8 is a two-game date, and both of its games forked. The fix for duplicates
+        // must not eat either fixture.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains($"data-game-id=\"{PlayedAugustEighth}\"", html);
+        Assert.Contains("data-game-id=\"8m8qyyfytlcngh7s\"", html);
+    }
+
+    [Fact]
+    public async Task ASupersededBoxscore_RedirectsPermanentlyToTheGameThatWasPlayed()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var response = await site.GetWithoutRedirectsAsync($"/games/{AbandonedAugustNinth}");
+
+        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+        Assert.Equal($"/games/{PlayedAugustNinth}", response.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task ASupersededBoxscore_RedirectsWhateverCaseTheRouteWasAskedFor()
+    {
+        // The router matches /games/{id} case-insensitively, so anything stricter than it
+        // lets a request round the redirect and be served the empty page it exists to stop
+        // serving.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var response = await site.GetWithoutRedirectsAsync($"/Games/{AbandonedAugustNinth}");
+
+        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+        Assert.Equal($"/games/{PlayedAugustNinth}", response.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task AnEntryWithNoClockAtAll_SupersedesNothingAndIsSupersededByNothing()
+    {
+        // `updated_at` is nullable, and a missing one is unreadable rather than old. Were it
+        // treated as old, a replacement first served without one would be superseded by the
+        // entry it replaced — the schedule losing the game and the redirect pointing
+        // backwards, which is the worst direction to be wrong in.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+        await site.ExecuteAsync(async db =>
+        {
+            var replacement = await db.Games.SingleAsync(g => g.ProviderId == PlayedAugustNinth);
+            replacement.SourceUpdatedAt = null;
+        });
+
+        // A restart re-runs the resolution over the rows as they now stand. Re-ingesting the
+        // snapshot would not: it would put the clock back from the payload first.
+        await site.RestartAsync();
+
+        var html = await site.WaitForPageAsync(
+            "/", page => page.Contains($"data-game-id=\"{AbandonedAugustNinth}\""));
+        Assert.Contains($"data-game-id=\"{PlayedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task ASurvivorsOwnBoxscore_StillServesItsContent()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var response = await site.GetWithoutRedirectsAsync($"/games/{PlayedAugustNinth}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("In Progress", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task TheSitemap_OffersOnlyBoxScoresWithContent()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AugustThird);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var xml = await site.GetPageAsync("/sitemap.xml");
+
+        Assert.Contains($"/games/{PlayedAugustNinth}</loc>", xml);
+        Assert.DoesNotContain($"/games/{AbandonedAugustNinth}</loc>", xml);
+        Assert.Equal(30, Regex.Matches(xml, "<loc>[^<]*/games/").Count);
+    }
+
+    [Fact]
+    public async Task TheLeaguesOwnRuling_OverridesTheFeedsClock()
+    {
+        // Authored so the two tiers disagree: the abandoned entry carries the newer
+        // updated_at, so the feed's clock points at it, while the league's records name the
+        // other one by stats_game_id. The league is stating a fact about the fixture where
+        // the clock is a reading of ours, so it wins.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(TierOneDisagrees);
+
+        var beforeTheRuling = await site.GetHomePageAsync();
+        Assert.Contains($"data-game-id=\"{AbandonedAugustNinth}\"", beforeTheRuling);
+        Assert.DoesNotContain($"data-game-id=\"{PlayedAugustNinth}\"", beforeTheRuling);
+
+        await site.IngestLeagueRecordsAsync(Venues, Teams, ConfirmedGameRecords);
+
+        var afterTheRuling = await site.GetHomePageAsync();
+        Assert.Contains($"data-game-id=\"{PlayedAugustNinth}\"", afterTheRuling);
+        Assert.DoesNotContain($"data-game-id=\"{AbandonedAugustNinth}\"", afterTheRuling);
+    }
+
+    [Fact]
+    public async Task AnEntryTheFeedNoLongerSendsTeamIdsFor_IsResolvedFromItsStoredRow()
+    {
+        // The Aug 2 abandoned entry arrives from the provider with blank team ids now and is
+        // skipped at parse (api-recon caveat 3), so its row holds the last good values and
+        // nothing newer will ever reach it. Grouping has to read the row, not the payload.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AugustThird);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains("data-game-id=\"qk2oug9ikob2a1hl\"", html);
+        Assert.DoesNotContain("data-game-id=\"gnja1cz7onrn3lmt\"", html);
+    }
+
+    [Fact]
+    public async Task ATeamsOwnPage_ListsOnlyGamesThatExist()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AugustThird);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        // New York, whose Aug 1, Aug 6, Aug 8 and Aug 9 fixtures all forked.
+        var html = await site.GetPageAsync("/teams/fttth861nft1j2s7");
+
+        Assert.Contains($"data-schedule-game-id=\"{PlayedAugustNinth}\"", html);
+        Assert.DoesNotContain($"data-schedule-game-id=\"{AbandonedAugustNinth}\"", html);
+        Assert.DoesNotContain($"data-schedule-game-id=\"{AbandonedAugustEighth}\"", html);
+        Assert.DoesNotContain("data-schedule-game-id=\"mcns90grkf4vinwa\"", html);
+        Assert.DoesNotContain("data-schedule-game-id=\"7e3ys466tbcontza\"", html);
+    }
+
+    [Fact]
+    public async Task NoStatOnTheSite_ChangesBecauseAnEntryWasSuperseded()
+    {
+        // The experiment the acceptance criterion asks for, run both ways round the same
+        // data: every surface that carries a number is captured with the resolution applied,
+        // the mapping is then cleared behind the site's back, and the same surfaces are
+        // captured again. The schedule moves; nothing that is a number does.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+        await site.IngestBoxscoreAsync("boxscore-dmgjo870o24ty4q8-20260808T214749Z.json");
+        await site.IngestBoxscoreAsync("boxscore-8m8qyyfytlcngh7s-20260809T020737Z.json");
+        await site.IngestStandingsAsync("standings-c9sgab9f9yx00z75-20260809T021434Z.json");
+
+        var resolved = await NumbersAsync(site);
+        var resolvedSchedule = GameRowCount(await site.GetHomePageAsync());
+
+        await site.ExecuteAsync(async db =>
+        {
+            foreach (var game in await db.Games.ToListAsync())
+                game.SupersededByGameId = null;
+        });
+
+        Assert.Equal(resolved, await NumbersAsync(site));
+        // …and the site really was in the other state for the second reading.
+        Assert.NotEqual(resolvedSchedule, GameRowCount(await site.GetHomePageAsync()));
+    }
+
+    [Fact]
+    public async Task AForkArrivingAfterDeploy_IsAbsorbedWithinOneIngestCycle()
+    {
+        // The whole production path — an object lands in the Archive and the job picks it up
+        // — because the promise is that no new game id ever has to be added to a list by hand.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.ArchiveFixtureAsync("rest/games/20260809T013835Z.json", BeforeTheFork);
+        await site.WaitForPageAsync("/", html => html.Contains($"data-game-id=\"{AbandonedAugustNinth}\""));
+
+        await site.ArchiveFixtureAsync("rest/games/20260809T222506Z.json", AfterTheFork);
+
+        var html = await site.WaitForPageAsync(
+            "/", page => page.Contains($"data-game-id=\"{PlayedAugustNinth}\""));
+        Assert.DoesNotContain($"data-game-id=\"{AbandonedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task ADeployAlone_PopulatesTheMapping_WithNoLedgerDelete()
+    {
+        // Replaying the ledger does not re-ingest a snapshot (issue #72), so a deploy that
+        // adds a derived reading has to compute it on startup or the site sits without it
+        // until the next snapshot happens to arrive.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+
+        await site.ExecuteAsync(async db =>
+        {
+            foreach (var game in await db.Games.ToListAsync())
+                game.SupersededByGameId = null;
+        });
+        Assert.Contains($"data-game-id=\"{AbandonedAugustNinth}\"", await site.GetHomePageAsync());
+
+        await site.RestartAsync();
+
+        var html = await site.WaitForPageAsync(
+            "/", page => !page.Contains($"data-game-id=\"{AbandonedAugustNinth}\""));
+        Assert.Contains($"data-game-id=\"{PlayedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task ARealGameBesideAnAbandonedEntry_GetsItsStadiumBeforeItGoesFinal()
+    {
+        // The ride-along (api-recon caveat 2): the league's record for this fixture carries no
+        // stats_game_id yet, so it joins on its date and its two teams — and the abandoned
+        // twin used to sit in that candidate set, making the match ambiguous and costing the
+        // real game its stadium and ticket line for the hours until finality.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(AfterTheFork);
+        await site.IngestLeagueRecordsAsync(Venues, Teams, PendingGameRecords);
+
+        var html = await site.GetPageAsync($"/games/{PlayedAugustEighth}");
+
+        Assert.Contains("Robin Roberts Stadium", html);
+    }
+
+    private static int GameRowCount(string html) =>
+        Regex.Matches(html, "data-game-id=").Count;
+
+    private static string GameRow(string html, string gameId) =>
+        HtmlAssert.TableRow(html, "data-game-id", gameId);
+
+    /// <summary>
+    /// Every surface on the site that carries a number this feature is not allowed to move:
+    /// the league's standings table, both leaderboards, and a team's own stat tables and
+    /// completed-game count.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> NumbersAsync(SiteHarness site)
+    {
+        var home = await site.GetHomePageAsync();
+        var team = await site.GetPageAsync("/teams/fttth861nft1j2s7");
+        var teamGames = await site.QueryAsync(db => TeamGames.CountAsync(db));
+        return
+        [
+            string.Join(",", teamGames.OrderBy(count => count.Key).Select(count => $"{count.Key}={count.Value}")),
+            HtmlAssert.Table(home, "data-standings"),
+            HtmlAssert.Table(await site.GetPageAsync("/leaders/batting"), "data-leaderboard", "batting"),
+            HtmlAssert.Table(await site.GetPageAsync("/leaders/pitching"), "data-leaderboard", "pitching"),
+            HtmlAssert.Table(team, "data-team-batting"),
+            HtmlAssert.Table(team, "data-team-pitching"),
+        ];
+    }
+}

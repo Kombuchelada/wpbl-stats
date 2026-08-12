@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using WpblStats.Core.Presto;
 using WpblStats.Tests.Harness;
 
@@ -40,7 +41,21 @@ public sealed class GamesIndexGhostTests(PostgresFixture postgres)
         // The newer snapshot's id-less ghost is skipped; everything else ingests.
         await site.IngestGamesIndexAsync(GhostSnapshot);
 
-        var html = await site.GetHomePageAsync();
-        Assert.Contains($"data-game-id=\"{GhostGameId}\"", html);
+        // The row is still there, holding the last state that reached it. It is not
+        // rendered, because this entry is also the one the provider abandoned for the Aug 2
+        // game (issue #16) — but that is a decision about what to show, not an erasure, and
+        // the values the skipped snapshot could not carry are still the ones on the row.
+        var ghost = await site.QueryAsync(async db => await db.Games
+            .Where(g => g.ProviderId == GhostGameId)
+            .Select(g => new { g.Status, g.HomeTeam!.Name, Away = g.AwayTeam!.Name })
+            .SingleOrDefaultAsync());
+
+        Assert.NotNull(ghost);
+        Assert.Equal("Not Started", ghost.Status);
+        Assert.Equal("Boston Hunters", ghost.Name);
+        Assert.Equal("San Francisco Firebells", ghost.Away);
+
+        // And the rest of the newer snapshot did ingest: the entry it collides with renders.
+        Assert.Contains("data-game-id=\"qk2oug9ikob2a1hl\"", await site.GetHomePageAsync());
     }
 }

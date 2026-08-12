@@ -133,6 +133,28 @@ public class Game
     public int AwayScore { get; set; }
 
     /// <summary>
+    /// The game that replaced this entry, when the provider abandoned it at first pitch and
+    /// minted a new id for the fixture (api-recon caveat 2). Null on every entry that is
+    /// still the game — which is all of them until the fork happens, because before it
+    /// there is no other entry to be. A superseded entry is kept rather than deleted: it
+    /// is a real thing the provider said, and the derived state is a reading of the
+    /// Archive rather than an edit of it (ADR-0006). It is not rendered, and its box score
+    /// URL redirects here.
+    /// </summary>
+    public int? SupersededByGameId { get; set; }
+
+    public Game? SupersededBy { get; set; }
+
+    /// <summary>
+    /// Whether the league's own game records named this row by <c>stats_game_id</c> — their
+    /// statement, once the game is final, of which entry was played. It decides a fork
+    /// wherever it exists, so <see cref="Curation.SupersededEntries"/> has to know at
+    /// resolve time which row the league pointed at; <see cref="LeagueStart"/> and the rest
+    /// are written on a date-and-teams match too and so cannot say.
+    /// </summary>
+    public bool IsLeagueConfirmed { get; set; }
+
+    /// <summary>
     /// The reconciliation discrepancies of the newest final boxscore, when there are
     /// any. A non-empty list quarantines the game: its derived lines are dropped and it
     /// is excluded from every aggregate until a corrected snapshot reconciles.
@@ -140,4 +162,6 @@ public class Game
     public List<string> QuarantineReasons { get; set; } = [];
 
     public bool IsQuarantined => QuarantineReasons.Count > 0;
+
+    public bool IsSuperseded => SupersededByGameId is not null;
 }

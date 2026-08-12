@@ -48,6 +48,10 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
                 .OnDelete(DeleteBehavior.Restrict);
             game.HasOne(g => g.LeagueVenue).WithMany().HasForeignKey(g => g.LeagueVenueId)
                 .OnDelete(DeleteBehavior.Restrict);
+            // Self-referencing: the game that replaced an entry the provider abandoned. Kept
+            // rather than deleted (ADR-0006), so nothing here ever cascades.
+            game.HasOne(g => g.SupersededBy).WithMany().HasForeignKey(g => g.SupersededByGameId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Venue>(venue =>

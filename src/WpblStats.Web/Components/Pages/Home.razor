@@ -172,6 +172,10 @@
             .Include(g => g.HomeTeam)
             .Include(g => g.AwayTeam)
             .Include(g => g.LeagueVenue)
+            // An entry the provider abandoned at first pitch is not a fixture anybody can
+            // attend (api-recon caveat 2): rendering it puts the same game on the schedule
+            // twice, one of the two permanently reading "Not Started".
+            .Where(g => g.SupersededByGameId == null)
             .OrderBy(g => g.ScheduledStart)
             .ThenBy(g => g.ProviderId)
             .ToListAsync();
