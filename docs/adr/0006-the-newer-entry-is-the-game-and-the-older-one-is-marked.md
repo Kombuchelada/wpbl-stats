@@ -105,13 +105,13 @@ it, because two league-confirmed entries in one group make this decline to hide 
 until then it would be missing from the schedule, the team pages and the sitemap. The
 inaugural season's two-game dates are 5.5 hours apart so nothing comes near it today, and
 suspended games are #49, uninvestigated. This is the residual risk of the window, recorded
-rather than solved.
+rather than solved: #87.
 
 **A permanent redirect cannot be retracted.** Point 3 bounds a wrong tier-2 call to hours on
 the server, but the 301 it issued is cached by browsers and consolidated by crawlers for far
 longer. Serving 302 until the survivor is league-confirmed and 301 after would match the
 confidence the code actually has; 301 throughout is what #16 specified, and the trade is
-recorded here rather than made quietly.
+recorded here rather than made quietly: #88.
 
 Beyond those, the site can be wrong for the length of the ambiguous window: if the provider
 ever minted a replacement carrying an *older* clock than the entry it replaced, tier 2 would
