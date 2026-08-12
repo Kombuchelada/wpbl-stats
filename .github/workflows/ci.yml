@@ -52,7 +52,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # DOTNET_INSTALL_DIR, or this step installs nothing on Homelab: it
+      # defaults to /usr/share/dotnet, and the runner user has no sudo and no
+      # business having any. The tool cache is per-runner, writable on both
+      # kinds, and persistent on the self-hosted one — so this is a download on
+      # the first run there and a no-op on every run after it.
       - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           dotnet-version: 10.0.x
 
@@ -78,7 +85,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # DOTNET_INSTALL_DIR, or this step installs nothing on Homelab: it
+      # defaults to /usr/share/dotnet, and the runner user has no sudo and no
+      # business having any. The tool cache is per-runner, writable on both
+      # kinds, and persistent on the self-hosted one — so this is a download on
+      # the first run there and a no-op on every run after it.
       - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           dotnet-version: 10.0.x
 
