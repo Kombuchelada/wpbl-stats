@@ -264,7 +264,20 @@ Two things the arrangement does not buy, and one it costs:
 Homelab wins nothing on the build and pays for the push — a fresh image layer to GHCR over
 a domestic upstream link is minutes where a datacentre runner takes seconds.
 
-**Installing, replacing or removing the runner** is [`scripts/homelab-runner.sh`](../scripts/homelab-runner.sh),
+**There are two runner services on the box, not one.** A runner executes one job at a
+time, so with a single listener `test` and `reconcile-archive` — which need nothing from
+each other — ran back to back: ~26s of a ~218s run, measured on run 31636823599 (#91).
+Two listeners let them overlap. They are `homelab` and `homelab-2`, in
+`/opt/actions-runner` and `/opt/actions-runner-2`, carrying **the same label** on purpose:
+the probe asks whether any online runner has `homelab` and then sends jobs to that label,
+so a second one adds capacity only by being indistinguishable from the first. They share
+the Docker daemon, which is what Testcontainers uses — random host ports, per-run
+container names, the same arrangement as two suites running on one developer's machine —
+and they share `$HOME`, and therefore the NuGet cache, because both services run as the
+same user. Each keeps its own work directory and tool cache, so each downloads the .NET
+SDK once.
+
+**Installing, replacing or removing the runners** is [`scripts/homelab-runner.sh`](../scripts/homelab-runner.sh),
 run on Homelab as yourself (it elevates where it must, and needs your `gh` login for the
 registration token):
 
@@ -272,16 +285,25 @@ registration token):
 ./scripts/homelab-runner.sh install    # first time, and to upgrade
 ./scripts/homelab-runner.sh status     # what systemd and GitHub each think
 ./scripts/homelab-runner.sh remove     # deregister and delete everything
+
+WPBL_RUNNER_COUNT=3 ./scripts/homelab-runner.sh install   # more of them
+WPBL_RUNNER_COUNT=1 ./scripts/homelab-runner.sh install   # back to one
 ```
 
-It runs as a dedicated `github-runner` user in the `docker` group, with no sudo and no
+`WPBL_RUNNER_COUNT` defaults to 2, and an install is how it changes in either direction —
+lowering it takes the extra instances down, registration and unit and directory, rather
+than leaving a listener nothing maintains. Instance 1 keeps the plain `homelab` name and
+the original directory, so an install over the older single-runner arrangement upgrades it
+in place.
+
+They run as a dedicated `github-runner` user in the `docker` group, with no sudo and no
 `CPUQuota`. Not your own account: that home is an encrypted mount that only exists while
 you are logged in, and a service living there would die at logout and take CI with it. The
 `docker` group is root on that box by another name — which is the honest cost of running a
 CI runner at home, and the reason the runner is a user of its own with nothing else on it.
 
-Removing it needs no coordination with anything: the next push probes, gets no runner, and
-goes hosted.
+Removing them needs no coordination with anything: the next push probes, gets no runner,
+and goes hosted.
 
 ### What CI needs, once
 

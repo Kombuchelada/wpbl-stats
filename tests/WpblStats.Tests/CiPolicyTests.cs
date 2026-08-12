@@ -105,6 +105,44 @@ public sealed class CiPolicyTests
     }
 
     [Fact]
+    public void TheTwoJobsOnTheBox_WaitOnTheProbeAndNothingElse()
+    {
+        // `test` and `reconcile-archive` are the pair the second runner service exists to
+        // overlap (#91): same box, no dependency between them. A `needs` from one to the
+        // other would serialise them again, and the symptom would be a run that is merely
+        // slower — nothing red, nothing to notice.
+        var ci = Ci();
+
+        foreach (var job in new[] { "test", "reconcile-archive" })
+        {
+            var body = Regex.Match(ci, $@"^  {job}:\n(?<body>(?:    .*\n|\n)+)", RegexOptions.Multiline);
+
+            Assert.True(body.Success, $"ci.yml no longer has a job called '{job}'");
+            Assert.Contains("needs: pick", body.Groups["body"].Value);
+        }
+    }
+
+    [Fact]
+    public void TheBox_ListensWithMoreThanOneRunner()
+    {
+        // One runner service executes one job at a time, so a single listener made the
+        // pair above queue behind each other — ~26s of a ~218s run, measured on run
+        // 31636823599. Capacity is the count; what makes the capacity reachable is that
+        // every instance carries the *same* label, because the probe asks for a label and
+        // not for a machine. Differentiate them and the second one idles.
+        var script = File.ReadAllText(Path.Combine(Repository.Root(), "scripts", "homelab-runner.sh"));
+
+        var count = Regex.Match(script, @"RUNNER_COUNT=""\$\{WPBL_RUNNER_COUNT:-(?<n>\d+)\}""");
+        Assert.True(count.Success, "homelab-runner.sh no longer has a default runner count");
+        Assert.True(
+            int.Parse(count.Groups["n"].Value) >= 2,
+            "the default runner count is back to one, and CI's jobs serialise again");
+
+        Assert.Contains("--labels \"$RUNNER_LABELS\"", script);
+        Assert.Contains("--name \"$name\"", script);
+    }
+
+    [Fact]
     public void TheFewCoreCanary_StaysOnAHostedRunner()
     {
         // Two-core hosted iron is what exposed the harness race fixed in d2235dd, a test
