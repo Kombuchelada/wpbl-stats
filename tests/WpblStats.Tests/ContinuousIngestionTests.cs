@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -18,12 +17,18 @@ public sealed class ContinuousIngestionTests(PostgresFixture postgres)
 
         // Capture drops a games index into the Archive; the site's own ingest job picks
         // it up and the schedule page fills in — no separate process, no manual step.
-        await site.ArchiveFixtureAsync("rest/games/20260803T031324Z.json", GamesSnapshot);
-        var schedule = await site.WaitForPageAsync(
-            "/", html => html.Contains($"data-game-id=\"{GameId}\"", StringComparison.Ordinal));
+        const string gamesKey = "rest/games/20260803T031324Z.json";
+        await site.ArchiveFixtureAsync(gamesKey, GamesSnapshot);
+        // Waited for through the ledger rather than through the page: the first game id to
+        // appear says the ingest has started, which is not the same claim, and the count
+        // below is a claim about a finished one (issue #110).
+        await site.WaitForIngestAsync(gamesKey);
+
+        var schedule = await site.GetHomePageAsync();
+        Assert.Contains($"data-game-id=\"{GameId}\"", schedule);
         // 32 entries in the snapshot, 30 fixtures: two of them are entries the provider
         // abandoned at first pitch and the site does not render (issue #16).
-        Assert.Equal(30, Regex.Matches(schedule, "data-game-id=\"").Count);
+        Assert.Equal(30, HtmlAssert.GameRowCount(schedule));
 
         // A boxscore lands later, under its per-game prefix; a later poll ingests it and
         // the play-by-play reaches the box score page.

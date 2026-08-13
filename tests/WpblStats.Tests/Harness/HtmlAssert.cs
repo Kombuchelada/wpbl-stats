@@ -14,6 +14,13 @@ public static class HtmlAssert
         return match.Value;
     }
 
+    /// <summary>
+    /// How many games a page lists. Counted from the row hook rather than from a table, so
+    /// a test about which entries the site renders says the number and not the markup
+    /// (issue #16, #110).
+    /// </summary>
+    public static int GameRowCount(string html) => Regex.Matches(html, "data-game-id=").Count;
+
     /// <summary>The single table carrying the given data attribute value.</summary>
     public static string Table(string html, string attribute, string value)
     {

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WpblStats.Core.League;
@@ -100,21 +101,50 @@ public sealed class SiteHarness : IAsyncDisposable
         await ArchiveAsync((key, await ReadFixtureAsync(fixtureFileName)));
 
     /// <summary>
-    /// Fetches a page until it satisfies the condition, or fails after 30 seconds. Ingest
-    /// runs on its own clock, so "the archive now holds this" and "the page now shows it"
-    /// are separated by a poll.
+    /// Fetches a page until it satisfies the condition, or fails after 30 seconds, and
+    /// returns the page that satisfied it.
     /// </summary>
     public async Task<string> WaitForPageAsync(string path, Func<string, bool> condition)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (true)
-        {
-            var html = await GetPageAsync(path);
-            if (condition(html))
-                return html;
+        string? satisfied = null;
+        await WaitAsync(
+            async () =>
+            {
+                var html = await GetPageAsync(path);
+                if (!condition(html))
+                    return false;
 
-            Assert.True(DateTime.UtcNow < deadline,
-                $"{path} did not satisfy the condition within 30 seconds");
+                satisfied = html;
+                return true;
+            },
+            $"{path} did not satisfy the condition");
+
+        return satisfied!;
+    }
+
+    /// <summary>
+    /// Waits until the site's ingest job has recorded the given Archive key as ingested.
+    /// Stronger than waiting for a page to mention something the snapshot brought: the
+    /// ledger entry is written once the whole snapshot is in, so what the page renders
+    /// after this is the finished state rather than however far the ingest had got when
+    /// the first row landed.
+    /// </summary>
+    public Task WaitForIngestAsync(string key) =>
+        WaitAsync(
+            () => QueryAsync(db => db.IngestedSnapshots.AnyAsync(s => s.Path == key)),
+            $"{key} was not ingested");
+
+    /// <summary>
+    /// Polls until the condition holds, or fails after 30 seconds. Ingest runs on its own
+    /// clock, so "the archive now holds this" and "the site has read it" are separated by
+    /// a poll.
+    /// </summary>
+    private static async Task WaitAsync(Func<Task<bool>> condition, string failure)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"{failure} within 30 seconds");
             await Task.Delay(250);
         }
     }

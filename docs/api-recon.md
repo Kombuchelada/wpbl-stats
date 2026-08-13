@@ -454,7 +454,10 @@ turns up a new one, record it here — code comments cite these items by name.
 
    `SupersededEntries` holds both tiers, `SupersededEntryResolver` runs them on every
    games-index and league-records ingest, and the site renders the game rather than both
-   entries (ADR-0006, issue #16). Consequence for the league's game records: excluding
+   entries (ADR-0006, issue #16). The mapping can only be computed once the entries are
+   saved, so a games-index ingest commits the rows and the mapping together — otherwise a
+   reader served between the two sees both entries of every fork, which is the shape this
+   caveat exists to hide (issue #110). Consequence for the league's game records: excluding
    superseded entries from the date-and-teams candidate set is what removes the ambiguity
    that used to cost a real game its stadium and ticket line for the hours between first
    pitch and finality — `LeagueGameIngestor` treats an ambiguous match as no match, and the

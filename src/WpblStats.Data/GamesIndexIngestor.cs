@@ -20,6 +20,24 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
     public async Task IngestAsync(
         GamesIndexPayload payload, string snapshotKey, CancellationToken cancellationToken = default)
     {
+        // Both saves below land together or not at all. They have to: between them the
+        // entries this snapshot replaced are stored with nothing yet saying so, and the
+        // schedule filters on exactly that column — so a reader served in the window gets
+        // the same game twice, one of the two reading "Not Started" for ever, which is the
+        // thing the filter exists to prevent (issue #110). A transaction is what closes it
+        // rather than a reordering: the second save needs the keys the first one mints.
+        //
+        // It also changes what a failure leaves behind, deliberately: a snapshot that
+        // throws partway now lands nothing at all, where it used to leave the upserts
+        // stored with the mapping unresolved — the failure mode above, held until the next
+        // snapshot rather than for a round trip. The job retries the whole snapshot every
+        // poll either way, so what a persistently failing one costs is a schedule frozen
+        // at its last good state, which is the state it is entitled to show.
+        //
+        // Explicit rather than through an execution strategy because none is configured;
+        // adding EnableRetryOnFailure would need this wrapped in one to keep working.
+        await using var visibleAtOnce = await db.Database.BeginTransactionAsync(cancellationToken);
+
         // The whole league fits in memory (32 games/season), so load everything and
         // upsert through the change tracker in one SaveChanges. Everything keys on
         // provider ids so unsaved rows (no database id yet) work like saved ones.
@@ -48,6 +66,12 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         await SupersededEntryResolver.StageAsync(db, games.Values, cancellationToken);
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+
+        // Both bumps commit here too, so no version ever names the half-resolved state and
+        // nothing can be cached against one — which matters more since #94, because a
+        // version that no longer advances every poll no longer flushes such an entry a
+        // minute later either.
+        await visibleAtOnce.CommitAsync(cancellationToken);
     }
 
     private Season UpsertSeason(Dictionary<string, Season> seasons, GamesIndexGame entry)

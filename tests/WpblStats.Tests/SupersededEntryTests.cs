@@ -74,7 +74,7 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         var html = await site.GetHomePageAsync();
 
         // 37 entries in the feed, seven of them abandoned, 30 games in the season.
-        Assert.Equal(30, GameRowCount(html));
+        Assert.Equal(30, HtmlAssert.GameRowCount(html));
         Assert.Equal(37, await site.QueryAsync(db => db.Games.CountAsync()));
     }
 
@@ -303,7 +303,7 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         await site.IngestStandingsAsync("standings-c9sgab9f9yx00z75-20260809T021434Z.json");
 
         var resolved = await NumbersAsync(site);
-        var resolvedSchedule = GameRowCount(await site.GetHomePageAsync());
+        var resolvedSchedule = HtmlAssert.GameRowCount(await site.GetHomePageAsync());
 
         await site.ExecuteAsync(async db =>
         {
@@ -313,7 +313,7 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
 
         Assert.Equal(resolved, await NumbersAsync(site));
         // …and the site really was in the other state for the second reading.
-        Assert.NotEqual(resolvedSchedule, GameRowCount(await site.GetHomePageAsync()));
+        Assert.NotEqual(resolvedSchedule, HtmlAssert.GameRowCount(await site.GetHomePageAsync()));
     }
 
     [Fact]
@@ -370,9 +370,6 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
 
         Assert.Contains("Robin Roberts Stadium", html);
     }
-
-    private static int GameRowCount(string html) =>
-        Regex.Matches(html, "data-game-id=").Count;
 
     private static string GameRow(string html, string gameId) =>
         HtmlAssert.TableRow(html, "data-game-id", gameId);
