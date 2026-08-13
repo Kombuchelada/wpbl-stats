@@ -28,3 +28,37 @@ resource "cloudflare_zone_setting" "email_obfuscation" {
   setting_id = "email_obfuscation"
   value      = "off"
 }
+
+# The managed robots.txt, displaced rather than turned off -- and deliberately, which is
+# why it is written down here rather than only discovered later.
+#
+# This zone was serving a Cloudflare-injected /robots.txt: 1,248 bytes of Content Signals
+# Policy boilerplate that was entirely comments -- no `User-agent`, no `Allow`, no
+# `Disallow`, and no `Sitemap` line. A legal preamble with no operative clause, chosen by
+# nobody in this repo, standing in for a file the origin 404'd 20-30 times a day. The same
+# shape of problem as the obfuscation above (#71): a Cloudflare default silently deciding
+# what the outside world saw.
+#
+# The remedy is not a setting. Cloudflare injects that file only while the origin has none,
+# so the origin now answers /robots.txt itself (Program.cs, #97) -- reviewable and tested
+# like any other route, carrying the `Sitemap:` line and the crawler position #97 decided.
+# Ours returning 200 is what displaces theirs. There is no Terraform resource here to
+# match, only this note.
+#
+# So the check on the day is against the public hostname, not the origin and not the test
+# suite (#71) -- and it has to discriminate three outcomes, not two, because ours can also
+# be *appended to* rather than replaced:
+#
+#   curl -s https://wpblstats.com/robots.txt | tee /tmp/robots.txt
+#   grep -c '^Content-Signal:' /tmp/robots.txt      # must be 1
+#   grep -ci 'content signals policy' /tmp/robots.txt   # must be 0 -- their boilerplate
+#
+# One `Content-Signal:` and no boilerplate is ours winning. Zero of ours and the
+# boilerplate present is theirs still winning, despite the origin's 200. Two
+# `Content-Signal:` lines is the append case, which leaves what a crawler honours
+# ambiguous and is the outcome worth catching. Either of the latter two means looking at
+# the zone's AI Crawl Control settings.
+#
+# The origin is a separate check and worth making, because the origin's 404s are the
+# measured symptom this fixes and the edge can hide them either way: the path should stop
+# appearing among the 404s in Caddy's access log (deploy/ANALYTICS.md).

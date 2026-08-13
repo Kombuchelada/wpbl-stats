@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
@@ -62,6 +63,43 @@ public sealed class SeoTests(PostgresFixture postgres)
         // are ones the provider abandoned at first pitch, whose box scores redirect to the
         // games that were played rather than carrying content of their own (issue #16).
         Assert.Equal(93, Regex.Matches(xml, "<loc>").Count);
+    }
+
+    /// <summary>
+    /// The origin's own robots.txt, which until #97 was a 404 that Cloudflare answered on
+    /// the site's behalf with 1,248 bytes of boilerplate carrying no operative line and no
+    /// <c>Sitemap:</c>. What matters here is that the sitemap is advertised at all, and
+    /// that the crawler position the ticket decided is the one served.
+    /// </summary>
+    [Fact]
+    public async Task RobotsTxt_AdvertisesTheSitemapAndStatesTheDecidedCrawlerPosition()
+    {
+        await using var site = await StartFullyIngestedAsync(postgres);
+
+        var response = await site.GetAsync("/robots.txt");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        var robots = await response.Content.ReadAsStringAsync();
+
+        // Nothing is disallowed: every page here is a reference page meant to be found.
+        Assert.Contains("User-agent: *", robots);
+        Assert.Contains("Allow: /", robots);
+        Assert.DoesNotContain("Disallow:", robots);
+
+        // search and ai-input yes, ai-train no — the position decided in issue #97. It is
+        // a stated position rather than an enforced one: `Content-Signal` is a Cloudflare
+        // extension with no standing in RFC 9309, so what a crawler actually obeys here is
+        // `Allow:` and `Sitemap:`. Asserted anyway, because saying it is the point.
+        Assert.Contains("Content-Signal: search=yes, ai-input=yes, ai-train=no", robots);
+
+        // Absolute, per the sitemap protocol, and built from the request like every other
+        // URL the site emits — so it is right wherever the site is served from.
+        Assert.Contains("Sitemap: http://localhost/sitemap.xml", robots);
+
+        // And the advertised URL is one the site actually answers: the point of the line.
+        var sitemap = await site.GetAsync("/sitemap.xml");
+        Assert.Equal(HttpStatusCode.OK, sitemap.StatusCode);
     }
 
     [Fact]

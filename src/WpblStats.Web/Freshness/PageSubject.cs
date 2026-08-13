@@ -36,9 +36,9 @@ public readonly record struct PageSubject(PageSubjectKind Kind, string ProviderI
     /// <summary>
     /// The subject of the page at <paramref name="path"/>, or
     /// <see cref="PageSubjectKind.None"/> for a path this does not recognise — a static
-    /// asset, the sitemap, the health probe, the error and not-found pages. Anything
-    /// unrecognised is left with no <c>Cache-Control</c> at all, so a page added later and
-    /// not listed here is uncached rather than wrongly cached.
+    /// asset, the sitemap, robots.txt, the health probe, the error and not-found pages.
+    /// Anything unrecognised is left with no <c>Cache-Control</c> at all, so a page added
+    /// later and not listed here is uncached rather than wrongly cached.
     /// </summary>
     /// <remarks>
     /// Route segments are compared case-insensitively because that is how the router

@@ -42,9 +42,11 @@ resource "cloudflare_ruleset" "cache" {
     enabled     = true
 
     # Extensionless paths are the site's pages and nothing else it serves: every asset,
-    # the favicons, the framework files, the scoped stylesheet and /sitemap.xml carry an
-    # extension, so they are left with the caching they already have (65% hit) rather than
-    # quietly moved onto this rule. `matches` would express this more directly and is
+    # the favicons, the framework files, the scoped stylesheet, /sitemap.xml and
+    # /robots.txt carry an extension, so they are left with whatever caching they already
+    # have rather than quietly moved onto this rule -- 65% hit for the assets Cloudflare
+    # caches by extension, and nothing at all for the two text files, which is what those
+    # two had before this rule existed. `matches` would express this more directly and is
     # Business-and-above, which this zone is not.
     #
     # /health is the carve-out, and it has to be explicit: it short-circuits the pipeline

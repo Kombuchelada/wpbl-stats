@@ -104,6 +104,33 @@ app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, Cancellati
     return Results.Content($"""<?xml version="1.0" encoding="UTF-8"?>{"\n"}{urlset}""", "application/xml");
 });
 
+// The origin's own robots.txt (issue #97). Until this existed the path 404'd 20-30 times a day
+// and Cloudflare answered it for us with a managed file that was entirely comments: no
+// operative line, and no `Sitemap:` — so the sitemap above, which the site goes to some
+// trouble to keep honest, was advertised to nothing. Google organic is the site's largest
+// referrer, so the crawl path is worth stating rather than inheriting.
+//
+// Nothing is disallowed: every page here is a reference page and being found is the point.
+// The content signals are the position the ticket decided — answer engines may read the
+// site, nobody may train on it. They state that position rather than enforce it, being a
+// Cloudflare extension no RFC obliges anyone to honour; `Allow:` and `Sitemap:` are the
+// operative lines. The tension is recorded on the ticket: the league's own site refuses
+// every named AI crawler, and this site is built from that league's feed, so it does not
+// extend a training permission its source withheld.
+//
+// Built from the request like the sitemap, for the same reason: behind two proxies the
+// literal host is `web:8080`, and a robots.txt advertising that would be worse than none.
+app.MapGet("/robots.txt", (HttpContext http) => Results.Text($"""
+    # Reference pages, meant to be found. Search engines and AI answer engines are
+    # welcome to read and cite this site; training on it is not permitted.
+    User-agent: *
+    Content-Signal: search=yes, ai-input=yes, ai-train=no
+    Allow: /
+
+    Sitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml
+
+    """, "text/plain"));
+
 // What the container healthcheck and the uptime monitor ask. Deliberately shallow: it
 // reports that this process is up and serving, and nothing about the data behind it. A
 // depth check here would tie "restart the container" to "the archive is quiet", and the
