@@ -77,6 +77,7 @@ public sealed class PageFreshnessHeaderTests(PostgresFixture postgres)
     /// </summary>
     [Theory]
     [InlineData("/sitemap.xml")]
+    [InlineData("/robots.txt")]
     [InlineData("/health")]
     public async Task NonPageResponsesDeclareNothing(string path)
     {

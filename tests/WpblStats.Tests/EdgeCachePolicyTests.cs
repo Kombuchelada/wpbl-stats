@@ -30,27 +30,26 @@ public sealed class EdgeCachePolicyTests
     /// and under the other it is a scanner — so a whole-file assertion would pass while
     /// the wrong rule carried the number.
     /// </summary>
-    private static IReadOnlyDictionary<string, string> Rules
+    private static readonly IReadOnlyList<(string Ref, string Body)> Rules = ParseRules();
+
+    private static IReadOnlyList<(string Ref, string Body)> ParseRules()
     {
-        get
-        {
-            var starts = Regex.Matches(CacheTf, @"^\s+ref\s*=\s*""(\w+)""", RegexOptions.Multiline);
-            return starts
-                .Select((rule, index) => (
-                    Ref: rule.Groups[1].Value,
-                    Body: CacheTf[rule.Index..(index + 1 < starts.Count
-                        ? starts[index + 1].Index
-                        : CacheTf.Length)]))
-                .ToDictionary(rule => rule.Ref, rule => rule.Body);
-        }
+        var starts = Regex.Matches(CacheTf, @"^\s+ref\s*=\s*""(\w+)""", RegexOptions.Multiline);
+        return [.. starts.Select((rule, index) => (
+            Ref: rule.Groups[1].Value,
+            Body: CacheTf[rule.Index..(index + 1 < starts.Count
+                ? starts[index + 1].Index
+                : CacheTf.Length)]))];
     }
+
+    private static string Body(string rule) => Rules.Single(r => r.Ref == rule).Body;
 
     /// <summary>
     /// A rule's expression, which is what decides who it is about — read as Cloudflare will
     /// read it, with HCL's escaping taken back off.
     /// </summary>
     private static string Expression(string rule) =>
-        Regex.Match(Rules[rule], @"expression\s*=\s*""(.*)""").Groups[1].Value.Replace("\\\"", "\"");
+        Regex.Match(Body(rule), @"expression\s*=\s*""(.*)""").Groups[1].Value.Replace("\\\"", "\"");
 
     /// <summary>
     /// What a rule tells the edge to do with a response of this status: seconds, or -1 for
@@ -59,7 +58,7 @@ public sealed class EdgeCachePolicyTests
     /// </summary>
     private static int? EdgeTtlFor(string rule, int status)
     {
-        var body = Rules[rule];
+        var body = Body(rule);
         foreach (Match entry in Regex.Matches(
             body, @"status_code\s*=\s*(\d+)\s*value\s*=\s*(-?\d+)"))
         {
@@ -92,8 +91,9 @@ public sealed class EdgeCachePolicyTests
         // The whole design is that the page computed its own lifetime from domain state
         // the edge cannot see. An override anywhere here replaces that answer with a
         // number someone typed, and the tiers stop widening by themselves in September.
-        foreach (var rule in Rules.Values)
-            Assert.Equal(2, Regex.Matches(rule, @"mode\s*=\s*""respect_origin""").Count);
+        // Twice per rule: the edge cache and the browser's, both deferring to the response.
+        foreach (var rule in Rules)
+            Assert.Equal(2, Regex.Matches(rule.Body, @"mode\s*=\s*""respect_origin""").Count);
         Assert.DoesNotContain("override_origin", CacheTf);
         Assert.DoesNotContain("bypass_by_default", CacheTf);
     }
@@ -205,9 +205,10 @@ public sealed class EdgeCachePolicyTests
     [Fact]
     public void AMissingPageIsHeldNoLongerThanAPageThatIsThere()
     {
+        var homePage = PageFreshness.Of(new PageSubject(PageSubjectKind.League), default)!.Value;
+
         Assert.Equal(60, EdgeTtlFor(PagesRule, 404));
-        Assert.Equal((int)PageFreshness.Of(new PageSubject(PageSubjectKind.League), default)!
-            .Value.EdgeTtl.TotalSeconds, EdgeTtlFor(PagesRule, 404));
+        Assert.Equal((int)homePage.EdgeTtl.TotalSeconds, EdgeTtlFor(PagesRule, 404));
     }
 
     /// <summary>
@@ -236,6 +237,6 @@ public sealed class EdgeCachePolicyTests
         // design exists partly so this does not grow with the site's routes: the second
         // rule is not another route tier, it is everything that is not a route at all.
         Assert.Equal(2, Regex.Matches(CacheTf, @"^\s+action\s*=", RegexOptions.Multiline).Count);
-        Assert.Equal([PagesRule, NonPagesRule], Rules.Keys);
+        Assert.Equal([PagesRule, NonPagesRule], Rules.Select(rule => rule.Ref));
     }
 }

@@ -109,6 +109,11 @@ resource "cloudflare_ruleset" "cache" {
           # site is allowed (ADR-0007 point 7) rather than to the hour the scanner paths
           # below get. A minute still absorbs a burst, which is the shape scanner traffic
           # arrives in; what it does not do is outlive the ingest that makes the page real.
+          #
+          # So the sweep's extensionless paths — /wp-admin/, /wp-login — are absorbed for a
+          # minute rather than an hour, and per datacentre at that. "Stops reaching the
+          # origin at all" is not what this buys; it is the flood reduced to one render per
+          # path per colo per window, and the window is short where being wrong would show.
           status_code_ttl = [
             {
               status_code = 301
@@ -195,11 +200,17 @@ resource "cloudflare_ruleset" "cache" {
       # flood straight back in. Lowercased, because ASP.NET answers /Sitemap.xml with the
       # same headerless body.
       #
-      # The assets are otherwise unaffected in practice: MapStaticAssets sends a
-      # Cache-Control on everything it serves, and respecting it is what Cloudflare already
-      # does for the extensions it caches by default — 65% hit over the measured window.
-      # What changes for them is that the origin's answer becomes the only input, here as
-      # everywhere else on the site.
+      # This does retire something #48 said, and it is worth saying so plainly rather than
+      # leaving it to be discovered: that rule left every extension-bearing path "with
+      # whatever caching they already have", and this one takes the assets into the same
+      # design as everything else — the origin's answer, and nothing typed here. What makes
+      # that safe is that MapStaticAssets sends a Cache-Control on everything it serves, so
+      # there is an answer to respect; that is demonstrated by a test rather than asserted
+      # here (AssetPolicyTests.EveryAssetSaysHowLongItMayBeKept), because the two files
+      # carved out above are exactly what it looks like when it is not true. It also means
+      # extensions Cloudflare does not cache by default are now cached to their own stated
+      # lifetime, and that serve-stale covers them — one request served from a stale copy
+      # while the origin is asked, which is the bargain the pages already take.
       expression = "(http.request.uri.path.extension ne \"\" and not (lower(http.request.uri.path) in {\"/sitemap.xml\" \"/robots.txt\"}))"
 
       action = "set_cache_settings"

@@ -30,9 +30,10 @@ public sealed class NotFoundPageTests(PostgresFixture postgres)
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Contains("does not exist", html);
-        // The layout too: the reader who mistyped a player id is one click from the site.
-        Assert.Contains("WPBL Stats", html);
+        Assert.Contains("data-not-found", html);
+        // And the layout around it: the reader who mistyped a player id is one click from
+        // the site rather than looking at a bare status line.
+        Assert.Contains("data-disclaimer", html);
     }
 
     /// <summary>

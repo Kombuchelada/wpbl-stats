@@ -118,4 +118,33 @@ public sealed class AssetPolicyTests(PostgresFixture postgres)
                 $"A stylesheet references {url}, which answered {(int)response.StatusCode}.");
         }
     }
+
+    /// <summary>
+    /// Every asset says how long it may be kept. The edge rule that absorbs the scanner
+    /// 404s (#99) covers every extension-bearing path, assets included, and hands the edge
+    /// nothing but the origin's own answer — so an asset that arrived headerless would take
+    /// Cloudflare's default TTL instead, which is the trap /health, /sitemap.xml and
+    /// /robots.txt are named in terraform/cache.tf to avoid. MapStaticAssets sets these,
+    /// and this is that claim demonstrated rather than asserted in a comment.
+    /// </summary>
+    [Fact]
+    public async Task EveryAssetSaysHowLongItMayBeKept()
+    {
+        await using var site = await StartFullyIngestedAsync(postgres);
+
+        var urls = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var path in PageTypes)
+            urls.UnionWith(await site.GetSubresourceUrlsAsync(path));
+        urls.UnionWith((await site.GetStylesheetsAsync("/"))
+            .SelectMany(sheet => Regex.Matches(sheet.Body, """url\(\s*["']?(/[^"')]+)["']?\s*\)"""))
+            .Select(match => match.Groups[1].Value));
+
+        Assert.NotEmpty(urls);
+        foreach (var url in urls)
+        {
+            var response = await site.GetAsync(url);
+            Assert.True(response.Headers.CacheControl is not null,
+                $"{url} is served with no Cache-Control, so the edge would cache it at a guess.");
+        }
+    }
 }
