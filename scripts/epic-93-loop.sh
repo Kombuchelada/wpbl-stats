@@ -31,7 +31,10 @@ TIMEOUT="${TIMEOUT:-10800}"   # per issue, seconds — implement + code-review +
 #   97  robots.txt
 #   98  HEAD -> GET
 #   99  let the edge absorb 404s       — wants #48's rule in place
-ISSUES=(94 95 96 48 97 98 99)
+#  110 the abandoned-entry render race  — not a child of #93, but found by #99's
+#      landing and made worse by #94, so it stacks on the same branch chain and
+#      is fixed before any of this is applied
+ISSUES=(94 95 96 48 97 98 99 110)
 declare -A BRANCH=(
   [94]="epic-93/94-data-version"
   [95]="epic-93/95-page-freshness"
@@ -40,6 +43,7 @@ declare -A BRANCH=(
   [97]="epic-93/97-robots-txt"
   [98]="epic-93/98-head-requests"
   [99]="epic-93/99-scanner-404s"
+  [110]="epic-93/110-abandoned-entry-race"
 )
 
 # Pass issue numbers to run a subset; the base branch is still the one before it
