@@ -92,6 +92,11 @@ This is an unattended session. Guardrails:
 - **Do not bring the site online.** CLAUDE.md's hosting rule is deliberately
   suspended for this run — the epic driver brings the finished stack up once at
   the end. Skip `scripts/dev-site.sh`.
+- **Never start something in the background and end your turn to wait for it.**
+  This is a headless run: it exits the moment you stop producing output, so a
+  turn that ends "I'll wait for the suite to report" kills the session with the
+  work uncommitted. Run long things in the foreground and wait inline, however
+  long they take. (This is what happened on #110's first attempt.)
 - For anything genuinely ambiguous, use your best judgement and record the
   caveat in a ticket comment. If something is high-stakes enough that guessing
   is worse than waiting, stop: leave the issue open, say in a comment what you
