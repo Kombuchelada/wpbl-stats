@@ -145,6 +145,27 @@ The colour that codes one stat family wherever that family appears. A family hue
 to orient, not decorate — it never paints the data itself, which stays neutral.
 _Avoid_: team colour, accent (that is the interactive one)
 
+### The audience
+
+**Page view**:
+One reader loading one page, including a navigation within the site that patches the page
+rather than replacing the document. It is counted in the reader's browser and never at the
+origin: a page served from the edge is a page view the origin has no way to know happened.
+_Avoid_: hit, visit, request
+
+**Origin request**:
+One request that reached the site's own machine. Since the edge began holding pages it is a
+cache miss, a health probe, or something uncacheable — a measure of what the origin did, and
+not of what was read. A quiet week and a well-cached week are the same number here.
+_Avoid_: page view, traffic, load
+
+**Readership**:
+What was read, by whom, over how long — the question, not a quantity. No single record
+answers it: the origin sees only what the edge did not hold, and the edge forgets in eight
+days. Naming it separately is what stops whichever number is nearest to hand from being
+quietly promoted into the answer.
+_Avoid_: traffic, audience, analytics (that is the machinery, not the question)
+
 ### Adjacent terms
 
 **Capture-first**:
