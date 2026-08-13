@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Http.Features;
+
 namespace WpblStats.Web;
 
 /// <summary>
 /// Answers <c>HEAD</c> everywhere the site answers <c>GET</c> (issue #98).
 /// </summary>
-public static class HeadRequests
+public static class HeadAsGetRewrite
 {
     /// <summary>
     /// Runs a <c>HEAD</c> request through the pipeline as the <c>GET</c> it asks about, and
@@ -25,11 +27,23 @@ public static class HeadRequests
     /// blank page.
     /// </para>
     /// <para>
-    /// The method is put back before the response finishes, and that is load-bearing rather
-    /// than tidiness. Kestrel checks a declared <c>Content-Length</c> against the bytes it
-    /// was actually handed unless the request was a <c>HEAD</c> — and every byte a static
-    /// file counted went into <see cref="Stream.Null"/>, so a request still claiming to be a
-    /// <c>GET</c> at that point would be failed for a response that is exactly correct.
+    /// The method is put back as the response starts, and that is load-bearing rather than
+    /// tidiness. Kestrel checks a declared <c>Content-Length</c> against the bytes it was
+    /// actually handed unless the request was a <c>HEAD</c> — and every byte a static file
+    /// counted went into <see cref="Stream.Null"/>, so a request still claiming to be a
+    /// <c>GET</c> at that point would be failed for a response that is exactly correct. As
+    /// the response starts rather than on the way back out, because a response can be
+    /// completed from inside the pipeline — the unwinding <c>finally</c> would be too late,
+    /// and it only puts the method back for anything that reads it after a short circuit.
+    /// Kestrel builds the headers just after the callbacks run, so it also gets to suppress
+    /// the body itself, which is what makes the discarding below belt and braces.
+    /// </para>
+    /// <para>
+    /// The body is swapped at the feature rather than through <c>Response.Body</c>, because
+    /// assigning that back afterwards wraps Kestrel's own feature in a second layer instead
+    /// of restoring it. Swapping the feature also covers <c>SendFileAsync</c>, which is the
+    /// path a static file would otherwise take straight past a replaced stream and onto the
+    /// wire — the one response a <c>HEAD</c> must not carry.
     /// </para>
     /// </remarks>
     public static void UseHeadAsGet(this WebApplication app) =>
@@ -41,9 +55,15 @@ public static class HeadRequests
                 return;
             }
 
-            var body = context.Response.Body;
+            var body = context.Features.GetRequiredFeature<IHttpResponseBodyFeature>();
             context.Request.Method = HttpMethods.Get;
-            context.Response.Body = Stream.Null;
+            context.Features.Set<IHttpResponseBodyFeature>(new StreamResponseBodyFeature(Stream.Null));
+            context.Response.OnStarting(static state =>
+            {
+                ((HttpRequest)state).Method = HttpMethods.Head;
+                return Task.CompletedTask;
+            }, context.Request);
+
             try
             {
                 await next(context);
@@ -51,7 +71,7 @@ public static class HeadRequests
             finally
             {
                 context.Request.Method = HttpMethods.Head;
-                context.Response.Body = body;
+                context.Features.Set(body);
             }
         });
 }

@@ -150,9 +150,9 @@ app.MapGet("/robots.txt", (HttpContext http) => Results.Text($"""
 // HEAD is mapped alongside GET because MapGet does not imply it, and the uptime monitor
 // asks with HEAD first: without this it took a 405 and retried, doubling every check and
 // parking a permanent 405 in the zone's error breakdown (issue #59). The site now rewrites
-// HEAD to GET for every route (issue #98), so this is no longer what makes the probe work —
-// it is kept because this route short-circuits, and a probe answered by the endpoint itself
-// is a shallower thing to depend on for the check that decides whether to restart us.
+// HEAD to GET ahead of routing (issue #98), so nothing reaches this list as a HEAD any more
+// and it is unreachable belt-and-braces: kept so that the probe the restart decision hangs
+// on keeps working on its own terms if the rewrite is ever moved or removed.
 app.MapMethods("/health", ["GET", "HEAD"], () => Results.Text("ok")).ShortCircuit();
 
 app.Run();

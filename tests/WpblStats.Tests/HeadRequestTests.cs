@@ -51,36 +51,40 @@ public sealed class HeadRequestTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// The point of the method: headers, no body. Kestrel suppresses the body itself for a
-    /// request it can see is a <c>HEAD</c>, but this pipeline hands the router a <c>GET</c>,
-    /// so the discarding is the site's own job and is asserted here rather than assumed.
+    /// The whole of what the method promises, on every route the issue names: the headers the
+    /// <c>GET</c> would have answered with, and no body. Kestrel suppresses the body itself
+    /// for a request it can see is a <c>HEAD</c>, but this pipeline hands the router a
+    /// <c>GET</c>, so the discarding is the site's own job and is asserted rather than
+    /// assumed — the freshness above all, since ADR-0007 has the edge cache on it.
     /// </summary>
-    [Fact]
-    public async Task AHeadResponseCarriesNoBody()
+    /// <remarks>
+    /// Both requests are made against a warm output cache. A cold page is streamed and
+    /// declares no length where a stored one declares its own, so comparing a cold response
+    /// with a warm one would be reading that difference as a difference between the methods.
+    /// </remarks>
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/about")]
+    [InlineData("/leaders/batting")]
+    [InlineData("/leaders/pitching")]
+    [InlineData($"/games/{SettledGameId}")]
+    [InlineData($"/players/{GianelloniId}")]
+    [InlineData($"/teams/{SfTeamId}")]
+    [InlineData("/sitemap.xml")]
+    [InlineData("/robots.txt")]
+    public async Task AHeadCarriesTheHeadersOfTheGetItAsksAbout_AndNoBody(string path)
     {
         await using var site = await StartIngestedAsync(postgres);
+        await site.GetAsync(path);
 
-        var response = await site.HeadAsync("/");
+        var get = await site.GetAsync(path);
+        var head = await site.HeadAsync(path);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("", await response.Content.ReadAsStringAsync());
-    }
-
-    /// <summary>
-    /// A <c>HEAD</c> is meant to answer questions about the <c>GET</c>, so the headers a
-    /// crawler makes its decision on have to be the same ones — the freshness ADR-0007 has
-    /// the page compute for itself above all, since the edge caches on it.
-    /// </summary>
-    [Fact]
-    public async Task AHeadResponseCarriesTheHeadersTheGetWouldHave()
-    {
-        await using var site = await StartIngestedAsync(postgres);
-
-        var head = await site.HeadAsync("/");
-        var get = await site.GetAsync("/");
-
+        Assert.Equal(get.StatusCode, head.StatusCode);
         Assert.Equal(get.Headers.CacheControl?.ToString(), head.Headers.CacheControl?.ToString());
         Assert.Equal(get.Content.Headers.ContentType?.ToString(), head.Content.Headers.ContentType?.ToString());
+        Assert.Equal(get.Content.Headers.ContentLength, head.Content.Headers.ContentLength);
+        Assert.Equal("", await head.Content.ReadAsStringAsync());
     }
 
     /// <summary>
@@ -135,18 +139,28 @@ public sealed class HeadRequestTests(PostgresFixture postgres)
     /// <summary>
     /// A <c>HEAD</c> on a static asset is the request a cache-warmer or a monitor makes, and
     /// its whole answer is the headers — the length above all, which the file middleware
-    /// declares before the site discards the bytes it describes.
+    /// declares before the site discards the bytes it describes. It is also the response most
+    /// able to escape: a file is sent by a path of its own that a replaced stream would not
+    /// catch, and the failure is the whole asset going out on a request that asked for none
+    /// of it.
     /// </summary>
+    /// <remarks>
+    /// Every asset the home page links, discovered from the markup, rather than one picked by
+    /// position out of a list the page decides the order of.
+    /// </remarks>
     [Fact]
-    public async Task HeadOnAStaticAssetReportsItsLength()
+    public async Task HeadOnAStaticAssetReportsItsLengthAndSendsNoFile()
     {
         await using var site = await StartIngestedAsync(postgres);
-        var asset = (await site.GetSubresourceUrlsAsync("/"))[0];
 
-        var response = await site.HeadAsync(asset);
+        foreach (var asset in await site.GetSubresourceUrlsAsync("/"))
+        {
+            var response = await site.HeadAsync(asset);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(response.Content.Headers.ContentLength > 0,
-            $"HEAD {asset} declared no length");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Content.Headers.ContentLength > 0,
+                $"HEAD {asset} declared no length");
+            Assert.Equal("", await response.Content.ReadAsStringAsync());
+        }
     }
 }
