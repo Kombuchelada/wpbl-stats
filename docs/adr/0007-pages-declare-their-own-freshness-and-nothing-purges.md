@@ -81,7 +81,7 @@ loaded. Cloudflare is told to respect that and nothing else. Nothing purges.**
 3. **One permissive Cache Rule**: HTML eligible for cache, edge TTL respecting origin
    headers, serve-stale-while-revalidating on. The knowledge lives where the game state
    already is, one of ten rules is spent instead of several, and no rule list has to be kept
-   in sync with a route list as seasons turn over.
+   in sync with a route list as seasons turn over. (Amended by #99 — see Consequences.)
 
 4. **No purge, of anything, on any data change.** See Context. Purge-on-*deploy* is a
    different animal — deterministic, rare, already a scripted moment — and stays available
@@ -144,6 +144,20 @@ Nine settled pages, and 44% of reads pinned to content that can never be settled
 league is playing. What is being bought now is a mechanism that hands over long TTLs for free
 when the 2026 season closes and every one of its game pages becomes a permanent archive
 without a rule being edited.
+
+**Amended 2026-08-13 by #99: the rule count is two, not one, and the second one is not a
+tier.** Decision 3 spends one rule because tiering by route shape needs several and has to
+be rewritten each September. That reasoning is untouched. What it did not cover is the
+traffic that is not a page at all: 7.5% of the zone's requests are 404s, and the paths they
+ask for — `/wp-admin/install.php`, the `wlwmanifest.xml` sweep — carry an extension, which
+is exactly what the one rule's expression excludes. So a second rule covers the
+extension-bearing paths, and its only job is to hold a 404 long enough that the flood stops
+reaching the origin. Splitting it that way is also what lets the two 404 lifetimes differ,
+which they must: every route this site serves is extensionless, so a 404 under the second
+rule can never become a page and is held for an hour, while a 404 under the first can be a
+page half an ingest poll early and is held for the same minute as everything else. The
+second rule does not grow as routes are added — it is defined by not being a route — so
+Decision 3's real commitment, that the rule list never tracks the route list, still holds.
 
 **ADR-0002's claim that "the edge cache is the scaling story for reference pages" is not
 retracted, but it was aspirational when written** and is what this ADR makes true. The
