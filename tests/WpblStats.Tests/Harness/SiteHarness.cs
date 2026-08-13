@@ -314,6 +314,19 @@ public sealed class SiteHarness : IAsyncDisposable
     }
 
     /// <summary>
+    /// The response to a <c>HEAD</c> with the redirect left unfollowed, as
+    /// <see cref="GetWithoutRedirectsAsync"/> is for a <c>GET</c>: a crawler probing an old
+    /// URL is asking where it went, and the default client answers that question for it.
+    /// </summary>
+    public async Task<HttpResponseMessage> HeadWithoutRedirectsAsync(string path)
+    {
+        using var client = _factory.CreateClient(
+            new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var request = new HttpRequestMessage(HttpMethod.Head, path);
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>
     /// Every same-origin asset a page tells the browser to fetch: <c>link</c> hrefs and
     /// <c>script</c> srcs, in document order, deduplicated.
     /// </summary>

@@ -35,10 +35,9 @@ public sealed class HealthEndpointTests(PostgresFixture postgres)
 
         var response = await site.HeadAsync("/health");
 
-        // Only the status: whether a body comes back is Kestrel's call, not the route's, and
-        // the in-memory test server doesn't model the suppression — it hands back "ok" here
-        // where Kestrel writes the headers and nothing else. Checked out of band with
-        // `curl -sS -I`, which is also the post-deploy check on the issue.
+        // The status is what #59 was about. Suppressing the body is no longer Kestrel's call
+        // alone — the site discards it itself now, site-wide, and that is asserted where it
+        // is implemented (issue #98, HeadRequestTests).
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 

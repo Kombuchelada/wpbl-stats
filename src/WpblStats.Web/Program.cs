@@ -59,6 +59,17 @@ var app = builder.Build();
 // Before anything that reads the scheme or host, which is nearly everything below.
 app.UseForwardedHeaders();
 
+// Ahead of everything that answers, so that "does this URL exist" can be asked without
+// asking for the page — including ahead of the output cache, which then keys one entry
+// per page rather than one per method (issue #98).
+app.UseHeadAsGet();
+
+// Routing is named here only so that it lands *after* the rewrite above: left implicit,
+// WebApplication puts it at the very front of the pipeline, where it would have already
+// chosen the 405-answering endpoint for a HEAD before anything had a chance to say the
+// request was really a GET. Everything below this line sat behind routing before too.
+app.UseRouting();
+
 await WpblDatabase.MigrateAsync(app.Services);
 
 if (!app.Environment.IsDevelopment())
@@ -138,7 +149,10 @@ app.MapGet("/robots.txt", (HttpContext http) => Results.Text($"""
 //
 // HEAD is mapped alongside GET because MapGet does not imply it, and the uptime monitor
 // asks with HEAD first: without this it took a 405 and retried, doubling every check and
-// parking a permanent 405 in the zone's error breakdown (issue #59).
+// parking a permanent 405 in the zone's error breakdown (issue #59). The site now rewrites
+// HEAD to GET for every route (issue #98), so this is no longer what makes the probe work —
+// it is kept because this route short-circuits, and a probe answered by the endpoint itself
+// is a shallower thing to depend on for the check that decides whether to restart us.
 app.MapMethods("/health", ["GET", "HEAD"], () => Results.Text("ok")).ShortCircuit();
 
 app.Run();
