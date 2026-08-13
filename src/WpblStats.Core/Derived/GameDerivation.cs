@@ -215,6 +215,16 @@ public static class GameDerivation
                     Outs(1); // The batter; runners out come from the trailing segments.
                     RunnerSegments(segments.Skip(1));
                     break;
+                case "out" when IsBattingOut(batterClause):
+                    // The batter herself retired on the play — "Skylar Kaplan out at first
+                    // 1b to p" (#101). It is an ordinary plate appearance wearing the
+                    // clause the action-phrase guard distrusts, so it has to be routed
+                    // here rather than falling into the baserunning branch below, which
+                    // counts the out and credits nobody's at-bat.
+                    PlateAppearance(atBat: true, batterClause);
+                    Outs(1);
+                    RunnerSegments(segments.Skip(1));
+                    break;
                 case "out" or "stolen_base" or "caught_stealing" or "wild_pitch":
                     // Pure baserunning entries: every clause is a runner clause.
                     RunnerSegments(segments);
@@ -325,6 +335,22 @@ public static class GameDerivation
             _pitcherResponsibleFor[runner] = PitcherOnTheMound();
             _placedRunners.Add(runner);
         }
+
+        /// <summary>
+        /// Whether an <c>out</c> play's leading clause retires the batter rather than a
+        /// runner. The discriminator is the clause's own: a batting out opens the
+        /// narrative and names the batter, while a baserunning out trails a clause of the
+        /// batter's and names somebody else ("Andreanne Leblanc reached on a fielder's
+        /// choice; Jill Albayati out at third p to ss to 3b"). Both shapes carry the
+        /// action phrase <c>out at</c>, which is why the name guard alone cannot tell them
+        /// apart — it says where a name ends, not whose stat the clause is (#101). A
+        /// runner ruled caught stealing is excluded outright: that is never a plate
+        /// appearance whoever the clause names, and it has a branch of its own.
+        /// </summary>
+        private bool IsBattingOut(string batterClause) =>
+            batterClause.StartsWith(_play.BatterName + " ", StringComparison.Ordinal)
+            && BattingOutPattern.IsMatch(batterClause[(_play.BatterName.Length + 1)..])
+            && !CaughtStealingPattern.IsMatch(batterClause);
 
         private void RunnerSegments(IEnumerable<string> segments)
         {
@@ -638,6 +664,19 @@ public static class GameDerivation
         private static readonly Regex CaughtStealingPattern = new(
             @"^" + Name + @" (?:(?:was )?caught stealing|out (?:at (?:first|second|third|home) )?attempting to steal|out at (?:first|second|third|home) .+?, (?:picked off, )?caught stealing)\b",
             RegexOptions.Compiled);
+        /// <summary>
+        /// What is left of a batting out once the batter's own name is off the front —
+        /// "out at first ss to 2b" (#101). Matched against the remainder rather than
+        /// through <see cref="Name"/> because the name is known here: it is the play's
+        /// <c>batter_name</c>, and equality with it is the discriminator. Deliberately
+        /// narrower than <see cref="RunnerOutPattern"/>: "out on the play" is only ever a
+        /// double play's second out, which arrives as a trailing clause behind a leading
+        /// one the double-play branch has already claimed, so admitting it here would buy
+        /// no archived play and risk charging a phantom plate appearance the day the
+        /// provider publishes that out as a row of its own.
+        /// </summary>
+        private static readonly Regex BattingOutPattern = new(
+            @"^out at (?:first|second|third|home)\b", RegexOptions.Compiled);
         private static readonly Regex RunnerOutPattern = new(@"^" + Name + @" out (?:at (?:first|second|third|home)\b|on the play)", RegexOptions.Compiled);
         private static readonly Regex PickedOffPattern = new(@"^" + Name + @" picked off\b", RegexOptions.Compiled);
         private static readonly Regex PinchRanPattern = new(@"^(?<name>.+?) pinch ran for (?<for>.+)$", RegexOptions.Compiled);

@@ -263,6 +263,57 @@ public sealed class ReconciliationTests
         Assert.DoesNotContain(derived.Problems, p => p.Contains("outs field says"));
     }
 
+    [Fact]
+    public void ABatterRetiredAtFirst_KeepsHerAtBatAndTheBattersFacedAgainstHer()
+    {
+        // 2026-08-12 (rr37bu1ieptkbzhp): "Skylar Kaplan out at first 1b to p" — an
+        // ordinary batting out spelled with the clause the action-phrase guard was built
+        // to distrust (#101). The guard is right that no name spans "out at"; what it did
+        // not say is who the clause belongs to, so the play arrived as a pure baserunning
+        // entry and the batter lost her at-bat and the pitcher her batter faced.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-rr37bu1ieptkbzhp-20260813T111754Z.json")));
+
+        Assert.Equal(2, Batting(derived, "Ashton Lansdell").AtBats);
+        Assert.Equal(3, Batting(derived, "Skylar Kaplan").AtBats);
+        Assert.Equal(18, Pitching(derived, "Liz Gilder").BattersFaced);
+        Assert.Equal(8, Pitching(derived, "Meggie Meidlinger").BattersFaced);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void AnOutPlayLedByARunnerClause_IsStillNobodysPlateAppearance()
+    {
+        // The false positive the discriminator has to refuse, and the only shape that can
+        // produce one: an `out` play whose *leading* clause names somebody other than the
+        // batter. Sequence 61 of 2026-08-02 (qk2oug9ikob2a1hl) is "Alexia Jorge out at
+        // second rf to 2b." with `batter_name` Kelsie Whitmore — a pure baserunning entry
+        // wearing the clause a batting out wears. Whitmore's five trips are elsewhere in
+        // the game (sequences 2, 14, 30, 47 and 84); this row is none of them, and reading
+        // it as one would charge her a sixth and the pitcher a batter she never faced.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json")));
+
+        var whitmore = Batting(derived, "Kelsie Whitmore");
+        Assert.Equal(5, whitmore.PlateAppearances);
+        Assert.Equal(3, whitmore.AtBats); // The sacrifice fly and the walk are not at-bats.
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void ARunnerRetiredOnTheBases_StillGetsNoAtBatFromThatClause()
+    {
+        // The trailing half of the same distinction, in the game the batting outs came
+        // from: "Andreanne Leblanc reached on a fielder's choice; Jill Albayati out at
+        // third p to ss to 3b." Albayati is a runner — her "out at" clause trails a
+        // clause of the batter's, and it must add nothing to her own line.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-rr37bu1ieptkbzhp-20260813T111754Z.json")));
+
+        // Her four trips to the plate; the clause that retires her on the bases is not one.
+        Assert.Equal(4, Batting(derived, "Jill Albayati").AtBats);
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)

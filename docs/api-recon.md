@@ -669,6 +669,18 @@ turns up a new one, record it here — code comments cite these items by name.
     (advanced-then-caught-stealing, say) is already handled. The alternation that finds
     that trailing event is the set of clause-opening verbs rather than a catch-all, so a
     modifier like `advanced to second on a wild pitch` is still left alone.
+    The other half of "the guard is not a fix" arrived 2026-08-12 (`rr37bu1ieptkbzhp`,
+    #101): `Ashton Lansdell out at first ss to 2b.` and `Skylar Kaplan out at first 1b to
+    p.` are **batting** outs — an ordinary play, `event_type: out`, `is_hit: false` —
+    wearing the same `out at` clause a runner thrown out on the bases wears. The name guard
+    is right that no name spans `out at`; what it does not say is whose clause it is, so
+    both plays arrived at the pure-baserunning branch and the batter lost her AB and the
+    pitcher her BF (four discrepancies, all off by one, pairing batter with pitcher). The
+    discriminator is positional and on the play itself: a batting out is the **leading**
+    clause and its name equals `batter_name`, while a baserunning out **trails** a clause
+    of the batter's and names somebody else (`Andreanne Leblanc reached on a fielder's
+    choice; Jill Albayati out at third p to ss to 3b.`, same game). Expect the shape on
+    most game days — it is unremarkable baseball and had simply not been archived before.
 
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
