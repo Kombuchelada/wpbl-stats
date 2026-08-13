@@ -20,6 +20,15 @@
 # the one #48 asked for — would have purged the whole zone 1,440 times a day; see ADR-0007
 # and #94 for why. What replaces it is each response stating its own lifetime, and this
 # rule agreeing to be bound by it.
+#
+# Unlike the zone settings next door, deleting this block *does* put the zone back: a
+# ruleset is a real resource and destroying it returns HTML to `dynamic`, silently and
+# site-wide, with every page still politely declaring a freshness nothing reads. There is
+# no error and no test that fails; the tell is `cf-cache-status: DYNAMIC` on a page.
+#
+# Not applied at the time of writing (#48) — this ships with the rest of epic #93, and the
+# check on the day is `curl -sI https://wpblstats.com/` against the public hostname rather
+# than anything in the test suite, for the reason #71 taught.
 resource "cloudflare_ruleset" "cache" {
   zone_id     = cloudflare_zone.wpblstats.id
   name        = "Cache rules"
@@ -43,14 +52,21 @@ resource "cloudflare_ruleset" "cache" {
     # cache directives falls back to Cloudflare's default TTL rather than to not caching.
     # A cached health check reports the state of a container that may have died since —
     # and it is 15% of origin requests, so it is the one path here worth naming.
-    expression = "(http.request.uri.path.extension eq \"\" and not starts_with(http.request.uri.path, \"/health\"))"
+    #
+    # Lowercased first, because this has to exclude everything the origin *answers* and
+    # not everything it is asked in the spelling we expect: ASP.NET routing is
+    # case-insensitive, so /Health returns the same `ok` with the same absent header, and
+    # a case-sensitive predicate here would hand exactly that response to the default TTL.
+    expression = "(http.request.uri.path.extension eq \"\" and not starts_with(lower(http.request.uri.path), \"/health\"))"
 
     action = "set_cache_settings"
     action_parameters = {
-      # Eligible, not cached: what actually gets stored still depends on the response's
-      # own `Cache-Control`, which is the point. A page the site declares nothing about —
-      # an unrecognised path, a subject that does not exist — arrives here with no
-      # directives and no lifetime to inherit.
+      # Eligible, which is not the same as cached: how long anything is kept comes off the
+      # response's own `Cache-Control`, which is the point of the whole design. What
+      # eligibility does *not* mean is "cached only if the origin asked" — a response with
+      # no directives at all falls back to Cloudflare's default TTL, which is why /health
+      # is carved out of the expression above and why the non-200s below are pinned. Every
+      # other 200 on an extensionless path is a page, and every page declares itself (#95).
       #
       # The cache key is left at Cloudflare's default, which includes the query string, and
       # has to be: the leaderboards render `?sort=`, `?dir=` and `?players=` server-side,
@@ -78,8 +94,12 @@ resource "cloudflare_ruleset" "cache" {
         # player id cached at the edge would answer a real one at the same URL later, and
         # a 301 for a superseded box score is revocable (ADR-0006, #87). -1 is no-store.
         #
-        # Absorbing the scanner 404s at the edge — 2,606 over eight days, each one a full
-        # Blazor render — is #99's decision to make, not this rule's to pre-empt.
+        # This does decide something #99 will revisit, so it is deliberate rather than
+        # incidental: absorbing the scanner 404s at the edge — 2,606 over eight days, each
+        # one a full Blazor render — is what #99 wants, and this ships the conservative
+        # half of it. Forced eligibility means the alternative is not "uncached" but "cached
+        # for however long Cloudflare defaults to", which is not a number anyone chose for
+        # a 404. #99 widens it to one that was.
         status_code_ttl = [
           {
             status_code = 301

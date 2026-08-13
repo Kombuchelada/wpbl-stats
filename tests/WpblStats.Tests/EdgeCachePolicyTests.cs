@@ -12,7 +12,7 @@ namespace WpblStats.Tests;
 /// </summary>
 public sealed class EdgeCachePolicyTests
 {
-    private static readonly string Cache =
+    private static readonly string CacheTf =
         File.ReadAllText(Path.Combine(Repository.Root(), "terraform", "cache.tf"));
 
     /// <summary>
@@ -20,15 +20,15 @@ public sealed class EdgeCachePolicyTests
     /// Cloudflare will read it, with HCL's escaping taken back off.
     /// </summary>
     private static string Expression =>
-        Regex.Match(Cache, @"expression\s*=\s*""(.*)""").Groups[1].Value.Replace("\\\"", "\"");
+        Regex.Match(CacheTf, @"expression\s*=\s*""(.*)""").Groups[1].Value.Replace("\\\"", "\"");
 
     [Fact]
     public void HtmlIsMadeEligibleForCache()
     {
         // The Free plan does not cache HTML whatever the origin says, so the Cache-Control
         // the site now emits is inert until a rule marks these responses eligible.
-        Assert.Matches(@"phase\s*=\s*""http_request_cache_settings""", Cache);
-        Assert.Matches(@"cache\s*=\s*true", Cache);
+        Assert.Matches(@"phase\s*=\s*""http_request_cache_settings""", CacheTf);
+        Assert.Matches(@"cache\s*=\s*true", CacheTf);
     }
 
     [Fact]
@@ -37,9 +37,9 @@ public sealed class EdgeCachePolicyTests
         // The whole design is that the page computed its own lifetime from domain state
         // the edge cannot see. An override anywhere here replaces that answer with a
         // number someone typed, and the tiers stop widening by themselves in September.
-        Assert.Contains("mode = \"respect_origin\"", Cache);
-        Assert.DoesNotContain("override_origin", Cache);
-        Assert.DoesNotContain("bypass_by_default", Cache);
+        Assert.Contains("mode = \"respect_origin\"", CacheTf);
+        Assert.DoesNotContain("override_origin", CacheTf);
+        Assert.DoesNotContain("bypass_by_default", CacheTf);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class EdgeCachePolicyTests
     {
         // The five 522 bursts of 2026-08-06/07 were reader-visible only because there was
         // nothing cached to serve in the origin's place (ADR-0007).
-        Assert.Contains("disable_stale_while_updating = false", Cache);
+        Assert.Contains("disable_stale_while_updating = false", CacheTf);
     }
 
     [Fact]
@@ -57,14 +57,26 @@ public sealed class EdgeCachePolicyTests
         // a rule that makes it eligible anyway hands it to Cloudflare's default TTL. A
         // cached health check reports the state of a container that may have died since,
         // and it is 15% of origin requests (#99).
-        Assert.Contains("/health", Expression);
-        Assert.Contains("not starts_with(http.request.uri.path, \"/health\")", Expression);
+        // Lowercased, because the origin answers /Health with the same headerless `ok`:
+        // the predicate has to exclude what the route matches, not how it was typed.
+        Assert.Contains("not starts_with(lower(http.request.uri.path), \"/health\")", Expression);
+    }
+
+    [Fact]
+    public void TheRuleIsAboutExtensionlessPaths()
+    {
+        // Which is what the site's pages are and what nothing else it serves is: the
+        // sitemap, the favicons, the framework files and the scoped stylesheet all carry
+        // an extension, and all keep the caching they already had. Cloudflare's `matches`
+        // would say this more directly and is Business-and-above.
+        Assert.Contains("http.request.uri.path.extension eq \"\"", Expression);
     }
 
     /// <summary>
-    /// The rule matches extensionless paths, which is what the site's pages are and what
-    /// nothing else it serves is: the sitemap, the favicons, the framework files and the
-    /// scoped stylesheet all carry one, and all keep the caching they already had.
+    /// Every page the site declares a freshness for is one that rule reaches. The
+    /// extension is read with .NET's answer rather than Cloudflare's, which is an
+    /// approximation — close enough to catch a page route that grows a dot in it, which is
+    /// the way this would actually break.
     /// </summary>
     [Theory]
     [InlineData("/")]
@@ -77,7 +89,6 @@ public sealed class EdgeCachePolicyTests
     [InlineData("/teams/vhubhz8li07tmgq8")]
     public void EveryPathThatDeclaresAFreshnessIsOneTheRuleMatches(string path)
     {
-        Assert.Contains("http.request.uri.path.extension eq \"\"", Expression);
         Assert.NotEqual(PageSubjectKind.None, PageSubject.Of(path).Kind);
         Assert.Equal("", Path.GetExtension(path));
     }
@@ -87,6 +98,6 @@ public sealed class EdgeCachePolicyTests
     {
         // Ten Cache Rules per zone on the Free plan, checked 2026-08-13. The state-driven
         // design exists partly so this stays at one however many routes the site grows.
-        Assert.Single(Regex.Matches(Cache, @"^\s+action\s*=", RegexOptions.Multiline));
+        Assert.Single(Regex.Matches(CacheTf, @"^\s+action\s*=", RegexOptions.Multiline));
     }
 }
