@@ -131,6 +131,37 @@ public sealed class PageFreshnessHeaderTests(PostgresFixture postgres)
     }
 
     /// <summary>
+    /// The schedule index turns a game Final on its own clock, ahead of the box score
+    /// behind it. Settling is a claim about the league, but the page is a claim about what
+    /// the site holds — and what it holds until the box score lands is an empty one.
+    /// </summary>
+    [Fact]
+    public async Task AGameWhoseBoxscoreHasNotArrivedIsNotSettled()
+    {
+        await using var site = await StartIngestedAsync(postgres);
+        var unread = await site.QueryAsync(db => db.Games.AsNoTracking()
+            .Where(g => g.Status.StartsWith("Final") && g.BoxscoreSnapshotKey == null)
+            .Select(g => g.ProviderId).FirstAsync());
+
+        Assert.Equal(FreshnessTier.Live, await TierAsync(site, $"/games/{unread}"));
+    }
+
+    /// <summary>
+    /// A suspended game is finished on a later date (#49), and we do not know whether the
+    /// provider clears the flag when it is. Over-excluding costs a short lifetime; guessing
+    /// the other way would settle a game still being played.
+    /// </summary>
+    [Fact]
+    public async Task ASuspendedGameIsNotSettled()
+    {
+        await using var site = await StartIngestedAsync(postgres);
+        await site.ExecuteAsync(async db =>
+            (await db.Games.SingleAsync(g => g.ProviderId == SettledGameId)).IsSuspended = true);
+
+        Assert.Equal(FreshnessTier.Live, await TierAsync(site, $"/games/{SettledGameId}"));
+    }
+
+    /// <summary>
     /// A quarantined game is one the site is waiting on a corrected snapshot for, so it is
     /// not settled however final the league says it is.
     /// </summary>
@@ -158,7 +189,11 @@ public sealed class PageFreshnessHeaderTests(PostgresFixture postgres)
         await site.ExecuteAsync(async db =>
         {
             foreach (var game in await db.Games.ToListAsync())
+            {
                 game.Status = "Final";
+                // The site has to have read them, not only the league to have played them.
+                game.BoxscoreSnapshotKey ??= $"rest/boxscores/{game.ProviderId}-final.json";
+            }
         });
 
         foreach (var path in new[]

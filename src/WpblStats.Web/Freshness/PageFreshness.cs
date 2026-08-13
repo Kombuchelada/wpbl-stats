@@ -67,7 +67,15 @@ public readonly record struct PageFreshness(FreshnessTier Tier)
     /// <para>
     /// The destination recorded in ADR-0007 is a day for <see cref="FreshnessTier.SettledThisSeason"/>
     /// and a year for <see cref="FreshnessTier.SettledSeasonOver"/>. Widening is one edit
-    /// per line here.
+    /// per line here, and two things have to be true first. The <c>Age</c> header, per the
+    /// ADR. And the layout's footer notice, which counts quarantined games across the whole
+    /// league on every page there is: a settled box score is on
+    /// <see cref="FreshnessTier.SettledThisSeason"/> while that count can still move, so
+    /// widening that tier stales the footer of a page whose own numbers are right. It is
+    /// invisible at a minute and would be a day's wrong count at the destination.
+    /// <see cref="FreshnessTier.Copy"/> has it too, for the same reason and with nothing
+    /// but a deploy to correct it. <see cref="FreshnessTier.SettledSeasonOver"/> does not —
+    /// a new quarantine unsettles the season that put a page on that tier.
     /// </para>
     /// </summary>
     private static readonly IReadOnlyDictionary<FreshnessTier, TimeSpan> EdgeTtls =

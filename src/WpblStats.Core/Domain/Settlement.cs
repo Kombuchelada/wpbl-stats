@@ -10,17 +10,21 @@ public static class Settlement
     /// <summary>
     /// A game is settled when the league has finished with it. Quarantine excludes a game
     /// that reads Final: a quarantined game is one the site is waiting on a corrected
-    /// snapshot for, so its numbers are expected to change and its page is not settled.
+    /// snapshot for, so its numbers are expected to change.
     /// </summary>
     /// <remarks>
-    /// Suspension is not a separate condition because the status already carries it — a
-    /// game suspended mid-play does not read "Final" until the day it is finished (#49).
-    /// Settling stays revocable regardless, which is why nothing downstream may treat this
-    /// as permanent.
+    /// Suspension excludes it too, and deliberately over-excludes. How the provider
+    /// represents a game finished on a later date is exactly what #49 is open about — we do
+    /// not know whether the flag is cleared when the game is completed, so a resumed game
+    /// may carry it for ever and never be called settled here. That costs a short lifetime
+    /// on a handful of pages; guessing the other way would call a game settled while it was
+    /// still being played. Settling is revocable regardless (CONTEXT.md), so nothing
+    /// downstream may treat this as permanent.
     /// </remarks>
-    public static bool IsSettled(string status, bool isQuarantined) =>
-        GameStatus.IsFinal(status) && !isQuarantined;
+    public static bool IsSettled(string status, bool isQuarantined, bool isSuspended) =>
+        GameStatus.IsFinal(status) && !isQuarantined && !isSuspended;
 
-    /// <inheritdoc cref="IsSettled(string, bool)"/>
-    public static bool IsSettled(Game game) => IsSettled(game.Status, game.IsQuarantined);
+    /// <inheritdoc cref="IsSettled(string, bool, bool)"/>
+    public static bool IsSettled(Game game) =>
+        IsSettled(game.Status, game.IsQuarantined, game.IsSuspended);
 }

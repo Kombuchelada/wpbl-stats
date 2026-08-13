@@ -32,15 +32,13 @@ public sealed class PageFreshnessSource(WpblDbContext db)
 
             case PageSubjectKind.Game:
             {
-                var game = await db.Games.AsNoTracking()
-                    .Where(g => g.ProviderId == subject.ProviderId)
-                    .Select(g => new { g.SeasonId, g.Status, Quarantined = g.QuarantineReasons.Count > 0 })
+                var game = await Settledness(db.Games.Where(g => g.ProviderId == subject.ProviderId))
                     .SingleOrDefaultAsync(cancellationToken);
                 if (game is null)
                     return null;
 
                 return PageFreshness.Of(subject, new SettlementState(
-                    SubjectSettled: Settlement.IsSettled(game.Status, game.Quarantined),
+                    SubjectSettled: game.Settled,
                     SeasonSettled: await AllSettledAsync(
                         db.Games.Where(g => g.SeasonId == game.SeasonId), cancellationToken)));
             }
@@ -94,17 +92,41 @@ public sealed class PageFreshnessSource(WpblDbContext db)
     private static async Task<bool> AllSettledAsync(
         IQueryable<Game> games, CancellationToken cancellationToken)
     {
-        // Superseded entries are excluded because they are not games — nothing renders
-        // them, and the game that was actually played is in the same set (ADR-0006).
-        //
-        // The statuses come back rather than being filtered in SQL so that settledness is
-        // decided by the one predicate that defines it, in Settlement. A season is around
-        // forty rows of two small columns, and this runs behind the output cache.
-        var statuses = await games.AsNoTracking()
-            .Where(g => g.SupersededByGameId == null)
-            .Select(g => new { g.Status, Quarantined = g.QuarantineReasons.Count > 0 })
-            .ToListAsync(cancellationToken);
+        var settledness = await Settledness(games).ToListAsync(cancellationToken);
 
-        return statuses.Count > 0 && statuses.All(g => Settlement.IsSettled(g.Status, g.Quarantined));
+        return settledness.Count > 0 && settledness.All(game => game.Settled);
+    }
+
+    /// <summary>
+    /// Each game's settledness, decided in memory so that the one predicate defining it
+    /// decides it. A season is around forty rows of four small columns, and this runs
+    /// behind the output cache.
+    /// </summary>
+    /// <remarks>
+    /// Superseded entries are excluded because they are not games — nothing renders them,
+    /// and the game that was actually played is in the same set (ADR-0006).
+    /// </remarks>
+    private static IQueryable<GameSettledness> Settledness(IQueryable<Game> games) =>
+        games.AsNoTracking()
+            .Where(g => g.SupersededByGameId == null)
+            .Select(g => new GameSettledness(
+                g.Status,
+                g.QuarantineReasons.Count > 0,
+                g.IsSuspended,
+                g.BoxscoreSnapshotKey != null,
+                g.SeasonId));
+
+    /// <param name="BoxscoreRead">
+    /// Whether the site holds this game's box score. Settledness is a claim about the
+    /// league's business being finished (CONTEXT.md) and says nothing about the site having
+    /// finished reading — but a page's freshness is about the page, and the schedule index
+    /// turns a game Final on its own clock, minutes to hours before the box score behind it
+    /// is ingested (ADR-0003). Without this, an empty box score would be declared settled.
+    /// </param>
+    private sealed record GameSettledness(
+        string Status, bool Quarantined, bool Suspended, bool BoxscoreRead, int SeasonId)
+    {
+        public bool Settled =>
+            BoxscoreRead && Settlement.IsSettled(Status, Quarantined, Suspended);
     }
 }
