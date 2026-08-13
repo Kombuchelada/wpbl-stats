@@ -29,8 +29,8 @@ resource "cloudflare_zone_setting" "email_obfuscation" {
   value      = "off"
 }
 
-# The managed robots.txt, displaced rather than turned off -- and deliberately, which is
-# why it is written down here rather than only discovered later.
+# The managed robots.txt, turned off -- which is not what this note said when #97 wrote
+# it, and the correction is the point of keeping it here.
 #
 # This zone was serving a Cloudflare-injected /robots.txt: 1,248 bytes of Content Signals
 # Policy boilerplate that was entirely comments -- no `User-agent`, no `Allow`, no
@@ -39,11 +39,22 @@ resource "cloudflare_zone_setting" "email_obfuscation" {
 # shape of problem as the obfuscation above (#71): a Cloudflare default silently deciding
 # what the outside world saw.
 #
-# The remedy is not a setting. Cloudflare injects that file only while the origin has none,
-# so the origin now answers /robots.txt itself (Program.cs, #97) -- reviewable and tested
-# like any other route, carrying the `Sitemap:` line and the crawler position #97 decided.
-# Ours returning 200 is what displaces theirs. There is no Terraform resource here to
-# match, only this note.
+# The origin answers /robots.txt itself (Program.cs, #97) -- reviewable and tested like any
+# other route, carrying the `Sitemap:` line and the crawler position #97 decided. But that
+# is only half of it, and #97 believed it was the whole: it recorded that Cloudflare injects
+# the file only while the origin has none, so ours returning 200 would displace theirs.
+# It does not. The deploy on 2026-08-13 shipped ours and theirs kept winning -- still 1,248
+# bytes at the public hostname, minutes later (#112).
+#
+# The remedy was a setting after all: Security -> Settings, filtered by Bot traffic, the
+# robots.txt toggle off. It is not exposed on the API -- `managed_robots_txt` and
+# `ai_crawl_control` both answer "Undefined zone setting", and the /ai-crawl-control routes
+# 7003 -- so there is no Terraform resource here to match, only this note and the wizard at
+# scripts/wizard-edge-cache.sh that walks the toggle and verifies the outcome.
+#
+# Cloudflare has shipped that toggle under two labels ("Instruct AI bot traffic with
+# robots.txt" and "Set your preference to block training in robots.txt"), so the check
+# below is what settles it, not the wording in the dashboard.
 #
 # So the check on the day is against the public hostname, not the origin and not the test
 # suite (#71) -- and it has to discriminate three outcomes, not two, because ours can also
