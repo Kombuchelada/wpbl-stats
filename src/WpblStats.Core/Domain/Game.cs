@@ -118,6 +118,7 @@ public class Game
     /// Null only for rows ingested before provenance was recorded; every ingest since
     /// stamps it (issue #17).
     /// </summary>
+    [Provenance]
     public string? GamesIndexSnapshotKey { get; set; }
 
     /// <summary>
@@ -127,6 +128,7 @@ public class Game
     /// is the provenance of every number the game contributes to the site. Null until a
     /// boxscore has been ingested.
     /// </summary>
+    [Provenance]
     public string? BoxscoreSnapshotKey { get; set; }
 
     public int HomeScore { get; set; }

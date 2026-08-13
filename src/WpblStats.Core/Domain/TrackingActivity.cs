@@ -96,5 +96,6 @@ public class TrackingActivity
     /// rather than per game: rows outlive the game's <see cref="Game.BoxscoreSnapshotKey"/>
     /// once the cap rolls their activity off the list.
     /// </summary>
+    [Provenance]
     public string SnapshotKey { get; set; } = "";
 }

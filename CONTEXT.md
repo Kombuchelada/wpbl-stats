@@ -196,5 +196,9 @@ decorate a player, a team, a venue or a game rather than rewriting a game's rows
 league game record is the near miss: it is game-scoped, but what it writes are facts
 *about* the fixture — when it starts, where it is played, where to buy a ticket — that no
 boxscore snapshot has ever held, so stamping it with a game's key would claim a
-provenance it does not have (#76).
+provenance it does not have (#76). Provenance says where a number came from, never what
+the number is, so a column carrying it is marked `[Provenance]` and excluded from the data
+version's change check: capture stamps a fresh key every poll, and counting that as a
+change advanced the version — and flushed every cached page — once a minute whether or not
+the league was playing (#94, ADR-0007).
 _Avoid_: source, lineage, audit trail

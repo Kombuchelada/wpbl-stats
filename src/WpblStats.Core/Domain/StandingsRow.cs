@@ -48,5 +48,6 @@ public class StandingsRow
     public DateTimeOffset? SourceThrough { get; set; }
 
     /// <summary>The Archive key this row's values were read from (CONTEXT.md, "Provenance").</summary>
+    [Provenance]
     public string SnapshotKey { get; set; } = "";
 }
