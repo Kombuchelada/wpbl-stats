@@ -29,6 +29,22 @@ edit the source and rerun `media/tools/build_favicon.py` rather than touching th
 players, no logos or cap monograms, check the mix across the whole set) and the settings
 and dead ends that cost generations to find.
 
+### Hosting it
+
+**Any session that changes what the site renders ends with the site online.** Don't ask
+first and don't wait to be told — run `./scripts/dev-site.sh up` as part of finishing the
+work, and put the tailnet URL it prints in the closing report. The point of the work is
+looking at it, usually from another device, and being asked "shall I?" every time is the
+friction the script was written to remove (issue #90).
+
+"Changes what the site renders" is the test: pages, components, CSS, rendering, ingest,
+the data model. Not CI, deploy scripts, docs, or terraform — those end with the stack
+however they found it.
+
+The site is then deliberately left running, which is the one exception to `land`'s sweep
+of running infrastructure. See `.claude/skills/host/SKILL.md` for the rest, including the
+`save` step that keeps the next stand-up at 40 seconds.
+
 ### Provider quirks
 
 Facts and edge cases about the Presto feed live in `docs/api-recon.md` § "Data quality
