@@ -131,6 +131,15 @@ that settling is **revocable** — a suspended game can be finished on a later d
 fixture can turn out to have been two games — so nothing may treat it as permanent.
 _Avoid_: final (that is the provider's status string for one game, not this), closed, archived, historic
 
+**Freshness**:
+How long a page may be reused, which the page itself declares — the minimum over everything
+it draws on, so a box score follows its own game and a leaderboard follows the whole league.
+It is stated as a tier rather than a number of seconds, because what a tier is worth is a
+tuning decision and what tier a page is on is a fact about the league (ADR-0007). The
+browser's share of it never scales with the tier: settling is revocable, and that cache
+cannot be reached to correct it.
+_Avoid_: TTL (that is one tier's value, not the thing), cache lifetime, staleness
+
 **Family hue**:
 The colour that codes one stat family wherever that family appears. A family hue exists
 to orient, not decorate — it never paints the data itself, which stays neutral.

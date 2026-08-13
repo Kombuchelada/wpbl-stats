@@ -5,6 +5,7 @@ using WpblStats.Data;
 using WpblStats.Ingest;
 using WpblStats.Web;
 using WpblStats.Web.Components;
+using WpblStats.Web.Freshness;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,6 +32,10 @@ builder.Services.AddOutputCache(options =>
             return new KeyValuePair<string, string>("data-version", version.ToString());
         }));
 });
+
+// Each page states how long it may be reused, computed from the domain state behind it,
+// so the edge can cache HTML without anything having to purge it (ADR-0007).
+builder.Services.AddScoped<PageFreshnessSource>();
 
 // In production the site sits behind two proxies — Cloudflare's edge and Caddy — and
 // sees plain HTTP on the compose network (ADR-0002). Canonical links, Open Graph URLs and
@@ -68,6 +73,10 @@ app.UseAntiforgery();
 app.UseOutputCache();
 
 app.UseSupersededBoxscoreRedirect();
+
+// After the redirect, so a box score the provider abandoned is answered without paying
+// for a freshness it will never use; behind the output cache, so a hit doesn't either.
+app.UsePageFreshness();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>();
