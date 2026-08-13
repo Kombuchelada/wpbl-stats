@@ -121,6 +121,16 @@ Where two teams are level the provider says so (`tied`) and repeats the rank; th
 has published no tiebreaker to settle them, and neither does this site.
 _Avoid_: league table, records
 
+**Settled**:
+Of a game, that its result can no longer change; of anything derived from games — a player's
+season line, a leaderboard — that every game it draws on is settled. It is a claim about the
+league's business being finished, not about the site having finished reading: a game the site
+has not yet ingested is still settled if it is over. The whole of a completed season is
+settled; a season in progress settles one game at a time, and a leaderboard not at all. Note
+that settling is **revocable** — a suspended game can be finished on a later date, and a
+fixture can turn out to have been two games — so nothing may treat it as permanent.
+_Avoid_: final (that is the provider's status string for one game, not this), closed, archived, historic
+
 **Family hue**:
 The colour that codes one stat family wherever that family appears. A family hue exists
 to orient, not decorate — it never paints the data itself, which stays neutral.

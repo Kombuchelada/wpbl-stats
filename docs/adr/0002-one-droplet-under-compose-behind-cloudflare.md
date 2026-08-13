@@ -39,6 +39,12 @@ re-architecture, until roughly the $96/mo rung.
 decoration: the edge cache is the scaling story for reference pages, and the proxy layer is
 the DDoS story for the origin.
 
+> The edge-cache half of that sentence was aspirational when this was written, and stayed
+> that way through cutover: measured over the first eight days live, 95% of HTML reached the
+> edge as `dynamic` and was never cached (#48). ADR-0007 is what makes it true, and records
+> why the obvious mechanism — purging on the data version — turned out to be unusable. The
+> topology decided here is unaffected.
+
 **TLS is Full (strict)** — a 15-year Cloudflare Origin CA certificate terminated by Caddy
 on the box. The origin is never plaintext, and the certificate never needs renewing on a
 box whose port 443 isn't reachable from the public internet.

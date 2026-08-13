@@ -34,7 +34,11 @@ question belongs to which source, so that is the first section rather than the l
   fetched CSS or JS" breaks because the edge answers those from cache, so a genuine
   first-time visitor reaches this log looking exactly like a one-shot scraper.
 - **How many were people?** The `/cdn-cgi/rum` beacon is terminated at the edge and will
-  never appear in this file. It remains the honest human count.
+  never appear in this file. It remains the honest human count — with one correction
+  measured 2026-08-13: **about 10% of beacon requests answer `404` rather than `204`**,
+  steady on every day since launch rather than a regression, so a beacon-derived human
+  count is a slight *undercount*. Treat it as a floor, which is the direction that keeps
+  the conclusion safe.
 - **What was turned away?** Anything blocked, challenged or rate-limited died at the edge.
   This log systematically *undercounts* hostile traffic.
 - **What happened when we were down?** The `522`s are, by definition, requests that never
@@ -217,9 +221,20 @@ Working on Free: `clientAsn`, `clientASNDescription`, `cacheStatus`, `originResp
 Denied on Free: `botScore`, `ja3Hash`, `ja4`, `clientRefererHost`, `edgeTimeToFirstByteMs`,
 `edgeResponseContentTypeName`.
 
-Two traps that have cost time: the **1-day query span** means multi-day comparisons need
+Four traps that have cost time. The **1-day query span** means multi-day comparisons need
 one call per day, and **`limit: 50` truncates exactly the long tail of one-shot IPs** that
 most traffic questions are about — use `limit: 10000`.
+
+The other two both surface as errors that read like something else:
+
+- **`sampleInterval` is not a field on `httpRequestsAdaptive`.** Asking for it fails the
+  whole query with `unknown field "sampleInterval"` rather than omitting it. The adaptive
+  datasets *are* sampled, so wanting the sample rate is the natural instinct; it is not
+  available here, and an exact count quoted from raw carries that caveat unresolved.
+- **`datetime_lt` needs a zero-padded day.** A day-at-a-time loop that computes the next
+  day arithmetically yields `2026-08-7`, and the API rejects it as
+  `datetime_lt: not an iso8601 time` — which reads as a malformed *timestamp* rather than
+  a malformed *date*, and sends you looking at the wrong end of the string.
 
 **Cloudflare's "unique visitors" is unique IPs.** It is not a count of people, and cellular
 addresses rotate. The honest human count is still the RUM beacon.
