@@ -38,13 +38,25 @@ public sealed class ArchiveIngestJob(
 
     private IArchiveStore _store = null!;
 
+    /// <summary>
+    /// Whether the first drain has finished. Until it has, quarantine changes are not
+    /// reported: a rebuilt droplet replays the whole Archive, and every game that ever
+    /// failed to reconcile would transition in — and often back out — as its snapshots go
+    /// by, mailing about a season's worth of history that has long since resolved. The
+    /// switch is instead synced once to the real state the moment the drain ends, which
+    /// says the same thing in one ping and cannot miss a quarantine that arrived during it.
+    /// </summary>
+    private bool _caughtUp;
+
+    /// <summary>Whether the startup sync below has actually landed; retried until it has.</summary>
+    private bool _quarantineSynced;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _store = archiveStore ?? ArchiveStoreFactory.Create(configuration);
         var pollInterval = TimeSpan.FromSeconds(configuration.GetValue("Archive:PollSeconds", 60));
 
         var ledgerLoaded = false;
-        var caughtUp = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -87,13 +99,20 @@ public sealed class ArchiveIngestJob(
                 ingested += await IngestNewSnapshotsAsync(
                     "wp/games/", IngestLeagueGameSnapshotAsync, stoppingToken);
 
-                if (!caughtUp)
+                if (!_caughtUp)
                 {
                     // Approximate by design: capture keeps appending while we catch up,
                     // so "caught up" means "drained everything the first scan saw".
-                    caughtUp = true;
+                    _caughtUp = true;
                     logger.LogInformation("Caught up with the archive: {Count} snapshots ingested on startup", ingested);
                 }
+
+                // Its own flag rather than the one above, so a sync that fails on a blip
+                // during container start is retried next poll. Sharing _caughtUp would
+                // leave the switch green over a real quarantine for the life of the
+                // process: the games it would have named never transition again.
+                if (!_quarantineSynced)
+                    _quarantineSynced = await SyncQuarantineSwitchAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -206,10 +225,41 @@ public sealed class ArchiveIngestJob(
         await using var scope = services.CreateAsyncScope();
         await new BoxscoreIngestor(
                 scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
-                scope.ServiceProvider.GetRequiredService<ILogger<BoxscoreIngestor>>())
+                scope.ServiceProvider.GetRequiredService<ILogger<BoxscoreIngestor>>(),
+                _caughtUp ? scope.ServiceProvider.GetService<IQuarantineSwitch>() : null)
             .IngestAsync(payload, key, cancellationToken);
 
         return $"game {payload.GameId}";
+    }
+
+    /// <summary>
+    /// States the current quarantine to the switch once the startup drain has finished,
+    /// so a process that came up to a condition it never saw arrive still reports it.
+    /// Free when nothing changed: healthchecks.io notifies on a change of status, so
+    /// re-asserting a switch that is already red mails nobody.
+    /// </summary>
+    /// <returns>Whether it landed, and so whether the next cycle can stop trying.</returns>
+    private async Task<bool> SyncQuarantineSwitchAsync(CancellationToken cancellationToken)
+    {
+        var quarantineSwitch = services.GetService<IQuarantineSwitch>();
+        if (quarantineSwitch is null)
+            return true;
+
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
+            return await quarantineSwitch.ReportAsync(
+                await QuarantineState.CurrentAsync(db, cancellationToken), cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Contained here rather than at the loop boundary: this runs in the cycle that
+            // finished the drain, and a failed sync must not read as a failed ingest of
+            // everything that cycle actually landed.
+            logger.LogWarning(ex, "Could not sync the quarantine switch after catching up — retrying next poll");
+            return false;
+        }
     }
 
     private async Task<string> IngestStandingsSnapshotAsync(string key, CancellationToken cancellationToken)

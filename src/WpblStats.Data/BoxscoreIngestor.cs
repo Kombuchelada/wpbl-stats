@@ -13,8 +13,20 @@ namespace WpblStats.Data;
 /// never regresses it. The newest snapshot wins wholesale: lines it no longer contains are
 /// deleted, so post-hoc corrections replace stale rows instead of leaving them behind.
 /// </summary>
-public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>? logger = null)
+/// <param name="quarantineSwitch">
+/// Told when a game enters or leaves quarantine. Optional, and absent by default: a
+/// caller with nobody watching it — a test, a local run, the startup catch-up that would
+/// otherwise re-announce a whole replayed archive — passes nothing and pings nothing.
+/// </param>
+public sealed class BoxscoreIngestor(
+    WpblDbContext db, ILogger<BoxscoreIngestor>? logger = null, IQuarantineSwitch? quarantineSwitch = null)
 {
+    /// <summary>
+    /// Set when this snapshot moved the game into or out of quarantine, so the switch is
+    /// told about a change rather than about every hourly re-ingest of a final game.
+    /// </summary>
+    private bool _quarantineChanged;
+
     /// <param name="snapshotKey">
     /// The Archive key the payload was read from. Because the newest snapshot wins
     /// wholesale, stamping it on the game makes it the provenance of every row this
@@ -84,6 +96,38 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         // Aggregates always reflect the stored derived lines — including a quarantine
         // or a regression that just removed some.
         await new SeasonAggregator(db).RecomputeAsync(cancellationToken);
+
+        await ReportQuarantineChangeAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Tells the switch what is quarantined now, after the change is committed — never
+    /// before, because an alert naming a game a rolled-back transaction never quarantined
+    /// is worse than no alert. Read from the database rather than assembled here for the
+    /// same reason: what the site shows is what the alert should name.
+    /// </summary>
+    private async Task ReportQuarantineChangeAsync(CancellationToken cancellationToken)
+    {
+        if (!_quarantineChanged || quarantineSwitch is null)
+            return;
+
+        try
+        {
+            await quarantineSwitch.ReportAsync(await QuarantineState.CurrentAsync(db, cancellationToken), cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // The switch swallows its own ping failures; this catches everything around
+            // one. A notification must never cost a snapshot: the rows are already
+            // committed, and throwing here would replay an ingest that succeeded.
+            //
+            // Cancellation is caught too, unlike everywhere else in this class. The caller
+            // marks the snapshot ingested *after* this returns, so a shutdown landing in
+            // the middle of a ping would otherwise commit the rows and skip the ledger
+            // mark — and this call widened that window from EF work to an HTTP timeout.
+            // A ping lost to a restart is the cheaper half of that trade by a wide margin.
+            logger?.LogWarning(ex, "Could not report a quarantine change to the switch");
+        }
     }
 
     /// <summary>
@@ -98,16 +142,16 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         Game game, BoxscorePayload payload, Dictionary<string, Player> players, string snapshotKey,
         CancellationToken cancellationToken)
     {
+        // Read before the assignments below overwrite it: what is worth logging — and
+        // worth telling the switch about — is the *transition*, not the state. A final
+        // game is re-ingested on every snapshot the reconciliation watch takes — hourly,
+        // for as many days as Capture__ReconciliationDays — so reporting the state would
+        // repeat one quarantine a few hundred times and bury the night it happened.
+        var wasQuarantined = game.IsQuarantined;
+
         DerivedGame? derived = null;
         if (GameStatus.IsFinal(payload.GameStatus))
         {
-            // Read before the assignment below overwrites it: what is worth logging is
-            // the *transition*, not the state. A final game is re-ingested on every
-            // snapshot the reconciliation watch takes — hourly, for as many days as
-            // Capture__ReconciliationDays — so logging the state would repeat one
-            // quarantine a few hundred times and bury the night it happened.
-            var wasQuarantined = game.IsQuarantined;
-
             var report = Reconciliation.Reconcile(payload);
             game.QuarantineReasons = report.Discrepancies.Select(d => d.Description).ToList();
             derived = report.Publishable;
@@ -125,8 +169,12 @@ public sealed class BoxscoreIngestor(WpblDbContext db, ILogger<BoxscoreIngestor>
         }
         else
         {
+            // A final game the provider has un-finalised: rare, but it lifts a quarantine
+            // as surely as a corrected snapshot does, and the switch has to hear about it.
             game.QuarantineReasons = [];
         }
+
+        _quarantineChanged = game.IsQuarantined != wasQuarantined;
 
         var battingLines = await db.DerivedBattingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
             .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);

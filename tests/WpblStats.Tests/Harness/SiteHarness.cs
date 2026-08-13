@@ -138,11 +138,15 @@ public sealed class SiteHarness : IAsyncDisposable
     {
         var payload = BoxscorePayload.Parse(await ReadFixtureAsync(fixtureFileName));
 
-        // With the host's own logger, not the null default: what this ingestor logs —
-        // a quarantine arriving, a quarantine lifting — is behaviour, and a test can
-        // only assert on it if the lines reach ServerLogCapture like they do in production.
+        // With the host's own logger and its own quarantine switch, not the null defaults:
+        // what this ingestor logs — a quarantine arriving, a quarantine lifting — is
+        // behaviour, and a test can only assert on it if the lines reach ServerLogCapture
+        // and the pings reach the registered switch like they do in production.
         await IngestAsync((db, services) =>
-            new BoxscoreIngestor(db, services.GetRequiredService<ILogger<BoxscoreIngestor>>())
+            new BoxscoreIngestor(
+                    db,
+                    services.GetRequiredService<ILogger<BoxscoreIngestor>>(),
+                    services.GetService<IQuarantineSwitch>())
                 .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
     }
 

@@ -1,9 +1,9 @@
 # What watches what
 
-Seven things can fail quietly enough that nobody would notice for days: the site, capture,
-the nightly database dump, the nightly Archive pull, a game that will never reconcile, the
-disk, and the CPU. Each has exactly one watcher, and every watcher is outside the thing it
-watches.
+Eight things can fail quietly enough that nobody would notice for days: the site, capture,
+the nightly database dump, the nightly Archive pull, a game that has just stopped
+reconciling, a game that will never reconcile, the disk, and the CPU. Each has exactly one
+watcher, and every watcher but one is outside the thing it watches.
 
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
@@ -11,13 +11,16 @@ watches.
 | Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | healthchecks.io, on silence |
 | The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | healthchecks.io, on silence |
 | The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
+| A game has become quarantined | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** |
 | A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | healthchecks.io, on silence **or on a finding** |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
 
-The fifth is the only one that alerts on something it *found* rather than only on silence;
-[its own section](#the-reconciliation-sweep-is-the-one-watcher-with-something-to-say)
-explains why it earns the exception.
+The fifth and sixth are the only ones that alert on something they *found* rather than only
+on silence, and the fifth is also the only watcher inside the thing it watches. Each has
+its own section below: [the quarantine
+switch](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose) and [the reconciliation
+sweep](#the-reconciliation-sweep-has-something-to-say-too).
 
 The two DO alerts are Terraform's ([`terraform/monitoring.tf`](../terraform/monitoring.tf))
 and are live. They go to the DigitalOcean account's own email, because the API refuses any
@@ -29,11 +32,12 @@ DigitalOcean first, then `TF_VAR_alert_email`.
 The deciding argument for healthchecks.io was not its free tier but that it is open
 source and self-hostable. This is a watcher for a system meant to run unattended for
 years, and every free tier eventually gets squeezed; if the hosted one changes terms, the
-ping URLs are the only thing a move touches. The free tier being sufficient (four checks
+ping URLs are the only thing a move touches. The free tier being sufficient (five checks
 against a limit of twenty) is convenience, not the reason.
 
 The rest of the shortlist, for whoever revisits this: **Dead Man's Snitch** is the closest
-in spirit but its free tier is one snitch, so three checks is paid from day one. **Cronitor**
+in spirit but its free tier is one snitch, so every check past the first is paid from day
+one. **Cronitor**
 is a good product with no self-host escape hatch and a `?state=` convention that would mean
 editing the scripts to gain nothing. **Uptime Kuma** self-hosted on Homelab is ruled out on
 principle, not price: a watcher must live outside the thing it watches, and Homelab watching
@@ -42,7 +46,7 @@ have reported it.
 
 **The uptime monitor is deliberately on a different vendor**, and this is the part that
 looks like an oversight and is not. Better Stack and UptimeRobot both do heartbeats *and*
-inbound probing, so one account could hold all seven watchers — and then that vendor's
+inbound probing, so one account could hold all eight watchers — and then that vendor's
 outage, or a lost login, blinds every watcher at once, silently, which is the precise
 failure this whole file exists to prevent. Split across two, a vendor failure degrades
 coverage instead of removing it. Consolidating them later would be a downgrade wearing the
@@ -60,19 +64,77 @@ That is also why the scripts ping success only after verifying: a `pg_dump` that
 an unreadable file, or a pull that transferred nothing it could check, is a job that has
 not done its work, and it stays quiet.
 
-## The reconciliation sweep is the one watcher with something to say
+## The quarantine switch is inside the thing it watches, on purpose
+
+`Monitoring__QuarantineSwitchUrl` in `/etc/wpbl/wpbl.env`, switch **wpbl quarantine**,
+pinged by `BoxscoreIngestor` in the web process (issue #103). It breaks the rule stated at
+the top of this file, and the exception is narrow enough to be worth stating precisely.
+
+The rule exists because a watcher inside the thing it watches cannot report that thing
+dying — a dead process pings nothing, and nobody hears the silence. That is a rule about
+detecting **silence**, and silence here is already covered twice over: capture's dead-man's
+switch notices a stalled feed within fifteen minutes, and the 05:00 sweep notices an ingest
+that has stopped producing. This switch only ever has something to *say*. There is nothing
+it could be moved outside to hear better, because the fact it reports — a game crossing
+from reconciling to not — exists nowhere but in the ingestor that just computed it. A
+watcher outside would have to poll the database for a state and would then face exactly the
+problem the next paragraph solves.
+
+**It reports the transition, not the state.** A final game is re-ingested hourly for
+`Capture__ReconciliationDays`; a switch pinged on the state would mail a few hundred times
+about one game, which is how an alert gets filtered. So it pings on the change, in either
+direction — a game entering quarantine turns the switch red, a game reconciling turns it
+green — and the body of the ping names every game currently holding lines back, with its
+cause and its links. Not just the one that changed: with two quarantined and one lifting,
+the switch stays red and has to say which game it is still red about.
+
+**The second game is the trap, and the re-arm is the answer.** healthchecks.io notifies on
+a change of *status*, not on a ping — so a second `/fail` while the check is already down
+mails nobody. Taken naively, that means one game quarantining on Monday silences every game
+that quarantines after it: the ping body would name them and nobody would ever receive the
+body. So when the web process sees a game join a set that already had one in it, the switch
+is **re-armed** — pinged green, then immediately red again — which costs a pair of emails
+and makes the second game as loud as the first. The green one says in its body that nothing
+was resolved, so the pair reads as one event rather than as a switch that flapped. A set
+that only shrinks re-pings `/fail` plainly: still red, nothing new to say.
+
+Re-arming needs to know whether a game is *new*, which is a question only the running
+process can answer, so it is remembered in memory and never re-armed from a cold start.
+That is deliberate: it keeps a deploy during a live quarantine silent, at the cost of one
+case — a game quarantining while the web process is down, alongside another that was
+already quarantined, arrives without its own email. The nightly sweep is the backstop for
+that, and the site's footer never stopped counting.
+
+**The startup sync, and why the drain is silent.** A process that came up to a quarantine
+it never saw arrive would otherwise never report it, so the ingest job states the current
+state once, the moment its first drain finishes — and retries it each poll until it lands,
+because a sync lost to a blip during container start would leave the switch green over a
+real quarantine for the life of the process. The drain itself reports nothing: a rebuilt
+droplet replays the whole Archive, and every game that ever failed to reconcile would
+transition in — and often back out — as its snapshots went by. One ping at the end says the
+same thing without the storm.
+
+**This is not a health signal, and must not become one.** A quarantined game does not mean
+the site is unhealthy: it is up, serving correctly, and `/quarantine` is a working page
+about it. Wiring that state into `/health` would make UptimeRobot mail "the site is down"
+for a condition that usually heals itself within hours, without naming the game — see [the
+section on `/health`](#the-uptime-monitor-probes-health-not-) for why that endpoint stays
+shallow.
+
+## The reconciliation sweep has something to say too
 
 `scripts/reconciliation-check.sh`, 05:00 UTC nightly from root's crontab on the droplet,
-switch **wpbl reconciliation**. It is the exception to the rule above, and the exception is
-narrow enough to be worth stating precisely.
+switch **wpbl reconciliation**. It is the second watcher with a finding to report, and
+like the first the exception is narrow enough to be worth stating precisely.
 
 A quarantined game is not an emergency. The provider revises play-by-play for days after a
 game is final, so a game that fails to reconcile tonight often reconciles by itself — the
-2026-08-07 game healed its own missing-id defect within hours of being caught by it.
-Alerting on quarantine would therefore alert on something self-healing, which is the exact
-mistake the access-log section below refuses to make. Quarantine is instead *reported*: the
-footer of every page carries a count linking to `/quarantine`, and `BoxscoreIngestor` logs
-it.
+2026-08-07 game healed its own missing-id defect within hours of being caught by it. That
+is why the switch above reports the transition and clears itself when the game reconciles,
+and why neither watcher pages anybody: a self-healing condition that mails once and then
+says so when it heals is a notification, and one that mails until a human intervenes is the
+mistake the access-log section below refuses to make. Quarantine is also *reported* on the
+site itself — the footer of every page carries a count linking to `/quarantine`.
 
 What is worth an alert is the terminal case. Capture stops listening to a game
 `Capture__ReconciliationDays` after it completes, and once it has, no correction the
@@ -107,8 +169,8 @@ the 12 was confirmed, with three games six-plus days final back under watch.
 ## The nightly access-log pull has no switch, and that is the point
 
 `scripts/access-log-pull.sh` is another unattended job and it is deliberately absent from
-the table above. The four switches exist for work that cannot be redone or cannot be
-seen: a missed
+the table above. The switches exist for work that cannot be redone, cannot be seen, or
+needs a person: a missed
 `pg_dump` is a night with no backup, a missed Archive pull is a night the only second copy
 did not happen. A missed log pull is neither — the droplet is still holding those lines
 for 30 days and tomorrow's run collects them. One more alert that fires for something
@@ -287,12 +349,13 @@ a few reconnects prove the socket is real, then capture settles in to wait.
 
 ## The two accounts a human had to create
 
-Four of the six watchers needed an account before they were anything but code — three
-dead-man's switches on healthchecks.io and the uptime monitor on UptimeRobot — and neither
+Six of the eight watchers needed an account before they were anything but code — four
+dead-man's switches and the quarantine switch on healthchecks.io, and the uptime monitor
+on UptimeRobot — and neither
 service can be signed up for unattended. Both accounts now exist; what follows is what each
 one holds, and how to check it is still what it should be.
 
-### The four dead-man's switches (#44)
+### The four dead-man's switches and the quarantine switch (#44)
 
 Nothing here waits on the site being public. A dead-man's switch is an **outbound** ping
 from the machine doing the work, so it needs no public DNS, no open port and no reachable
@@ -300,8 +363,10 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do four checks. Three are wired and
-   reporting; the fourth is created and paused, waiting on its cron.
+1. **healthchecks.io** — the account exists, and so do five checks. Four are wired and
+   reporting. The fifth, *wpbl quarantine*, exists and has been proved reachable, but is
+   **not wired to production yet**: the code that pings it landed with #103 and does
+   nothing until `Monitoring__QuarantineSwitchUrl` is set on the droplet.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
@@ -316,10 +381,27 @@ created until the site was public.
    - *wpbl reconciliation* — ✅ wired, cron `0 5 * * *` **UTC**, grace 2 hours.
      `RECONCILIATION_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env` on the droplet.
      Unlike the three above it also pings `/fail` on a *finding* — see
-     [its section](#the-reconciliation-sweep-is-the-one-watcher-with-something-to-say).
+     [its section](#the-reconciliation-sweep-has-something-to-say-too).
      It was created paused, because a check with no cron behind it goes down two hours
      after its first missed slot and alerts about nothing; the first real ping un-paused
      it, which is the pattern to repeat for any switch created before its job exists.
+   - *wpbl quarantine* — ✅ created, ⏳ **not wired yet**, and the odd one out in every
+     respect. **Silence from it must never alert**: it is pinged only when a game enters
+     or leaves quarantine, plus once when the web process finishes its startup drain, so
+     weeks of nothing is the normal state of a site where everything reconciles.
+     healthchecks.io always carries a schedule, so its period *and* grace are both set to
+     the maximum the API accepts — 31536000 seconds, a year — rather than trying to switch
+     the schedule off. The alert has to come from the ping and never from the gap between
+     pings, which is the inverse of every other check on this page; do not "tidy" that
+     period down. Wire it with `Monitoring__QuarantineSwitchUrl` in `/etc/wpbl/wpbl.env`
+     (root-owned, so this is a root step, not a `deploy` one) and restart web. **Wire it
+     only once the code is deployed** — before that there is nothing to ping it, and the
+     check sits harmlessly in `new`. The first ping is then the startup sync, seconds
+     after the restart. The whole path was proved end to end before that: a web container
+     run against the dev database with the real ping URL sent the startup sync, and
+     healthchecks.io recorded it with the body `No quarantined games.` intact, so a
+     `/fail` body naming games will be quoted in the notification. See [its
+     section](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose).
 
    **Each check's timezone must match the box its cron runs on**, which is not the same
    box twice: the droplet is UTC, Homelab is `America/Los_Angeles`. A nightly check set to

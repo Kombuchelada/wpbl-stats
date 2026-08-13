@@ -1,5 +1,9 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using WpblStats.Data;
 
 namespace WpblStats.Ingest;
 
@@ -19,6 +23,15 @@ public static class ArchiveIngest
     {
         services.Configure<HostOptions>(options =>
             options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
+
+        // A plain client with a short timeout, as capture builds its own heartbeat's: one
+        // POST a day at most, to one host, and a monitoring call that hangs must not hold
+        // a snapshot's ingest open behind it.
+        services.TryAddSingleton<IQuarantineSwitch>(provider => new QuarantineSwitch(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<ILogger<QuarantineSwitch>>()));
+
         services.AddHostedService<ArchiveIngestJob>();
         return services;
     }
