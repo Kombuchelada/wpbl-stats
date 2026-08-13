@@ -9,21 +9,57 @@ question belongs to which source, so that is the first section rather than the l
 | Where | `/var/log/wpbl/caddy/access.log` on the droplet, mirrored to Homelab | GraphQL API, `api.cloudflare.com/client/v4/graphql` |
 | Retention | 30 days on the box, indefinite on Homelab | 8 days detailed, 365 days of daily totals |
 | Sampling | None. Every request that reached us | Adaptive sampling on the detailed datasets |
-| Sees | What people read, how long we took, where they came from | Everything that reached the edge, including what never reached us |
+| Sees | Cache **misses** only, since 2026-08-13 — how long we took, and where those readers came from | Everything that reached the edge, including what never reached us |
+
+## The edge cache changed what the origin log is (2026-08-13)
+
+Read this before any query below, and before comparing any number across that date.
+
+Until #93 shipped, HTML reached the edge as `dynamic` on 95% of requests, so the origin
+log was very nearly a census: one line per page view. It is not any more. HTML is now
+cached at the edge, so **a cached page view leaves no line in this file at all**. What
+remains is misses, `/health`, and anything uncacheable.
+
+Three consequences, in the order they will mislead you:
+
+- **Origin request counts are no longer a traffic measure.** They are a function of the
+  TTLs in `terraform/cache.tf` and the hit ratio. A quiet week and a well-cached week look
+  identical here. Page views come from the beacon now; this file is a denominator only for
+  questions about the origin itself.
+- **Every rate expressed over origin requests has a discontinuity at 2026-08-13.** The 404
+  share falls because #99 lets the edge absorb the repeats, not because scanners stopped.
+  `/health` was 15% of origin requests and never caches, so its *share* rises on its own.
+  The zone's cache hit ratio jumps for the same reason — the 35–57% measured before was
+  assets at 65% averaged with HTML at ~0%, and HTML has now joined the numerator.
+- **What is left is a biased sample, biased cold.** A miss is by definition the render
+  nobody had cached, so origin `duration` now over-represents the expensive end.
+
+None of this makes the log less worth keeping. It makes it a different instrument: the
+record of what the origin did, rather than of what readers read.
 
 ## What only the origin log can answer
 
 - **Where did this traffic come from?** `Referer` is in the log. Cloudflare's
   `clientRefererHost` is `authz`-denied below Enterprise, so there is no other way to
-  attribute a spike to Hacker News, Reddit or a search engine. This is the single best
-  reason the log exists.
+  attribute a spike to Hacker News, Reddit or a search engine. This is still the single
+  best reason the log exists — but since 2026-08-13 it sees referrers **on cache misses
+  only**, so every referrer count here is a floor rather than a total, and the shortfall
+  is largest for exactly the popular pages a referrer spike lands on. A spike is still
+  visible and still attributable; its *size* is not comparable to one measured before that
+  date.
 - **Was it us that was slow?** `duration` is time spent inside Caddy and the web host.
   Cloudflare reports edge status; only this separates a slow page from a slow network.
+  Read as a distribution it is now biased cold — misses skip the output cache's cheap
+  path — so treat a rising p50 here as a question rather than a regression, and check
+  `originResponseDurationMs` at the edge before believing it.
 - **What was being requested when that error happened?** The 500 at 07:31Z on 2026-08-05
   (#61) could not be investigated because nothing on the box recorded requests. Now the
   access log and the web container's own log share a clock.
 - **What did it look like a season ago?** Cloudflare keeps 8 days of detail. Homelab keeps
-  everything.
+  everything. Season-over-season questions are the reason the long copy exists, and they
+  are also where the 2026-08-13 discontinuity does the most damage — a year-on-year chart
+  drawn from origin request counts will show a cliff that is the cache, not the audience.
+  Compare rates within an era, or use the beacon, or filter to a route that never caches.
 
 ## What only Cloudflare can answer
 
@@ -32,19 +68,36 @@ question belongs to which source, so that is the first section rather than the l
   scrapers on 1.1 — is a property of the visitor's connection to the *edge*; Caddy sees
   the edge's connection to us and there is no header carrying the original. And "never
   fetched CSS or JS" breaks because the edge answers those from cache, so a genuine
-  first-time visitor reaches this log looking exactly like a one-shot scraper.
+  first-time visitor reaches this log looking exactly like a one-shot scraper. Since
+  2026-08-13 that tell is gone entirely rather than merely weak: the page is cached too,
+  so a real reader can leave *no* line here, and the sessions query below now finds
+  scrapers far more readily than people.
 - **How many were people?** The `/cdn-cgi/rum` beacon is terminated at the edge and will
-  never appear in this file. It remains the honest human count — with one correction
-  measured 2026-08-13: **about 10% of beacon requests answer `404` rather than `204`**,
-  steady on every day since launch rather than a regression, so a beacon-derived human
-  count is a slight *undercount*. Treat it as a floor, which is the direction that keeps
-  the conclusion safe.
+  never appear in this file. It remains the honest human count — and after 2026-08-13 it
+  is the *only* page-view count, since the origin no longer sees cached reads. Two
+  corrections, both measured on 2026-08-13:
+  - **About 10% of beacon requests answer `404` rather than `204`**, steady on every day
+    since launch rather than a regression, so a beacon-derived human count is a slight
+    *undercount*. Treat it as a floor, which is the direction that keeps the conclusion
+    safe.
+  - **Edge caching does not break it.** Verified on the day the Cache Rule went live: the
+    beacon is injected on `cf-cache-status: HIT` as well as `MISS`. Checking that with
+    `curl` will show nothing and mean nothing — injection is gated on a browser
+    `User-Agent`, so use one before concluding the beacon has stopped.
+- **How many read it without asking anyone?** New blind spot, and it belongs to neither
+  record: `max-age=30` means a reader who reloads inside 30 seconds is served by their own
+  browser and reaches the origin *and* the edge not at all. Small, but it makes both
+  sources floors rather than totals.
 - **What was turned away?** Anything blocked, challenged or rate-limited died at the edge.
   This log systematically *undercounts* hostile traffic.
 - **What happened when we were down?** The `522`s are, by definition, requests that never
   arrived.
-- **How much did the edge serve for us?** Cached asset hits never reach the origin, so
-  total request volume and cache hit ratio are edge questions.
+- **How much did the edge serve for us?** Cached hits never reach the origin, so total
+  request volume and cache hit ratio are edge questions — and since 2026-08-13 that covers
+  most page views, not just assets. `cacheStatus` on `httpRequestsAdaptive` is the field
+  that makes the origin log interpretable at all now: it is the only way to learn what
+  fraction of reads the origin never saw, which is the multiplier every count below is
+  missing.
 
 ## What the log records
 
@@ -154,26 +207,39 @@ from access
 where request.uri not like '/health%';
 ```
 
+Every query here counts **origin requests**, which since 2026-08-13 means cache misses.
+None of them counts reads. Where that changes the answer rather than just the number, it
+is said in the comment.
+
 ```sql
--- Traffic by day, and how much of it was real pages rather than assets
+-- Origin requests by day. NOT traffic by day: the 2026-08-13 step down is the edge
+-- cache starting to absorb page views, and nothing about the audience.
 select at_utc::date as day, count(*) as requests, count(distinct ip) as ips
 from req group by 1 order by 1;
 
--- Which players and teams people actually read
+-- Which players and teams people actually read. Ranking survives caching better than
+-- counts do — every page under these routes is on the same tier in cache.tf, so they
+-- are undercounted by roughly the same factor. Read the order, not the magnitude.
 select uri, count(*) c, count(distinct ip) ips
 from req where uri like '/players/%' or uri like '/teams/%'
 group by 1 order by c desc limit 25;
 
--- Referrers, excluding our own pages linking to each other
+-- Referrers, excluding our own pages linking to each other. A floor since 2026-08-13:
+-- a reader who lands on a cached page brings their Referer no further than the edge.
 select referer, count(*) c from req
 where referer is not null and referer not like 'https://wpblstats.com%'
 group by 1 order by c desc;
 
--- Slowest routes, which is where the output cache stops covering us
+-- Slowest routes, which is where the output cache stops covering us. Now doubly a
+-- cold-path view: these are misses at the edge, so an average here sits above what a
+-- typical reader waited.
 select uri, count(*) c, round(avg(duration)*1000) avg_ms, round(max(duration)*1000) max_ms
 from req group by 1 having c > 20 order by avg_ms desc limit 20;
 
--- Sessions rather than drive-bys: IPs that read more than one page
+-- Sessions rather than drive-bys: IPs that read more than one page. Weakest of these
+-- after 2026-08-13 — a person reading five cached pages may appear here once or not at
+-- all, while a scraper that misses on every request appears in full. Reaching for this
+-- to size the human audience will now overstate the bot share.
 select ip, count(distinct uri) pages, min(at_utc) first_seen
 from req group by 1 having pages > 1 order by pages desc;
 ```
@@ -195,6 +261,24 @@ curl -s -X POST https://api.cloudflare.com/client/v4/graphql \
   -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
   --data '{"query":"{ viewer { zones(filter:{zoneTag:\"82db33ccc719a5413dbb5be2c4f8e86f\"}) { httpRequestsAdaptive(limit:10000, filter:{datetime_geq:\"2026-08-07T00:00:00Z\", datetime_lt:\"2026-08-08T00:00:00Z\"}) { datetime clientIP clientAsn clientASNDescription clientCountryName clientRequestPath clientRequestHTTPProtocol userAgent edgeResponseStatus cacheStatus originResponseDurationMs } } } }"}'
 ```
+
+**The miss-rate query, which is what makes the origin log usable now.** Group a day's HTML
+requests by `cacheStatus` and you have the multiplier the origin log is missing: if a
+quarter of reads miss, an origin-derived count of that route is roughly a quarter of the
+truth. Do it per route rather than zone-wide — `/` and `/leaders/*` sit on a different
+tier from a settled box score, so they miss at different rates.
+
+```graphql
+{ viewer { zones(filter:{zoneTag:"82db33cc…"}) {
+    httpRequestsAdaptiveGroups(limit:10000,
+      filter:{datetime_geq:"2026-08-14T00:00:00Z", datetime_lt:"2026-08-15T00:00:00Z"}) {
+        count
+        dimensions { cacheStatus clientRequestPath }
+} } } }
+```
+
+This is the grouped dataset on purpose — the one case where it is the right tool, since
+the question is counts by dimension rather than per-request fields.
 
 Ask the API for its own limits rather than inferring them from failures:
 
@@ -246,7 +330,9 @@ Mode — challenges, no exposed score — and a longer Security Analytics window
 ($200–250/mo) buys Instant Logs, a live tail that retains nothing when you close it.
 Logpush, `botScore` and JA3/JA4 fingerprints are **Enterprise-only**, no public price,
 reported entry around $3,000–5,000/mo. The one field genuinely worth money is the
-referrer, and the origin log has it for free.
+referrer, and the origin log has it for free — though since 2026-08-13 it has it only on
+misses, which narrows that argument without overturning it. Worth re-checking if referrer
+attribution ever becomes the thing a decision rests on.
 
 ## Visitor addresses, and how long we keep them
 
