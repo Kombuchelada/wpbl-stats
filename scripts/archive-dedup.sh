@@ -122,6 +122,12 @@ SERIES rest/games 5 2'
 fi
 
 # --- Setup ------------------------------------------------------------------
+# Before load_env, exactly as archive-pull.sh reads it before its own: the two
+# have to name the same file to exclude each other, and a value that reached one
+# of them from .env but not the other would leave both running happily on
+# different inodes.
+LOCKFILE="${ARCHIVE_PULL_LOCKFILE:-/tmp/wpbl-archive-pull.lock}"
+
 load_env EXECUTE ARCHIVE_DEDUP_PREFIX ARCHIVE_DEDUP_SPOT_CHECKS
 EXECUTE="${EXECUTE:-0}"
 PREFIX="${ARCHIVE_DEDUP_PREFIX:-rest/}"
@@ -137,8 +143,7 @@ esac
 
 command -v rclone >/dev/null || fail "rclone not found — sudo apt-get install rclone"
 
-# The pull's lock, by its own default, so the two cannot overlap on Homelab.
-LOCKFILE="${ARCHIVE_PULL_LOCKFILE:-/tmp/wpbl-archive-pull.lock}"
+# The pull's own lock, so the two cannot overlap on Homelab.
 exec 9>"$LOCKFILE" || fail "cannot open the lock file $LOCKFILE"
 /usr/bin/flock -n 9 || fail "the nightly pull is running (holds $LOCKFILE) — wait for it"
 
@@ -232,6 +237,18 @@ if [ "$EXECUTE" != "1" ]; then
     log "dry run: nothing deleted. Re-run with EXECUTE=1 to delete the $deletions repeat(s)."
     exit 0
 fi
+
+# The `--files-from` list is the only thing standing between this call and every
+# object under the remote, and until this point in the script that call has never
+# run. So it runs once as a dry run and has to name exactly the objects planned:
+# a typo in the flag, or an rclone that ignored it, shows up as a wrong count
+# here rather than as a deletion. The seven-day noncurrent window is a backstop,
+# not a check.
+log "checking what the deletion would touch"
+planned=$(rclone delete "$REMOTE" --files-from "$DELETIONS" --dry-run 2>&1 \
+    | grep -c "Skipped delete" || true)
+[ "${planned:-0}" -eq "$deletions" ] \
+    || fail "the dry run would delete $planned object(s), not the $deletions planned — not proceeding"
 
 log "deleting $deletions object(s) from $REMOTE"
 rclone delete "$REMOTE" --files-from "$DELETIONS" "${ARCHIVE_RCLONE_ARGS[@]}" \

@@ -60,10 +60,17 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
     /// filed again (#57): the schedule is polled every 60 seconds and changes six times a
     /// day, so 1,433 of a day's 1,439 snapshots were a copy of their predecessor. What the
     /// Archive records is each distinct body and when it first appeared, which is the
-    /// question every reader of it actually asks; a repeat costs a log line instead of an
-    /// object. Comparison is against the immediate predecessor only, so a body that comes
-    /// back after another one is filed again — the Archive still says when each state was
-    /// observed.
+    /// question every reader of it actually asks. Comparison is against the immediate
+    /// predecessor only, so a body that comes back after another one is filed again — the
+    /// Archive still says when each state was observed.
+    /// </para>
+    /// <para>
+    /// What a repeat leaves is a debug line, which is off in production, and the timestamp
+    /// in <see cref="WritableProbeKey"/>. That is deliberate rather than a gap: the poll
+    /// cadence is configuration, not something the provider told us, so "we asked again at
+    /// 04:31 and the answer had not changed" is derivable from the interval and the next
+    /// distinct snapshot. Logging it 1,440 times a day would move the noise rather than
+    /// remove it, into the one log that is read for whether the sockets are alive.
     /// </para>
     /// <para>
     /// Only <c>rest/</c> snapshots are compared. <c>wp/</c> pages are captured daily, so
@@ -75,9 +82,10 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
     {
         var series = SeriesOf(key);
         var fingerprint = series is null ? default : Fingerprint(body.Span);
-        if (series is not null && IsRepeat(series, fingerprint))
+        if (series is { } repeated && IsRepeat(repeated, fingerprint))
         {
-            logger?.LogDebug("{Series}: byte-identical to the newest snapshot filed; not filed as {Key}", series, key);
+            logger?.LogDebug("{Series}: byte-identical to the newest snapshot filed; not filed as {Key}",
+                repeated.Name, key);
             await ProveWritableAsync(key, cancellationToken);
             return false;
         }
@@ -93,10 +101,10 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
             throw;
         }
 
-        if (series is not null)
+        if (series is { } filed)
         {
             lock (_dedupGate)
-                _newestFiled[series] = fingerprint;
+                _newestFiled[filed.Name] = fingerprint;
         }
 
         return true;
@@ -121,12 +129,23 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
     private const string WritableProbeKey = ".capture-writable";
 
     /// <summary>
+    /// One prober at a time. Every other write in this class is to a stamped key no other
+    /// writer can name, so nothing here needed serialising before; this one is a fixed key
+    /// written from the schedule poll and from every game's snapshot loop at once, and
+    /// <see cref="FilesystemArchiveStore"/> writes through a <c>.part</c> path derived
+    /// from the key. Two overlapping skips would collide on that file and one would throw
+    /// — silencing the dead-man's switch and costing a poll cycle, over nothing.
+    /// </summary>
+    private readonly SemaphoreSlim _probeGate = new(1, 1);
+
+    /// <summary>
     /// Puts the one write a skipped snapshot still owes the disk. Throws exactly as a
     /// failed snapshot write does: a working copy that has stopped accepting writes is a
     /// dead capture whichever write discovered it.
     /// </summary>
     private async Task ProveWritableAsync(string skippedKey, CancellationToken cancellationToken)
     {
+        await _probeGate.WaitAsync(cancellationToken);
         try
         {
             await _files.WriteAsync(
@@ -140,21 +159,54 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
             Healthy = false;
             throw;
         }
+        finally
+        {
+            _probeGate.Release();
+        }
     }
 
     /// <summary>
-    /// The series a snapshot belongs to: its key's directory, which is what the Archive's
-    /// layout uses to group successive observations of one subject — <c>rest/games</c>,
-    /// <c>rest/boxscore/&lt;game&gt;</c>, <c>rest/standings/&lt;season&gt;</c>,
-    /// <c>rest/activity/&lt;game&gt;</c>. Null for keys that are not compared at all.
+    /// One succession of snapshots of the same subject: a directory of the Archive, and —
+    /// where a subject is served a page at a time — which page of it.
     /// </summary>
-    private static string? SeriesOf(string key)
+    /// <param name="Directory">
+    /// The key's directory: <c>rest/games</c>, <c>rest/boxscore/&lt;game&gt;</c>,
+    /// <c>rest/standings/&lt;season&gt;</c>, <c>rest/activity/&lt;game&gt;</c>.
+    /// </param>
+    /// <param name="Page">
+    /// The offset suffix a paged key carries (<c>-001000.json</c>), or empty. A game's
+    /// tracking list files every page of every pass into one directory
+    /// (<c>&lt;stamp&gt;-&lt;offset&gt;.json</c>), so without this the comparison would be
+    /// against the previous *page* rather than against the same page of the previous pass:
+    /// a multi-page list would never dedup at all, and a provider serving page one twice —
+    /// the case <c>MaxTrackingPages</c> already guards against — would have its second page
+    /// dropped, leaving a pass with a hole in it rather than a harmless repeat.
+    /// </param>
+    private readonly record struct SnapshotSeries(string Directory, string Page)
+    {
+        /// <summary>How the series is named in the bookkeeping. The separator cannot occur
+        /// in a key, so two series can never collide on it.</summary>
+        public string Name => Page.Length == 0 ? Directory : $"{Directory}|{Page}";
+    }
+
+    /// <summary>
+    /// The series a snapshot belongs to, or null for a key that is not compared at all —
+    /// everything outside <c>rest/</c>.
+    /// </summary>
+    private static SnapshotSeries? SeriesOf(string key)
     {
         if (!key.StartsWith("rest/", StringComparison.Ordinal))
             return null;
 
         var slash = key.LastIndexOf('/');
-        return slash <= 0 ? null : key[..slash];
+        if (slash <= 0)
+            return null;
+
+        // A stamp carries no dash (`yyyyMMddTHHmmss.ffffffZ`), so a dash in the file name
+        // is the page suffix and nothing else.
+        var name = key[(slash + 1)..];
+        var dash = name.IndexOf('-', StringComparison.Ordinal);
+        return new SnapshotSeries(key[..slash], dash < 0 ? "" : name[dash..]);
     }
 
     /// <summary>
@@ -162,12 +214,24 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
     /// about a series is answered from disk, so a capture restart does not file one
     /// duplicate per series on its first cycle.
     /// </summary>
-    private bool IsRepeat(string series, SnapshotFingerprint fingerprint)
+    private bool IsRepeat(SnapshotSeries series, SnapshotFingerprint fingerprint)
     {
+        SnapshotFingerprint? newest;
         lock (_dedupGate)
         {
-            if (!_newestFiled.TryGetValue(series, out var newest))
-                _newestFiled[series] = newest = NewestOnDisk(series);
+            if (_newestFiled.TryGetValue(series.Name, out newest))
+                return newest == fingerprint;
+        }
+
+        // Seeded outside the lock: it reads a whole boxscore off disk, and every other
+        // series' first write of the process would otherwise queue behind it — worst on
+        // the cold start where several games are live at once. A series has one writer, so
+        // the worst a concurrent seed could do is read the same file twice.
+        var seeded = NewestOnDisk(series);
+        lock (_dedupGate)
+        {
+            if (!_newestFiled.TryGetValue(series.Name, out newest))
+                _newestFiled[series.Name] = newest = seeded;
 
             return newest == fingerprint;
         }
@@ -177,14 +241,15 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
     /// The newest object already in a series in this working copy, or null if there is
     /// none. Keys sort oldest-to-newest (ADR-0003), so the newest is the last of them.
     /// </summary>
-    private SnapshotFingerprint? NewestOnDisk(string series)
+    private SnapshotFingerprint? NewestOnDisk(SnapshotSeries series)
     {
-        var directory = ToPath(series);
+        var directory = ToPath(series.Directory);
         if (!Directory.Exists(directory))
             return null;
 
         var newest = Directory.EnumerateFiles(directory)
             .Where(path => IsObject(Path.GetFileName(path)))
+            .Where(path => Path.GetFileName(path).EndsWith(series.Page, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .LastOrDefault();
         if (newest is null)
@@ -198,7 +263,7 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
         {
             // An unreadable predecessor costs one duplicate object, not a capture: the
             // snapshot in hand still has to be filed, and this is the cheap half.
-            logger?.LogWarning(ex, "{Series}: could not read {Path} to compare against", series, newest);
+            logger?.LogWarning(ex, "{Series}: could not read {Path} to compare against", series.Name, newest);
             return null;
         }
     }

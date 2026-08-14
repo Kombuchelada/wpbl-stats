@@ -194,6 +194,33 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task APageOfATrackingList_IsComparedAgainstThatPage_NotThePageBeforeIt()
+    {
+        // Every page of every pass files into one directory, so "the snapshot before this
+        // one" there is the previous *page* unless the offset is part of what makes a
+        // series. It has to be: a provider that ignored `offset` and served page one twice
+        // — the case MaxTrackingPages exists for — would otherwise have its second page
+        // dropped as a repeat, leaving a pass with `-000000` present and `-001000` missing.
+        // A hole in a paged set is a worse thing to leave behind than a duplicate.
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        var page = ActivityPage(1000);
+        presto.ActivityPagesFor(GameId).Add(page);
+        presto.ActivityPagesFor(GameId).Add(page);
+        presto.ActivityPagesFor(GameId).Add(ActivityPage(3));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ActivityKeys(capture, GameId).Count >= 3, "all three pages of the first pass");
+
+        var keys = ActivityKeys(capture, GameId).Take(3).ToList();
+        Assert.EndsWith("-000000.json", keys[0]);
+        Assert.EndsWith("-001000.json", keys[1]);
+        Assert.EndsWith("-002000.json", keys[2]);
+        Assert.Equal(page, await File.ReadAllBytesAsync(Path.Combine(capture.WorkingCopy, keys[1])));
+    }
+
+    [Fact]
     public async Task AGameWithNoTrackingYet_IsArchivedAsTheEmptyListItIs()
     {
         // Six of the eight finals played so far serve zero activities, and tracking arrives

@@ -203,9 +203,12 @@ so anything the test asserts about structure is over-specification.
 > Amended by #57 — 2026-08-14: **the Archive records distinct bodies per series, not
 > polls.** A snapshot byte-identical to the newest one already filed in the same series —
 > the key's directory, so `rest/games`, `rest/boxscore/<game>`, `rest/standings/<season>`,
-> `rest/activity/<game>` — is not filed again; a repeat costs a log line rather than an
-> object. Measured on 2026-08-12, the schedule was polled 1,439 times and changed six
-> times: 1,433 of those objects said only that a poll had happened. Byte-faithfulness is
+> `rest/activity/<game>`, each page of a paged list being a series of its own — is not
+> filed again. Measured on 2026-08-12, the schedule was polled 1,439 times and changed six
+> times: 1,433 of those objects said only that a poll had happened. A repeat leaves a debug
+> line, which is off in production, and nothing else; that is deliberate, because the poll
+> cadence is configuration rather than something the provider said, and it is derivable
+> from the interval and the next distinct snapshot. Byte-faithfulness is
 > untouched, because it is a claim about what is stored and not about how often — every
 > stored byte is still exactly what arrived, unparsed and unrewritten. What a reader loses
 > is the ability to date a poll that changed nothing, and the log is where that belongs.
