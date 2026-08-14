@@ -122,6 +122,13 @@
         color: var(--pitching-accent);
     }
 
+    /* The team she plays for: a side note under her name, quiet enough that the
+       tile still reads label, name, figure (#70). */
+    .leaders-strip li small {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+    }
+
     /* The value is a headline: display face, print numerals. */
     .leaders-strip li span {
         font-family: var(--font-display);

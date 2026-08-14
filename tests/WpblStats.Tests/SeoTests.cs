@@ -12,6 +12,9 @@ public sealed class SeoTests(PostgresFixture postgres)
     private const string GianelloniId = SampleSite.GianelloniId;
     private const string BenitesId = SampleSite.BenitesId;
 
+    /// <summary>New York Heights — Benites' team in the sample site's second box score.</summary>
+    private const string NyTeamId = "fttth861nft1j2s7";
+
     /// <summary>
     /// Every reference page type, one representative URL each. Two departures from
     /// <see cref="SampleSite.PageTypes"/>, both about what this suite asserts: a sorted,
@@ -200,13 +203,43 @@ public sealed class SeoTests(PostgresFixture postgres)
 
         // Benites leads AVG at 1.000 (alphabetical over the tied Lahners) and the tile
         // links to her page and into the sorted leaderboard.
-        var avg = Regex.Match(html, """<li[^>]*data-leader="avg".*?</li>""", RegexOptions.Singleline).Value;
+        var avg = LeaderTile(html, "avg");
         Assert.Contains($"href=\"/players/{BenitesId}\"", avg);
         Assert.Contains("Denae Benites", avg);
         Assert.Contains("1.000", avg);
         Assert.Contains("/leaders/batting?sort=avg&amp;dir=desc", avg);
 
         Assert.Matches("<li[^>]*data-leader=\"era\"", html);
+    }
+
+    /// <summary>
+    /// A name and a figure place nobody who does not already know the rosters, so every
+    /// tile names the team as well (#70). It is the team the rest of the site attributes
+    /// her to — the one on her season line, which is the team of her most recent game —
+    /// so a tile and her leaderboard row cannot disagree about who she plays for.
+    /// </summary>
+    [Fact]
+    public async Task HomePage_NamesTheTeamEachLeaderPlaysFor()
+    {
+        await using var site = await SampleSite.StartAsync(postgres);
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Contains($"data-leader-team=\"{NyTeamId}\"", LeaderTile(html, "avg"));
+        Assert.Contains("New York Heights", LeaderTile(html, "avg"));
+
+        // Every tile, not only the one the assertions above name: a leader with no team on
+        // her card is the whole complaint, and six tiles are cheap to check.
+        Assert.Equal(
+            Regex.Matches(html, "<li[^>]*data-leader=\"").Count,
+            Regex.Matches(html, "data-leader-team=\"").Count);
+    }
+
+    private static string LeaderTile(string html, string key)
+    {
+        var match = Regex.Match(html, $"""<li[^>]*data-leader="{key}".*?</li>""", RegexOptions.Singleline);
+        Assert.True(match.Success, $"No league-leaders tile found for {key}");
+        return match.Value;
     }
 
     /// <summary>
