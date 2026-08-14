@@ -206,10 +206,12 @@ it qualifies.
 
 Two rules on the marks themselves:
 
-- **No `title` attribute for anything a reader needs.** It does not exist on a touch
-  device, it is not reachable by keyboard, and screen readers announce it only at raised
-  verbosity. Anything said only in a `title` is said to nobody. Put it in
-  `.visually-hidden` text instead.
+- **No `title` attribute for anything a reader needs, and there is no exception.** It does
+  not exist on a touch device, it is not reachable by keyboard, and screen readers announce
+  it only at raised verbosity. Anything said only in a `title` is said to nobody. Put it in
+  `.visually-hidden` text instead — or, where the expansion would be read back dozens of
+  times in a row, in a legend. `<abbr>` held the last carve-out and no longer does: the
+  play list's pitch codes are bare `<abbr>` elements defined once in `PitchLegend` (#84).
 - **A repeated marker names its own subject.** Screen readers offer a list of every link on
   the page, read out of context, where forty identical `short 1 game` entries name nothing.
   The visible text stays terse; the subject goes in `.visually-hidden`.
@@ -241,7 +243,12 @@ one of these links is built.
 time, and it is backwards: collapsing a caveat behind a click hides exactly the thing the
 reader needed unprompted, and it contradicts *nothing is hidden at any viewport* above.
 `<details>` is right for evidence *under* an explanation — `/quarantine`'s raw discrepancy
-strings, `StatLegend`, `SnapshotProvenance` — and wrong for the claim itself.
+strings, `StatLegend`, `PitchLegend`, `SnapshotProvenance` — and wrong for the claim itself.
+
+A legend goes **after** the tables it explains and **before** a play list: a table names its
+columns in its own header row, so its legend is a footnote, while a pitch code is met cold
+partway down a hundred plays and a definition further down still is found only by someone
+who already knew to look.
 
 ## Themes
 

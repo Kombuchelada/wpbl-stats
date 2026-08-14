@@ -28,6 +28,12 @@ public sealed class StyleguideTests(PostgresFixture postgres)
         Assert.Contains("--space-3xs", html);
         Assert.Contains("--space-xl", html);
 
+        // Both legends are patterns, so both are on the page: the stat legend and the
+        // pitch legend that replaced the play list's title attributes (#84).
+        Assert.Contains("data-stat-legend", html);
+        Assert.Contains("data-pitch-legend", html);
+        Assert.Contains("Swinging strike", html);
+
         // The unofficial disclaimer footer, like every other page.
         Assert.Contains("data-disclaimer", html);
 
