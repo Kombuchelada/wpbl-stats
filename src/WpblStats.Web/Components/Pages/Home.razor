@@ -28,6 +28,14 @@
                 <li class="@leader.Family" data-leader="@leader.Key">
                     <a href="@leader.BoardHref">@leader.Label</a>
                     <a href="/players/@leader.Player.ProviderId">@Display.PlayerLabel(leader.Player)</a>
+                    @* A name and a figure place nobody who does not already know the
+                       rosters (#70). Plain text rather than a third link: the tile already
+                       spends its two on the board and the player, and the team a
+                       leaderboard row names is plain text there too. *@
+                    @if (leader.Team is not null)
+                    {
+                        <small data-leader-team="@leader.Team.ProviderId">@Display.TeamLabel(leader.Team)</small>
+                    }
                     <span>@leader.Value</span>
                     @if (leader.Withheld.Count > 0)
                     {
@@ -164,8 +172,16 @@
     /// <summary>Every game behind the two counts, so a single one deep-links to its explanation.</summary>
     private IReadOnlyList<Game> _withheldGames = [];
 
+    /// <param name="Team">
+    /// The team on the leader's season line in the family she leads — the team of her most
+    /// recent game in it, which is exactly how the leaderboard row for that family
+    /// attributes her, so tile and board cannot disagree. (The player page reads batting
+    /// first and falls back to pitching, so a two-way player traded between her last game
+    /// in each family is the one case the two can differ.) Nullable only because the
+    /// navigation is; a season line always has a team.
+    /// </param>
     private sealed record Leader(
-        string Key, string Label, string BoardHref, Player Player, string Value, string Family,
+        string Key, string Label, string BoardHref, Player Player, Team? Team, string Value, string Family,
         IReadOnlyList<Game> Withheld);
 
     protected override async Task OnInitializedAsync()
@@ -206,8 +222,10 @@
     private async Task<IReadOnlyList<Leader>> ComputeLeadersAsync()
     {
         var teamGames = await TeamGames.CountAsync(Db);
-        var batting = await Db.SeasonBattingLines.AsNoTracking().Include(l => l.Player).ToListAsync();
-        var pitching = await Db.SeasonPitchingLines.AsNoTracking().Include(l => l.Player).ToListAsync();
+        var batting = await Db.SeasonBattingLines.AsNoTracking()
+            .Include(l => l.Player).Include(l => l.Team).ToListAsync();
+        var pitching = await Db.SeasonPitchingLines.AsNoTracking()
+            .Include(l => l.Player).Include(l => l.Team).ToListAsync();
 
         // The lines behind every tile, so a leader whose own total is short says so and the
         // strip can say how many players are in that state at all (#81). Loaded before the
@@ -233,24 +251,24 @@
         _withheldGames = WithheldLine.Games([.. battingWithheld.Lines, .. pitchingWithheld.Lines]);
 
         var leaders = new List<Leader>();
-        Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!,
+        Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!, l => l.Team,
             l => l.BattingAverage, descending: true, l => Display.Rate3(l.BattingAverage), battingWithheld);
-        Add(leaders, "batting", "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting, l => l.Player!,
+        Add(leaders, "batting", "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting, l => l.Player!, l => l.Team,
             l => l.HomeRuns, descending: true, l => l.HomeRuns.ToString(), battingWithheld);
-        Add(leaders, "batting", "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting, l => l.Player!,
+        Add(leaders, "batting", "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting, l => l.Player!, l => l.Team,
             l => l.RunsBattedIn, descending: true, l => l.RunsBattedIn.ToString(), battingWithheld);
-        Add(leaders, "batting", "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting, l => l.Player!,
+        Add(leaders, "batting", "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting, l => l.Player!, l => l.Team,
             l => l.StolenBases, descending: true, l => l.StolenBases.ToString(), battingWithheld);
-        Add(leaders, "pitching", "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching, l => l.Player!,
+        Add(leaders, "pitching", "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching, l => l.Player!, l => l.Team,
             l => l.EarnedRunAverage, descending: false, l => Display.Fixed2(l.EarnedRunAverage), pitchingWithheld);
-        Add(leaders, "pitching", "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching, l => l.Player!,
+        Add(leaders, "pitching", "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching, l => l.Player!, l => l.Team,
             l => l.Strikeouts, descending: true, l => l.Strikeouts.ToString(), pitchingWithheld);
         return leaders;
     }
 
     private static void Add<TLine>(
         List<Leader> leaders, string family, string key, string label, string boardHref,
-        IEnumerable<TLine> lines, Func<TLine, Player> player,
+        IEnumerable<TLine> lines, Func<TLine, Player> player, Func<TLine, Team?> team,
         Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format,
         WithheldSeason withheld)
     {
@@ -260,7 +278,8 @@
             .FirstOrDefault();
         if (top is not null)
             leaders.Add(new Leader(
-                key, label, boardHref, player(top), format(top), family, withheld.ForPlayer(player(top).Id)));
+                key, label, boardHref, player(top), team(top), format(top), family,
+                withheld.ForPlayer(player(top).Id)));
     }
 
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status
