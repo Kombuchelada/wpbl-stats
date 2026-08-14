@@ -14,8 +14,9 @@ namespace WpblStats.Ingest;
 /// <summary>
 /// Ingests archived REST snapshots into Postgres. Each poll lists the archive store's
 /// <c>rest/games/</c> prefix, then <c>rest/boxscore/</c> (boxscores need the game row
-/// the games index creates), in key (= capture timestamp) order so newer snapshots
-/// win, and keeps polling for objects capture adds while running. Successfully
+/// the games index creates) and the tracking lists beside them, in key (= capture
+/// timestamp) order so newer snapshots win, and keeps polling for objects capture adds
+/// while running. Successfully
 /// ingested objects are recorded in a database ledger (<see cref="IngestedSnapshot"/>),
 /// so a restart resumes where it left off instead of replaying the whole archive.
 /// </summary>
@@ -81,6 +82,13 @@ public sealed class ArchiveIngestJob(
                     "rest/games/", IngestGamesIndexSnapshotAsync, stoppingToken);
                 ingested += await IngestNewSnapshotsAsync(
                     "rest/boxscore/", IngestBoxscoreSnapshotAsync, stoppingToken);
+                // The complete TrackMan list, capture's companion to each boxscore
+                // snapshot: same game rows, same accumulate-only tracking table, and the
+                // boxscore embed's items field for field (#85). Ingest order between the
+                // two does not decide which wins — that is the per-row capture stamp's —
+                // so this sits next to the prefix it belongs with.
+                ingested += await IngestNewSnapshotsAsync(
+                    "rest/activity/", IngestTrackingActivitySnapshotAsync, stoppingToken);
                 // After the games index for the same reason: the league's table names
                 // seasons and teams, and the index is what creates them.
                 ingested += await IngestNewSnapshotsAsync(
@@ -230,6 +238,22 @@ public sealed class ArchiveIngestJob(
             .IngestAsync(payload, key, cancellationToken);
 
         return $"game {payload.GameId}";
+    }
+
+    private async Task<string> IngestTrackingActivitySnapshotAsync(string key, CancellationToken cancellationToken)
+    {
+        var payload = TrackingActivityPayload.Parse(await _store.ReadAsync(key, cancellationToken), key);
+
+        await using var scope = services.CreateAsyncScope();
+        await new BoxscoreIngestor(
+                scope.ServiceProvider.GetRequiredService<WpblDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ILogger<BoxscoreIngestor>>())
+            .IngestTrackingActivitiesAsync(payload, key, cancellationToken);
+
+        // The count is worth logging where a boxscore's game id alone would do: most
+        // objects under this prefix are the empty "no tracking for this game yet" body, so
+        // the line that says otherwise is how a burst's arrival is seen in the log.
+        return $"game {payload.GameId}, {payload.Activities.Count} activities";
     }
 
     /// <summary>

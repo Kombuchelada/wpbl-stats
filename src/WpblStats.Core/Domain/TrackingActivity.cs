@@ -15,9 +15,11 @@ namespace WpblStats.Core.Domain;
 /// the provider's own clock untouched (api-recon caveat 20).
 /// <para>
 /// The cap is the embed's, not the data's: <c>/v1/games/{id}/activity</c> serves the
-/// complete list and is captured under <c>rest/activity/</c>. Ingest does not read that
-/// prefix yet (#85), so rows here still come only from the embed — accumulate-only is what
-/// makes adding the complete list a strict gain rather than a migration.
+/// complete list, captured under <c>rest/activity/</c> and ingested from there too (#85),
+/// so a game's rows now come from both prefixes at once. Accumulate-only is what made that
+/// a strict gain rather than a migration — the complete list only ever adds. Which of the
+/// two wrote a row is <see cref="SnapshotKey"/>'s to say, and ranking them is the capture
+/// stamp's job rather than the whole key's (<c>ArchiveKeys.CompareCaptureOrder</c>).
 /// </para>
 /// </remarks>
 public class TrackingActivity
@@ -92,9 +94,11 @@ public class TrackingActivity
     public string DistanceUnit { get; set; } = "";
 
     /// <summary>
-    /// The Archive key of the boxscore snapshot this row's values came from. Per row
-    /// rather than per game: rows outlive the game's <see cref="Game.BoxscoreSnapshotKey"/>
-    /// once the cap rolls their activity off the list.
+    /// The Archive key of the snapshot this row's values came from — a boxscore under
+    /// <c>rest/boxscore/</c> or a page of the complete list under <c>rest/activity/</c>.
+    /// Per row rather than per game: rows outlive the game's
+    /// <see cref="Game.BoxscoreSnapshotKey"/> once the cap rolls their activity off the
+    /// embed's list, and that key only ever names a boxscore.
     /// </summary>
     [Provenance]
     public string SnapshotKey { get; set; } = "";

@@ -70,7 +70,12 @@ public sealed class BoxscorePayload
         };
     }
 
-    private static BoxscoreTrackingActivity ToTrackingActivity(WireTrackingActivity wire, string gameId)
+    /// <summary>
+    /// Maps one wire activity. Shared with <see cref="TrackingActivityPayload"/> rather
+    /// than duplicated: the dedicated activity endpoint serves the same 34 keys as this
+    /// embed, so a second copy of 30 assignments would be a second thing to get wrong.
+    /// </summary>
+    internal static BoxscoreTrackingActivity ToTrackingActivity(WireTrackingActivity wire, string gameId)
     {
         if (string.IsNullOrEmpty(wire.ActivityId))
             throw new FormatException($"Tracking activity is missing 'activity_id' (game_id: '{gameId}').");
@@ -270,9 +275,16 @@ public sealed class BoxscorePayload
     // Measurements arrive as real JSON numbers, unlike the stat groups' strings — but
     // caveat 6 ("everything numeric is a string") has earned permanent defensiveness.
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    private sealed class WireTrackingActivity
+    internal sealed class WireTrackingActivity
     {
         [JsonPropertyName("activity_id")] public string? ActivityId { get; set; }
+
+        /// <summary>
+        /// Read only by <see cref="TrackingActivityPayload"/>, which has no other way to
+        /// check that a page was filed under the right game; the embed's items are already
+        /// inside the game they belong to.
+        /// </summary>
+        [JsonPropertyName("game_id")] public string? GameId { get; set; }
         [JsonPropertyName("provider")] public string? Provider { get; set; }
         [JsonPropertyName("session_id")] public string? SessionId { get; set; }
         [JsonPropertyName("play_id")] public string? PlayId { get; set; }
