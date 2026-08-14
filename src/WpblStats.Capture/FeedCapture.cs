@@ -20,7 +20,8 @@ public static class FeedCapture
     {
         var options = CaptureOptions.From(configuration);
         services.AddSingleton(options);
-        services.AddSingleton(new WorkingCopy(options.WorkingCopy));
+        services.AddSingleton(provider => new WorkingCopy(
+            options.WorkingCopy, provider.GetRequiredService<ILogger<WorkingCopy>>()));
         services.AddSingleton(provider => new PrestoFeed(
             // The timeout covers REST calls only — a websocket is opened on its own
             // socket, not through this client, and is meant to stay open for hours.

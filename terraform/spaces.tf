@@ -75,6 +75,45 @@ resource "digitalocean_spaces_bucket" "archive" {
     }
   }
 
+  # `rest/` was write-once until #57, which changed that in two ways: capture no
+  # longer files a snapshot byte-identical to the one before it in the same
+  # series, and scripts/archive-dedup.sh deletes the repeats already here. On a
+  # versioned bucket a delete deletes nothing — it hides the object behind a
+  # delete marker and keeps paying for the copy — so without this rule the
+  # cleanup would cost a delete marker per object and free nothing at all.
+  #
+  # Same shape and same seven days as the `ws/` rule above, and for the same
+  # reason: a noncurrent version is the rollback if that one-off script ever
+  # deletes something it should not have. No `expiration` block — the current
+  # version of every object under `rest/` is the Archive and is kept forever.
+  #
+  # The second rule reaps what the first leaves behind. S3 refuses
+  # `expired_object_delete_marker` in the same rule as a day count, and unlike
+  # the `backups/` prefix the markers here are one per deleted repeat — hundreds
+  # of thousands of them, which is the object count this was all about.
+  lifecycle_rule {
+    id      = "expire-rest-noncurrent"
+    prefix  = "rest/"
+    enabled = true
+
+    noncurrent_version_expiration {
+      days = 7
+    }
+  }
+
+  lifecycle_rule {
+    id      = "reap-rest-delete-markers"
+    prefix  = "rest/"
+    enabled = true
+
+    expiration {
+      # Not an expiration of current versions: with this flag set, and no day
+      # count, the rule removes a delete marker once it is the only thing left
+      # of an object. Nothing that still has a current version is touched.
+      expired_object_delete_marker = true
+    }
+  }
+
   lifecycle {
     prevent_destroy = true
   }

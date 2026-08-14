@@ -200,6 +200,26 @@ Presto server replaying recorded REST responses and websocket frames drawn from 
 archive, asserting the bytes that land. Capture-first means what arrives is what is written,
 so anything the test asserts about structure is over-specification.
 
+> Amended by #57 — 2026-08-14: **the Archive records distinct bodies per series, not
+> polls.** A snapshot byte-identical to the newest one already filed in the same series —
+> the key's directory, so `rest/games`, `rest/boxscore/<game>`, `rest/standings/<season>`,
+> `rest/activity/<game>` — is not filed again; a repeat costs a log line rather than an
+> object. Measured on 2026-08-12, the schedule was polled 1,439 times and changed six
+> times: 1,433 of those objects said only that a poll had happened. Byte-faithfulness is
+> untouched, because it is a claim about what is stored and not about how often — every
+> stored byte is still exactly what arrived, unparsed and unrewritten. What a reader loses
+> is the ability to date a poll that changed nothing, and the log is where that belongs.
+> Comparison is against the immediate predecessor only, so a body that returns after
+> another is filed again and the sequence of observations survives; a content set would
+> quietly rewrite history. Only `rest/` is compared: `wp/` is captured daily and has
+> nothing to save, and frame logs are appended to rather than written whole. The
+> comparison is seeded from the working copy at startup, so a restart does not file one
+> duplicate per series. Compression was the considered alternative and was rejected here
+> rather than deferred: it is a 28:1 win precisely *because* of the repetition, so it and
+> this are two answers to the same waste — and object count, not bytes, is the constraint
+> that binds (#57). One-off cleanup of the duplicates already in the bucket is
+> `scripts/archive-dedup.sh`.
+
 **The archive's on-disk layout is now an interface.** Two implementations and two languages
 read those keys, so the `rest/…` / `ws/…` key shape and its embedded capture timestamps are
 a contract: `IArchiveStore` promises lexicographic key order, and ingest relies on that being

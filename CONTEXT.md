@@ -11,8 +11,10 @@ carries no implementation detail. Decisions live in [`docs/adr/`](./docs/adr/).
 **Archive**:
 The canonical record of everything the provider ever said — raw responses and websocket
 frames, verbatim. It is append-only: nothing in it is rewritten or discarded, and every
-earlier state of it remains recoverable. It is the project's irreplaceable asset;
-everything else is derived from it.
+earlier state of it remains recoverable. A response byte-identical to the one before it in
+the same Series is not a state of its own, so it is not a second thing to record — what the
+Archive holds is each distinct thing the provider said and the moment it first said it. It
+is the project's irreplaceable asset; everything else is derived from it.
 _Avoid_: backup, dump, raw store, `archive/` (the directory is one copy of the Archive, not the Archive)
 
 **Capture**:
@@ -176,6 +178,13 @@ Capture and Ingest different kinds of thing rather than two halves of one job.
 One captured response, addressed in the Archive by a key that carries the moment it was
 captured. Later snapshots of the same subject supersede earlier ones.
 _Avoid_: payload, record, sample
+
+**Series**:
+The succession of Snapshots of one subject — the games index, one game's boxscore, one
+season's standings, one game's tracking list — filed together in the Archive and ordered
+oldest to newest. It is what makes "the snapshot before this one" a question with an
+answer, and so what a repeat is judged against.
+_Avoid_: stream, history, feed
 
 **Frame**:
 One message received on the provider's live websocket. Frames are the part of the Archive

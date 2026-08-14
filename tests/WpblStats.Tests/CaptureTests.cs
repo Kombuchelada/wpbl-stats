@@ -44,6 +44,107 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task ASnapshotIdenticalToTheOneBefore_IsNotFiledASecondTime()
+    {
+        // Measured on 2026-08-12: the schedule is polled every 60 seconds and changed six
+        // times that day, so 1,433 of its 1,439 snapshots were a byte-for-byte copy of
+        // their predecessor (#57). The Archive records each distinct body and the moment
+        // it first appeared; nothing is lost by not filing the copies, because a repeat
+        // says only that the poll happened, which the log says too.
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith((GameId, "In Progress - Top of 3rd", null));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => presto.ScheduleRequests.Count >= 4, "several schedule polls");
+
+        var key = Assert.Single(ScheduleKeys(capture));
+        Assert.Equal(presto.Schedule, await File.ReadAllBytesAsync(Path.Combine(capture.WorkingCopy, key)));
+    }
+
+    [Fact]
+    public async Task WhenTheScheduleMovesOn_TheNewBodyIsFiled()
+    {
+        // The guard on the test above: without it, dedup could be filing nothing at all
+        // after the first snapshot of a series and that test would still pass.
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = ScheduleWith((GameId, "In Progress - Top of 3rd", null));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+        await CaptureHarness.WaitForAsync(
+            () => ScheduleKeys(capture).Count == 1, "the first schedule snapshot");
+
+        var moved = ScheduleWith((GameId, "In Progress - Bottom of 3rd", null));
+        presto.Schedule = moved;
+
+        await CaptureHarness.WaitForAsync(
+            () => ScheduleKeys(capture).Count == 2, "the schedule that moved on");
+        Assert.Equal(moved,
+            await File.ReadAllBytesAsync(Path.Combine(capture.WorkingCopy, ScheduleKeys(capture)[1])));
+    }
+
+    [Fact]
+    public async Task ABodyThatComesBackAfterAnother_IsFiledAgain()
+    {
+        // Comparison is against the immediate predecessor, not against everything ever
+        // seen: a game listed as live, then final, then live again is three observations
+        // and the Archive has to be able to say when each of them was made. A content set
+        // would collapse the third into the first and lose the ordering entirely.
+        var top = ScheduleWith((GameId, "In Progress - Top of 3rd", null));
+        var bottom = ScheduleWith((GameId, "In Progress - Bottom of 3rd", null));
+
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = top;
+        await using var capture = await CaptureHarness.StartAsync(presto);
+        await CaptureHarness.WaitForAsync(
+            () => ScheduleKeys(capture).Count == 1 && presto.ScheduleRequests.Count >= 2,
+            "one snapshot from two polls of the same schedule");
+
+        presto.Schedule = bottom;
+        await CaptureHarness.WaitForAsync(() => ScheduleKeys(capture).Count == 2, "the second body");
+
+        presto.Schedule = top;
+        await CaptureHarness.WaitForAsync(() => ScheduleKeys(capture).Count == 3, "the first body, again");
+
+        var keys = ScheduleKeys(capture);
+        Assert.Equal(
+            new[] { top, bottom, top },
+            await Task.WhenAll(keys.Select(key =>
+                File.ReadAllBytesAsync(Path.Combine(capture.WorkingCopy, key)))));
+    }
+
+    [Fact]
+    public async Task ARestartedCapture_DoesNotRefileTheSnapshotItAlreadyHolds()
+    {
+        // What a series ends with is held in memory, and capture restarts are ordinary —
+        // a deliberate act at a human-chosen hour (ADR-0003), and every container restart.
+        // Seeding from the working copy is what keeps a restart from costing one duplicate
+        // per series each time.
+        var workingCopy = Directory.CreateTempSubdirectory("wpbl-restart-").FullName;
+        try
+        {
+            await using var presto = await FakePresto.StartAsync();
+            presto.Schedule = ScheduleWith((GameId, "In Progress - Top of 3rd", null));
+
+            await using (var first = await CaptureHarness.StartAsync(presto, workingCopy: workingCopy))
+            {
+                await CaptureHarness.WaitForAsync(
+                    () => ScheduleKeys(first).Count == 1, "the first capture's snapshot");
+            }
+
+            var polledBefore = presto.ScheduleRequests.Count;
+            await using var second = await CaptureHarness.StartAsync(presto, workingCopy: workingCopy);
+
+            await CaptureHarness.WaitForAsync(
+                () => presto.ScheduleRequests.Count >= polledBefore + 3, "polls after the restart");
+            Assert.Single(ScheduleKeys(second));
+        }
+        finally
+        {
+            Directory.Delete(workingCopy, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task TheCompleteTrackingList_IsArchivedFromTheEndpointTheGameCentreNeverCalls()
     {
         await using var presto = await FakePresto.StartAsync();
@@ -514,7 +615,11 @@ public sealed class CaptureTests
 
         // Long enough for a live game's cadence to have taken a dozen more.
         await Task.Delay(TimeSpan.FromSeconds(1.5));
-        Assert.Single(BoxscoreKeys(capture, WatchedGame));
+
+        // Counted at the provider, not in the Archive: a finished game serves the same
+        // bytes every time, so since #57 the Archive holds one object either way and
+        // counting objects here would pass whatever the cadence did.
+        Assert.Single(presto.BoxscoreRequests, gameId => gameId == WatchedGame);
     }
 
     [Fact]
@@ -682,6 +787,10 @@ public sealed class CaptureTests
     private static IReadOnlyList<string> ActivityKeys(CaptureHarness capture, string gameId) =>
         [.. CaptureHarness.Keys(capture.WorkingCopy)
             .Where(key => key.StartsWith($"rest/activity/{gameId}/", StringComparison.Ordinal))];
+
+    private static IReadOnlyList<string> ScheduleKeys(CaptureHarness capture) =>
+        [.. CaptureHarness.Keys(capture.WorkingCopy)
+            .Where(key => key.StartsWith("rest/games/", StringComparison.Ordinal))];
 
     private static IReadOnlyList<string> BoxscoreKeys(CaptureHarness capture, string gameId) =>
         [.. CaptureHarness.Keys(capture.WorkingCopy)
