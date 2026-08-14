@@ -98,7 +98,7 @@ src/WpblStats.Capture/    (planned) Capture: poller, ws listener, byte-faithful 
 src/WpblStats.Core/       Domain model, archive store, PBP parser, stats engine
 src/WpblStats.Data/       EF Core DbContext, migrations
 tests/WpblStats.Tests/    Parser + stats unit tests (fixtures = real archived games)
-tools/capture.py          Phase-0 standalone capture (retires after the .NET port is proven)
+tools/capture.py          Phase-0 standalone capture (retired 2026-08-14; kept as the feed's reference implementation)
 terraform/                Droplet, firewall, Archive bucket + scoped keys, Cloudflare zone
 docker-compose.yml, Caddyfile, .github/workflows/
 ```
@@ -144,7 +144,7 @@ Specced in full as epic #34; the shape below is the summary, and the ADRs are th
 3. A new versioned Spaces bucket becomes the canonical Archive; capture syncs up to it, ingest reads from it, and Homelab pulls it down nightly as an independent second copy. Nightly `pg_dump` to the bucket with a 14-day lifecycle, plus one restore test before DNS cutover.
 4. Monitoring: external uptime check on the public URL, dead-man's-switch on capture's write/sync cycle and both nightly crons, DO agent alerts on disk and CPU.
 5. Google Search Console submission, lightweight analytics (Plausible/GoatCounter).
-6. Port capture to .NET, prove it against `capture.py` with side-by-side archive diffs across real game days, then retire the Python worker.
+6. Port capture to .NET, prove it against `capture.py` with side-by-side archive diffs across real game days, then retire the Python worker. **Done 2026-08-14** — eight game days, the port a superset on every one, `capture.py`'s unit stopped and removed (#52, #54).
 
 ### Later (explicitly out of v1)
 Advanced metrics (wOBA/FIP/WPA with league-derived constants once sample size allows), TrackMan visualizations, splits, CSV export/public API, 2027 multi-season support.

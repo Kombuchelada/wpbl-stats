@@ -97,8 +97,15 @@ Bring the droplet's side down to Homelab through the bucket, which is canonical 
 ```sh
 ./scripts/archive-pull.sh                    # the nightly pull, run by hand
 python3 tools/archive-diff.py "$ARCHIVE_PULL_DEST" archive \
-    --game <game-id> --day <YYYY-MM-DD> --frames-only
+    --game <game-id> --day <first-pitch-date> --day <next-date> --frames-only
 ```
+
+**Pass both dates for a night game, and nearly every game here is a night game.** First
+pitch is 22:30Z or 23:30Z, so a session runs past midnight UTC and the Archive splits it
+across two logs — one subscription, two files. `rr37bu1ieptkbzhp` ran 22:31:31Z to 23:59:54Z
+in `2026-08-12.jsonl` and picked up at 00:00:01Z in `2026-08-13.jsonl`. Scoped to the second
+date alone, the diff compares 263 frames and never looks at the first 44, and a run checking
+a suspected loss would report agreement over a scope that excludes the innings in question.
 
 Three flags, for three reasons:
 
@@ -111,7 +118,7 @@ Three flags, for three reasons:
   of frame logs — and a reconciliation day is a few hundred resubscribe frames the other
   recorder was never there for. Scoped to the game but not the day, the Aug 6 comparison
   below was 350 lines against 3,238; scoped to both, it is 289 aligned frames and six
-  trailing ones.
+  trailing ones. Repeatable, so give it every date the session touched — see above.
 - **`--frames-only`** because each recorder polls REST on its own clock, and during a live
   game every poll returns something different. Both are right, and comparing them measures
   only the offset between two timers. Frames are the half that cannot be re-fetched.
@@ -129,32 +136,39 @@ looks like.
 
 ## What it found (#52, closed 2026-08-14)
 
-Eight live game days, 2026-08-05 through 2026-08-14, every one of them with both recorders
-running unattended. The verdict was **go**, and these are the numbers it rests on.
+Eight games between 2026-08-05 and 2026-08-14, every one of them with both recorders running
+unattended. The verdict was **go**, and these are the numbers it rests on. Each row is a
+whole session, both of its UTC dates where it ran past midnight — which is seven of the
+eight.
 
-| Game day (UTC) | Game | Port | `capture.py` | Frames only `capture.py` had |
+| Session (UTC) | Game | Port | `capture.py` | Content frames only `capture.py` had |
 | --- | --- | --- | --- | --- |
-| 08-06 | `v7zr9elz0xc5lqbw` | 295 | 289 | none |
-| 08-07 | `tcvtrxvuqrl488nu` | 462 | 387 | none |
+| 08-05 + 08-06 | `v7zr9elz0xc5lqbw` | 365 | 344 | none |
+| 08-06 + 08-07 | `tcvtrxvuqrl488nu` | 526 | 439 | none |
+| 08-07 + 08-08 | `qik38y6p8336rqzc` | 718 | 309 | none |
 | 08-08 | `dmgjo870o24ty4q8` | 472 | 400 | none |
-| 08-08 | `qik38y6p8336rqzc` | 659 | 265 | none |
-| 08-09 | `8m8qyyfytlcngh7s` | 653 | 254 | none |
-| 08-10 | `uqnlzivjhyjg4cj9` | 739 | 3 | none |
-| 08-13 | `rr37bu1ieptkbzhp` | 617 | 219 | none |
-| 08-14 | `oxmfgfm084vlisfi` | 495 | 333 | none |
+| 08-08 + 08-09 | `8m8qyyfytlcngh7s` | 716 | 302 | none |
+| 08-09 + 08-10 | `uqnlzivjhyjg4cj9` | 804 | 47 | none |
+| 08-12 + 08-13 | `rr37bu1ieptkbzhp` | 682 | 263 | none |
+| 08-13 + 08-14 | `oxmfgfm084vlisfi` | 568 | 385 | none |
 
-Every one-sided frame in the port's favour is either a connection boundary — `subscribed`,
-`game_snapshot`, `boxscore_snapshot`, replayed to whoever just subscribed — or a late
-correction `capture.py` was no longer listening for. The counts differ mostly because the
-port resubscribes on a reconciliation cadence and `capture.py` does not resubscribe at all.
+Across all eight, `capture.py` holds exactly nine frames the port does not, and every one is
+a `subscribed` frame from one of its own reconnects. Not one is a frame of what the provider
+said about a game. The port's surplus is likewise mostly boundary frames — it resubscribes on
+a reconciliation cadence and `capture.py` does not resubscribe at all — with the content
+exceptions called out below.
 
 **`capture.py` lost a whole game.** Row `uqnlzivjhyjg4cj9`, Aug 9 23:30Z–Aug 10 02:28Z: it
-holds the pre-game snapshots and then three frames from a reconnect eleven hours after the
-final out. The 322 `boxscore_updated`, 9 `score_changed` and 15 `status_changed` frames of
-the game itself exist in one archive only, and it is not the Python's. That is the fact that
-decided this: the backstop is less reliable than the thing it was backing up, and a second
-recorder that misses a game while looking healthy is worse than no second recorder, because
-it is believed.
+holds 44 pre-game frames and then three more from a reconnect eleven hours after the final
+out. Forty-seven frames for a game the port recorded in 804. The 322 `boxscore_updated`, 9
+`score_changed` and 15 `status_changed` frames of the game itself exist in one archive only,
+and it is not the Python's. That is the fact that decided this: the backstop is less reliable
+than the thing it was backing up, and a second recorder that misses a game while looking
+healthy is worse than no second recorder, because it is believed.
+
+It also missed content the port caught on `rr37bu1ieptkbzhp` (2 `boxscore_updated`),
+`oxmfgfm084vlisfi` (2 `status_changed`, 1 `boxscore_updated`) and `qik38y6p8336rqzc`
+(1 `boxscore_updated`).
 
 ### The one frame the port lost, and why it is not a no-go
 

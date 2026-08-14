@@ -6,7 +6,7 @@ Think Baseball-Reference / FanGraphs, for the WPBL. Single-game box scores exist
 
 ## Status
 
-Walking skeleton. `tools/capture.py` is still the recorder on duty, archiving the league feed continuously; its .NET replacement now exists as its own container and is being validated side by side across real game days (#52) before the Python worker retires (#54). The .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
+Walking skeleton. The .NET capture service is the sole recorder as of 2026-08-14: it ran side by side with `tools/capture.py` across eight live game days, recorded a superset every time, and the Python worker was retired on the strength of it (#52, #54 — the numbers are in [docs/capture-side-by-side.md](docs/capture-side-by-side.md)). `capture.py` remains in the tree as the only independent description of what the feed does, and as the other half of the replay harness; nothing runs it on a timer. The .NET web app ingests archived snapshots in-process and serves the site from them. See [docs/PLAN.md](docs/PLAN.md) for the full project plan: data-source recon, architecture, data model, and build phases.
 
 ## Running it
 
@@ -46,7 +46,7 @@ Whether the .NET recorder writes what `capture.py` writes is checked, not argued
 
 That, the digest it compares, and how to run it on a live game day are [docs/capture-side-by-side.md](docs/capture-side-by-side.md).
 
-The one deliberate exception is the side-by-side validation (#52), where both recorders run against the real feed on purpose: that is the whole experiment, and it is safe because they are on **different machines writing to different places** — `capture.py` on Homelab into its own `archive/`, syncing nowhere, and the .NET capture on the droplet into the bucket. What it costs is a doubled load on the league's feed for the duration, which is the reason it is a bounded experiment rather than a standing arrangement. Two captures on *one* machine still stomp each other in one `archive/`, and that has no exception.
+The one deliberate exception was the side-by-side validation (#52), where both recorders ran against the real feed on purpose from 2026-08-05 to 2026-08-14. It was safe because they were on **different machines writing to different places** — `capture.py` on Homelab into its own `archive/`, syncing nowhere, and the .NET capture on the droplet into the bucket — and it was bounded because it cost a doubled load on the league's feed for the duration. It has since ended, `capture.py` is retired (#54), and Homelab's `archive/` is frozen where it stopped. Two captures on *one* machine still stomp each other in one `archive/`, and that has no exception.
 
 `archive/` is not in git — it's a local working copy of the Archive, whose canonical home is the Spaces bucket ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)). On a machine without it, the stack comes up with an empty schedule until an archive is synced into place.
 

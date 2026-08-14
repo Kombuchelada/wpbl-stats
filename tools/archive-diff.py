@@ -40,14 +40,22 @@ hold different fortnights of it. Unscoped by day, the game day being examined is
 few hundred lines inside a few thousand, and the diff is unreadable exactly when it
 matters. `--day` takes the UTC dates the frame logs are named for.
 
+**A night game needs both of its dates.** First pitch here is 22:30Z or 23:30Z, so a session
+runs past midnight UTC and the Archive splits one unbroken subscription across two logs.
+`--day` is repeatable for exactly this reason, and one date where the session had two is not
+a narrower comparison — it is a comparison that silently skips the first innings and can
+report agreement over the hours nobody looked at.
+
 Usage:
     python3 tools/archive-diff.py <archive-a> <archive-b> [--strict]
-    python3 tools/archive-diff.py <a> <b> --game <id> --day 2026-08-13 --frames-only
+    python3 tools/archive-diff.py <a> <b> --game <id> \
+        --day 2026-08-12 --day 2026-08-13 --frames-only      # a night game, both dates
     python3 tools/archive-diff.py <archive> --digest                  # one side only
 
 Exit status:
     0   the payloads agree (advisory differences may still be printed)
-    1   the payloads differ, or --strict and the advisory notes differ
+    1   the payloads differ, or --strict and the advisory notes differ, or the scope
+        matched nothing on either side — which is not agreement and must not read as it
 """
 
 from __future__ import annotations
@@ -58,6 +66,7 @@ import hashlib
 import json
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 
@@ -185,6 +194,16 @@ def digest(root: Path, games: set[str], days: set[str],
     return rest_payload + ws_payload, rest_notes + ws_notes + other_lines(root, days)
 
 
+def empty_scope(games: set[str], days: set[str]) -> str:
+    """The message for a scope that selected nothing. A night game scoped to one of
+    its two dates is the near miss worth naming here: that one is not empty, it is
+    half, and nothing but the dates will tell you."""
+    return (f"EMPTY: nothing matched "
+            f"{'games ' + ', '.join(sorted(games)) if games else 'any game'}"
+            f"{' on ' + ', '.join(sorted(days)) if days else ''}. Nothing was compared — "
+            f"check the id, and remember a session past midnight UTC needs both --day dates.")
+
+
 def report(name: str, a: list[str], b: list[str], label_a: str, label_b: str) -> bool:
     """Prints a unified diff of one section. True when the two agree."""
     delta = list(difflib.unified_diff(a, b, fromfile=f"{label_a} ({name})",
@@ -223,12 +242,23 @@ def main() -> int:
     days = set(args.day)
     for day in sorted(days):
         # A typo here silently scopes the run to nothing, and nothing compares equal
-        # to nothing — the one shape this tool must never report as agreement.
-        if len(day) != 10 or day[4] != "-" or day[7] != "-" or not day.replace("-", "").isdigit():
-            parser.error(f"--day wants a UTC date as YYYY-MM-DD, got {day!r}")
+        # to nothing — the one shape this tool must never report as agreement. Parsed
+        # rather than pattern-matched: `2026-13-45` is shaped like a date and is not
+        # one, and `str.isdigit` is true of superscripts and other Unicode digits that
+        # would go on to match no filename ever written.
+        try:
+            if day != date.fromisoformat(day).isoformat():
+                raise ValueError(day)
+        except ValueError:
+            parser.error(f"--day wants a real UTC date as YYYY-MM-DD, got {day!r}")
 
     if args.digest:
         payload, notes = digest(args.a, games, days, args.frames_only)
+        # Same reason as the diff path below: a scope that selected nothing prints
+        # nothing, and nothing looks exactly like a quiet day rather than a typo.
+        if not payload:
+            print(empty_scope(games, days))
+            return 1
         print("\n".join(payload + [f"# {note}" for note in notes]))
         return 0
 
@@ -243,10 +273,7 @@ def main() -> int:
     # otherwise print "AGREE: same bodies, same frames, same order" over two
     # archives nobody looked at.
     if not payload_a and not payload_b:
-        print(f"EMPTY: nothing in either archive matched "
-              f"{'games ' + ', '.join(sorted(games)) if games else 'any game'}"
-              f"{' on ' + ', '.join(sorted(days)) if days else ''}. "
-              f"Nothing was compared.")
+        print(empty_scope(games, days))
         return 1
 
     payloads_agree = report("payload", payload_a, payload_b, str(args.a), str(args.b))
