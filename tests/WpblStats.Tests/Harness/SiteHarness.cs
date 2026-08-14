@@ -104,6 +104,19 @@ public sealed class SiteHarness : IAsyncDisposable
     /// Fetches a page until it satisfies the condition, or fails after 30 seconds, and
     /// returns the page that satisfied it.
     /// </summary>
+    /// <remarks>
+    /// The condition says the ingest has got this far, which is not the same claim as the
+    /// ingest having finished: the first row of a snapshot to reach the page is on it while
+    /// the rest of that snapshot is still landing. So a test that goes on to assert
+    /// something about the finished state — a count, an absence — must wait through
+    /// <see cref="WaitForIngestAsync"/> instead, or it is asserting against however far the
+    /// ingest happened to have got. That is the flake in issue #108: the schedule read
+    /// between a games index's rows and its supersession, counting 32 games where the site
+    /// renders 30. A games index now commits both in one transaction (issue #110), so that
+    /// particular window is closed at the ingestor too — but no other snapshot type makes
+    /// the promise, and a test should not be relying on one it doesn't state.
+    /// Waiting on a page is right when the condition *is* the assertion.
+    /// </remarks>
     public async Task<string> WaitForPageAsync(string path, Func<string, bool> condition)
     {
         string? satisfied = null;

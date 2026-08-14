@@ -21,7 +21,9 @@ public sealed class ContinuousIngestionTests(PostgresFixture postgres)
         await site.ArchiveFixtureAsync(gamesKey, GamesSnapshot);
         // Waited for through the ledger rather than through the page: the first game id to
         // appear says the ingest has started, which is not the same claim, and the count
-        // below is a claim about a finished one (issue #110).
+        // below is a claim about a finished one (issues #108, #110). It holds on its own
+        // terms — the ledger entry is written after the whole snapshot has committed — so
+        // it stays right whatever the ingestor does between its saves.
         await site.WaitForIngestAsync(gamesKey);
 
         var schedule = await site.GetHomePageAsync();
