@@ -949,6 +949,25 @@ turns up a new one, record it here — code comments cite these items by name.
     enumeration is longer than the observed distribution suggests — the local archive is
     this laptop's partial capture, so 45 is a floor. Note the count is of snapshot rows, not
     distinct plays: one play is re-served by every snapshot of its game.
+32. **A game's `status` is itself revised days later, and the longest observed gap is six.**
+    `8alsgvzc90ypwphl` completed `2026-08-02T12:29:47Z` reading `Final - Weather Delay`, and
+    was corrected to plain `Final` at `2026-08-08T15:34:22Z` — **+6.13 days**, announced on
+    the websocket as a `status_changed` frame (`global_sequence` 2536) with a
+    `boxscore_updated` on its heels. Found 2026-08-14 while gathering the #52 evidence.
+    This extends caveat 25 in the axis that matters for how long we listen. That one
+    measured substantive post-final revision at +4h56m; the diacritic repair of caveat 7 sat
+    at +5.40 days and could be dismissed as cosmetic. A *status* correction at +6.13 days is
+    neither cosmetic nor quick, and it is the empirical floor under
+    `Capture__ReconciliationDays` — which is twelve, and was five when this arrived, which is
+    exactly why the port did not hear it (`docs/capture-side-by-side.md`). The window is not
+    a round number someone liked; it is this observation with room above it.
+    Two things follow. First, **`Final - Weather Delay` is not a terminal status** even
+    though it starts with the word: the provider does come back and tidy it. Anything
+    treating a status as settled because it contains "final" should be bounded by the
+    reconciliation window rather than by the word. Second, the revision arrived only as a
+    frame plus a later REST body — so a recorder not subscribed at that moment keeps the
+    corrected *body* on its next poll and loses the *announcement* permanently. That is the
+    asymmetry the Archive is built around, and it is worth knowing it has been exercised.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
