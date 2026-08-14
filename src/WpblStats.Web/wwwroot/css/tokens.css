@@ -68,6 +68,13 @@
         --text-sm: 0.875rem;
         --text-stat: 0.75rem; /* agate — the scorecard is dense by design */
 
+        /* --- Measure — how wide prose-shaped content is allowed to get. Named for
+           what it constrains, single-tier like spacing and type: a `ch` value is
+           already a role (it tracks the font it is applied to), so a primitive
+           behind it would say nothing the role does not. --- */
+        --measure-prose: 65ch;  /* one column of running sentences */
+        --measure-pairs: 60ch;  /* the dt/dd grid — bounds a two-column pair, not a line */
+
         /* --- Spacing — 4px-anchored rem scale, t-shirt names; single-tier --- */
         --space-3xs: 0.125rem; /*  2px — hairline half-step */
         --space-2xs: 0.25rem;  /*  4px */

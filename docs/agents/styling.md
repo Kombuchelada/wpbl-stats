@@ -119,6 +119,12 @@ through six. It is enforced by test.
   invent intermediate steps; adjust the scale or use an existing step.
 - **Type** — fluid `clamp()` for headings. **Fixed sizes for tabular data.** Density is the
   design in a stat table; fluid type applied to table text is an active mistake.
+- **Measure** — how wide prose-shaped content may get, in `ch` so it tracks the font the
+  rule lands on. Single-tier and named for what it constrains: `--measure-prose` (65ch, one
+  column of running sentences) and `--measure-pairs` (60ch, the `<dl>` grid, where the cap
+  bounds a term-and-description pair across two columns rather than a line — tighter on
+  purpose). **No bare `ch` value outside `tokens.css`**; a third measure means a third role,
+  not a literal.
 - **Faces** — two, both self-hosted latin-subset woff2 under `wwwroot/fonts/` (credited and
   licensed in `OFL.txt` there): Inter is the workhorse for body *and* stat tables — chosen
   for true tabular figures — and Fraunces carries the nameplate and headings. No font may
@@ -279,6 +285,7 @@ The rules above are implemented as tests over the CSS source, in the existing xU
 They check that:
 
 - no colour literal appears outside `tokens.css`
+- no bare `ch` measure appears outside `tokens.css`
 - no selector references a `data-*` attribute
 - every `class` in the rendered markup is selected by some stylesheet — a class nothing
   styles reads as a design hook a later change can rely on, and it cannot

@@ -60,6 +60,28 @@
     </ul>
 </section>
 
+<section data-styleguide-measure>
+    <h2>Measure</h2>
+    <p>
+        The container is wide because a nineteen-column board wants the screen, so
+        prose-shaped content caps itself. Both values are in <code>ch</code>, which
+        tracks whatever font size the rule lands on.
+    </p>
+    <p style="max-inline-size: var(--measure-prose)">
+        <code>--measure-prose</code> — one column of running sentences: the deck under a
+        headline, a player bio, the footer disclaimer, a credit line, a withheld note.
+        This paragraph is set at it, so the line ends where those do.
+    </p>
+    <dl style="max-inline-size: var(--measure-pairs)">
+        <dt><code>--measure-pairs</code></dt>
+        <dd>
+            The <code>&lt;dl&gt;</code> grid — a legend, a provenance block. The cap bounds
+            a term-and-description pair across two columns rather than a single line, so it
+            is tighter than the prose measure on purpose.
+        </dd>
+    </dl>
+</section>
+
 <section data-styleguide-table>
     <h2>Stat table</h2>
     <p>
