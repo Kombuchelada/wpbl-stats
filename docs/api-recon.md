@@ -933,6 +933,22 @@ turns up a new one, record it here — code comments cite these items by name.
     would be gating on mistakes nobody can fix. It is the same reading as ADR-0006 and as
     caveat 24's "the last snapshot is the game", now with a measured lower bound on how
     long "last" takes to arrive: **six minutes at least, fourteen observed**.
+31. **`passed_ball` is an `event_type`, and it took until the 60th archived game to appear
+    once.** Found 2026-08-13 in `oxmfgfm084vlisfi` (Boston at New York), which quarantined
+    on it: `"Ticara Geldenhuis advanced to third; Denver Bryant scored on a passed ball,
+    unearned."` The payload is well-formed and structurally identical to `wild_pitch` — a
+    pure baserunning entry whose every clause is a runner clause, the batter's plate
+    appearance continuing on the next row — but the type was missing from the case group in
+    `GameDerivation` that has always held `wild_pitch`, so the play fell to the default and
+    was not processed at all. That single unread play produced five discrepancies (the
+    unrecognized type, a `runs_scored` mismatch, Boston's team R, and one line each for the
+    scorer and the pitcher) and withheld all 25 lines in the game.
+    The frequency is the point worth recording: across the whole local archive `passed_ball`
+    occurs 45 times and **every one of them is in this one game's snapshots**, against 18,932
+    `wild_pitch` rows. A rare event type is not a malformed one, and the tail of this
+    enumeration is longer than the observed distribution suggests — the local archive is
+    this laptop's partial capture, so 45 is a floor. Note the count is of snapshot rows, not
+    distinct plays: one play is re-served by every snapshot of its game.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

@@ -225,7 +225,7 @@ public static class GameDerivation
                     Outs(1);
                     RunnerSegments(segments.Skip(1));
                     break;
-                case "out" or "stolen_base" or "caught_stealing" or "wild_pitch":
+                case "out" or "stolen_base" or "caught_stealing" or "wild_pitch" or "passed_ball":
                     // Pure baserunning entries: every clause is a runner clause.
                     RunnerSegments(segments);
                     break;

@@ -314,6 +314,39 @@ public sealed class ReconciliationTests
         Assert.Equal(4, Batting(derived, "Jill Albayati").AtBats);
     }
 
+    [Fact]
+    public void ARunScoredOnAPassedBall_IsReadLikeTheWildPitchItIsTheTwinOf()
+    {
+        // 2026-08-13 (oxmfgfm084vlisfi): "Ticara Geldenhuis advanced to third; Denver
+        // Bryant scored on a passed ball, unearned." The first `passed_ball` the feed has
+        // ever sent — 45 rows across the whole archive, all of them in this one game —
+        // and the event type was missing from the pure-baserunning case group that has
+        // always held its twin `wild_pitch`. So the play fell through to the default and
+        // was never processed at all: the run went uncounted, and one unread play left
+        // five discrepancies behind it and quarantined all 25 lines in the game.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-oxmfgfm084vlisfi-20260814T024123Z.json")));
+
+        Assert.Equal(1, Batting(derived, "Denver Bryant").Runs);
+
+        // The run is charged to the pitcher on the mound, and the clause says unearned —
+        // so it lifts her runs to the official 4 without touching her earned runs.
+        var kim = Pitching(derived, "Rakyung Kim");
+        Assert.Equal(4, kim.Runs);
+        Assert.Equal(2, kim.EarnedRuns);
+
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheGameThePassedBallQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-oxmfgfm084vlisfi-20260814T024123Z.json")));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)
