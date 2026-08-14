@@ -7,47 +7,27 @@ namespace WpblStats.Tests;
 [Collection(PostgresCollection.Name)]
 public sealed class SeoTests(PostgresFixture postgres)
 {
-    private const string GamesSnapshot = "games-index-20260803T031324Z.json";
-    private const string SfBosBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
-    private const string LaNyBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
-    private const string PlayerDirectory = "wp-players-20260805T190528Z.json";
+    private const string GameId = SampleSite.GameId;
+    private const string SfTeamId = SampleSite.SfTeamId;
+    private const string GianelloniId = SampleSite.GianelloniId;
+    private const string BenitesId = SampleSite.BenitesId;
 
-    private const string GameId = "qk2oug9ikob2a1hl";
-    private const string SfTeamId = "vhubhz8li07tmgq8";
-    private const string GianelloniId = "v3d0akr1chosb9hc";
-    private const string BenitesId = "6fn9036v8jpxmptb";
-
-    /// <summary>Every reference page type, one representative URL each.</summary>
+    /// <summary>
+    /// Every reference page type, one representative URL each. Two departures from
+    /// <see cref="SampleSite.PageTypes"/>, both about what this suite asserts: a sorted,
+    /// show-all leaderboard is a distinct canonical URL, and /styleguide is deliberately
+    /// out — it carries noindex and no canonical, which is what StyleguideTests checks.
+    /// </summary>
     private static readonly string[] PageTypes =
     [
-        "/",
-        "/about",
-        "/leaders/batting",
+        .. SampleSite.PageTypes.Where(path => path != "/styleguide"),
         "/leaders/batting?sort=ops&dir=desc&players=all",
-        "/leaders/pitching",
-        $"/games/{GameId}",
-        $"/players/{GianelloniId}",
-        $"/teams/{SfTeamId}",
-        "/quarantine",
     ];
-
-    private static async Task<SiteHarness> StartFullyIngestedAsync(PostgresFixture postgres)
-    {
-        var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(GamesSnapshot);
-        await site.IngestBoxscoreAsync(SfBosBoxscore);
-        await site.IngestBoxscoreAsync(LaNyBoxscore);
-        // The player page carries a hotlinked portrait in production, so the page type
-        // asserted here has to be the one production serves — see the external-resource
-        // test below, which is the policy that portrait is an exception to.
-        await site.IngestPlayerDirectoryAsync(PlayerDirectory);
-        return site;
-    }
 
     [Fact]
     public async Task Sitemap_CoversEveryPlayerTeamGameAndLeaderboardUrl()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var xml = await site.GetPageAsync("/sitemap.xml");
 
@@ -74,7 +54,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     [Fact]
     public async Task RobotsTxt_AdvertisesTheSitemapAndStatesTheDecidedCrawlerPosition()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var response = await site.GetAsync("/robots.txt");
 
@@ -105,7 +85,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryPageType_EmitsCanonicalUrlAndOpenGraphTags()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         foreach (var path in PageTypes)
         {
@@ -121,7 +101,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryPageType_CarriesTheUnofficialDisclaimerFooter()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         foreach (var path in PageTypes)
         {
@@ -140,7 +120,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryPageType_ReferencesNoExternalOriginResources_ExceptTheHotlinkedPortrait()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var portraits = 0;
         foreach (var path in PageTypes)
@@ -176,7 +156,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryPageType_EmitsRootRelativeAssetUrls_ThatKeepTheirFingerprint()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var fingerprinted = 0;
         foreach (var path in PageTypes)
@@ -212,7 +192,7 @@ public sealed class SeoTests(PostgresFixture postgres)
     [Fact]
     public async Task HomePage_ShowsLeagueLeadersStrip()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var html = await site.GetHomePageAsync();
 

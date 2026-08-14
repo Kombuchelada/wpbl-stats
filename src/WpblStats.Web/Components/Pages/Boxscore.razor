@@ -21,7 +21,7 @@
 
 <h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
 
-<p class="game-status">
+<p>
     <GameTime Start="_game.ScheduledStart" /> — @_game.Status
 </p>
 
@@ -81,7 +81,7 @@
 else
 {
     <StatTable Label="Linescore">
-        <table class="linescore">
+        <table>
             <thead>
                 <tr>
                     <th scope="col"></th>
@@ -121,7 +121,7 @@ else
                 <thead>
                     <tr>
                         <th scope="col">Batting</th>
-                        <th scope="col"></th>
+                        <th scope="col" class="text"></th>
                         <th scope="col">AB</th>
                         <th scope="col">R</th>
                         <th scope="col">H</th>
@@ -135,7 +135,7 @@ else
                     {
                         <tr data-batting-player-id="@line.Player!.ProviderId">
                             <th scope="row"><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></th>
-                            <td>@line.Position</td>
+                            <td class="text">@line.Position</td>
                             <td>@line.AtBats</td>
                             <td>@line.Runs</td>
                             <td>@line.Hits</td>
@@ -186,18 +186,17 @@ else
 
     @if (_plays.Count > 0)
     {
-        <section class="play-by-play">
+        <section>
             <h2>Play-by-play</h2>
             @foreach (var halfInning in _plays.GroupBy(p => (p.Inning, p.Half)))
             {
-                <section class="half-inning"
-                         data-half-inning="@($"{halfInning.Key.Half.ToString().ToLowerInvariant()}-{halfInning.Key.Inning}")">
+                <section data-half-inning="@($"{halfInning.Key.Half.ToString().ToLowerInvariant()}-{halfInning.Key.Inning}")">
                     <h3>@Display.HalfInningLabel(halfInning.Key.Half, halfInning.Key.Inning)</h3>
-                    <ol class="plays">
+                    <ol>
                         @foreach (var play in halfInning)
                         {
                             <li data-play-sequence="@play.Sequence">
-                                <span class="narrative">@Display.Prose(play.Narrative)</span>
+                                @Display.Prose(play.Narrative)
                                 @if (play.Pitches.Count > 0)
                                 {
                                     <span class="pitch-sequence">

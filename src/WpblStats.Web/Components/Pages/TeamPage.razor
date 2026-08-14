@@ -108,7 +108,7 @@
     <table data-team-roster>
         <thead>
             <tr>
-                <th scope="col">#</th><th scope="col">Player</th><th scope="col">Bats</th><th scope="col">Throws</th>
+                <th scope="col" class="numeric">#</th><th scope="col" class="text">Player</th><th scope="col" class="text">Bats</th><th scope="col" class="text">Throws</th>
             </tr>
         </thead>
         <tbody>
@@ -117,8 +117,8 @@
                 <tr data-roster-player-id="@player.ProviderId">
                     <td>@player.Uniform</td>
                     <th scope="row"><a href="/players/@player.ProviderId">@Display.PlayerLabel(player)</a></th>
-                    <td>@player.Bats</td>
-                    <td>@player.Throws</td>
+                    <td class="text">@player.Bats</td>
+                    <td class="text">@player.Throws</td>
                 </tr>
             }
         </tbody>
@@ -131,7 +131,7 @@
     <table data-team-schedule>
         <thead>
             <tr>
-                <th scope="col">Date</th><th scope="col">Opponent</th><th scope="col">Result</th><th scope="col">Status</th>
+                <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col" class="text">Result</th><th scope="col" class="text">Status</th>
             </tr>
         </thead>
         <tbody>
@@ -139,9 +139,9 @@
             {
                 <tr data-schedule-game-id="@game.ProviderId">
                     <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
-                    <td>@Display.OpponentLabel(game, _team!.Id)</td>
-                    <td>@ResultLabel(game)</td>
-                    <td>@game.Status</td>
+                    <td class="text">@Display.OpponentLabel(game, _team!.Id)</td>
+                    <td class="text">@ResultLabel(game)</td>
+                    <td class="text">@game.Status</td>
                 </tr>
             }
         </tbody>

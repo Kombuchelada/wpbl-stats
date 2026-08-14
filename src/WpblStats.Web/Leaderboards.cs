@@ -5,12 +5,19 @@ namespace WpblStats.Web;
 /// direction when first selected, sort value (null sorts last in either direction),
 /// and rendered cell text.
 /// </summary>
+/// <param name="IsProse">
+/// The column holds prose rather than a figure, so its cells read from the start
+/// instead of ending where the column does (docs/agents/styling.md, "Tables"). A
+/// board is figures throughout apart from the team it names, which is why this is
+/// off by default.
+/// </param>
 public sealed record LeaderboardColumn<TRow>(
     string Key,
     string Header,
     bool DescendingByDefault,
     Func<TRow, IComparable?> Value,
-    Func<TRow, string> Cell);
+    Func<TRow, string> Cell,
+    bool IsProse = false);
 
 public static class Leaderboards
 {

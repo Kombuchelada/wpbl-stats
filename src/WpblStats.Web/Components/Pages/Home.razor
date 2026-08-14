@@ -76,7 +76,7 @@
 <h2>Standings</h2>
 
 <StatTable Label="Standings">
-    <table class="standings" data-standings>
+    <table data-standings>
         <thead>
             <tr>
                 <th scope="col">Team</th>
@@ -111,21 +111,23 @@
         <thead>
             <tr>
                 <th scope="col">Date</th>
-                <th scope="col">Away</th>
-                <th scope="col">Score</th>
-                <th scope="col">Home</th>
-                <th scope="col">Venue</th>
-                <th scope="col">Status</th>
+                <th scope="col" class="text">Away</th>
+                <th scope="col" class="text">Score</th>
+                <th scope="col" class="text">Home</th>
+                <th scope="col" class="text">Venue</th>
+                <th scope="col" class="text">Status</th>
             </tr>
         </thead>
         <tbody>
             @foreach (var game in _games)
             {
-                <tr class="game-row" data-game-id="@game.ProviderId">
+                <tr data-game-id="@game.ProviderId">
                     <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
-                    <td><TeamLink Team="game.AwayTeam" /></td>
-                    <td>@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
-                    <td><TeamLink Team="game.HomeTeam" /></td>
+                    <td class="text"><TeamLink Team="game.AwayTeam" /></td>
+                    @* A score is a pair rather than a magnitude to compare down the column,
+                       so it reads from the start beside the team that scored first. *@
+                    <td class="text">@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
+                    <td class="text"><TeamLink Team="game.HomeTeam" /></td>
                     @* One stadium holds the whole inaugural season, so this column says the
                        same thing 33 times today. It is here because the day that stops
                        being true is the day a reader needs it, and a column that already
@@ -133,8 +135,8 @@
                        reports it only once someone notices. Blank rather than a guess for
                        a game the league has no record of: the feed's own venue strings are
                        not good enough to fall back on (api-recon caveat 5). *@
-                    <td>@(game.LeagueVenue?.Name ?? "")</td>
-                    <td>@game.Status</td>
+                    <td class="text">@(game.LeagueVenue?.Name ?? "")</td>
+                    <td class="text">@game.Status</td>
                 </tr>
             }
         </tbody>

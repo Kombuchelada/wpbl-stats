@@ -80,6 +80,11 @@ The `data-*` attributes in the markup are test hooks, regexed by
 independently. Style off one and renaming a test hook silently breaks the design, while
 adding a test hook silently restyles a page.
 
+The **one documented exception** is `CssPolicyTests.EveryClassInTheMarkup_IsSelectedByAStylesheet`,
+which reads classes out of the rendered markup. It asserts nothing about content — it is
+this rule's own enforcement, and it has to see both sides to check they still meet. Any
+other test that mentions a class is the thing this rule forbids.
+
 ## Element-first
 
 **Style bare semantic elements by default. Add a class only for deliberate deviation.**
@@ -161,6 +166,24 @@ them the scrolled-off columns cannot be reached by keyboard at all. This is not 
 
 The sticky column needs an opaque background from a token — not `transparent`, or rows
 scroll visibly beneath it — and a right-hand border so it reads as a seam.
+
+**A cell ends where its column ends.** Cells are aligned to the end by default, because a
+stat column is read downwards: right-aligned digits put units under units, and a
+three-figure total is visibly longer than a two-figure one. Two things opt out.
+
+- The **identity column** — a name or a date — and the header above it. Both are selected
+  off the table's own structure (`tbody th`, and `thead th:first-child` only in a table
+  that `:has(tbody th)`), so they need nothing in the markup. A one-row season summary has
+  no row header, and its first column is a statistic like every other, so it correctly
+  keeps the figures' alignment.
+- A **column of prose** — an opponent, a venue, a status, a fielding position, the team on
+  a leaderboard. It carries `.text` on its header cell and on every cell under it. A
+  **score** counts as one: `3–1` is a pair rather than a magnitude to compare down the
+  column, and it reads beside the team that scored first.
+
+`.numeric` is the same class in the other direction, for the rare table whose first column
+is a figure while a later one is the identity — the roster, where the uniform number leads.
+Reach for it only there; a cell that is simply a number needs no class at all.
 
 **Every header cell carries `scope="col"`, and a row's identity cell is
 `<th scope="row">`.** The browser's own heuristics cover a small table; they thin out on a
@@ -257,6 +280,8 @@ They check that:
 
 - no colour literal appears outside `tokens.css`
 - no selector references a `data-*` attribute
+- every `class` in the rendered markup is selected by some stylesheet — a class nothing
+  styles reads as a design hook a later change can rely on, and it cannot
 - no rule uses `!important`
 - every `@media` condition uses `min-width`, `em` units, and one of the two documented
   breakpoint values — preference queries (`prefers-color-scheme: dark`,

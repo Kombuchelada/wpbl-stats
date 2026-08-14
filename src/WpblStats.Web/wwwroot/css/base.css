@@ -76,12 +76,27 @@
         margin-block: var(--space-sm);
     }
 
+    /* A cell holds a figure, so it ends where its column ends: read down a column,
+       right-aligned digits put units under units and a three-figure total is visibly
+       longer than a two-figure one, which is the comparison a stat table exists for.
+       Prose inside a stat table is the deviation and says so with a class — `.text`
+       in components.css. */
     th,
     td {
         border-block-end: 1px solid var(--border);
         padding: var(--space-3xs) var(--space-xs);
-        text-align: start;
+        text-align: end;
         white-space: nowrap;
+    }
+
+    /* The identity column is the exception the other way: a name or a date, and the
+       header above it follows. Both are read off the table's own structure rather
+       than a class — a row header is the identity cell by definition, and a table
+       that has none is a one-row season summary whose first column is a statistic
+       like every other, so its header stays with the figures. */
+    tbody th,
+    table:has(tbody th) thead th:first-child {
+        text-align: start;
     }
 
     /* No fill — a printed header row is ink and a rule, nothing else. The

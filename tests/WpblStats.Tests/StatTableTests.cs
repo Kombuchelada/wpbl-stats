@@ -11,31 +11,24 @@ namespace WpblStats.Tests;
 [Collection(PostgresCollection.Name)]
 public sealed class StatTableTests(PostgresFixture postgres)
 {
-    private const string GamesSnapshot = "games-index-20260803T031324Z.json";
-    private const string SfBosBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
-
-    /// <summary>The home page's standings table is the league's, so it needs a snapshot.</summary>
-    private const string StandingsSnapshot = "standings-c9sgab9f9yx00z75-20260809T021434Z.json";
-
     /// <summary>Pages that render at least this many stat tables.</summary>
     private static readonly (string Path, int Tables)[] PagesWithTables =
     [
         ("/", 2),                            // standings, schedule
         ("/leaders/batting", 1),
         ("/leaders/pitching", 1),
-        ("/games/qk2oug9ikob2a1hl", 5),      // linescore + batting/pitching per team
-        ("/players/v3d0akr1chosb9hc", 2),    // season batting + game log
-        ("/teams/vhubhz8li07tmgq8", 4),      // batting, pitching, roster, schedule
+        ($"/games/{SampleSite.GameId}", 5),      // linescore + batting/pitching per team
+        ($"/players/{SampleSite.GianelloniId}", 2),  // season batting + game log
+        ($"/teams/{SampleSite.SfTeamId}", 4),    // batting, pitching, roster, schedule
         ("/styleguide", 1),                  // the sample stat table
     ];
 
     [Fact]
     public async Task EveryTable_RendersInsideALabelledKeyboardReachableScrollRegion()
     {
-        await using var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(GamesSnapshot);
-        await site.IngestBoxscoreAsync(SfBosBoxscore);
-        await site.IngestStandingsAsync(StandingsSnapshot);
+        // With the league's table, which the home page renders only once a standings
+        // snapshot exists — it is one of the two tables counted for "/" below.
+        await using var site = await SampleSite.StartAsync(postgres, withStandings: true);
 
         foreach (var (path, expectedTables) in PagesWithTables)
         {
@@ -65,9 +58,7 @@ public sealed class StatTableTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryHeaderCell_DeclaresItsScope()
     {
-        await using var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(GamesSnapshot);
-        await site.IngestBoxscoreAsync(SfBosBoxscore);
+        await using var site = await SampleSite.StartAsync(postgres, withStandings: true);
 
         foreach (var (path, _) in PagesWithTables)
         {
@@ -88,9 +79,7 @@ public sealed class StatTableTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryDescribedByReference_ResolvesOnItsOwnPage()
     {
-        await using var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(GamesSnapshot);
-        await site.IngestBoxscoreAsync(SfBosBoxscore);
+        await using var site = await SampleSite.StartAsync(postgres, withStandings: true);
 
         foreach (var (path, _) in PagesWithTables)
         {

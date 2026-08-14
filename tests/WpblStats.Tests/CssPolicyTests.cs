@@ -11,24 +11,6 @@ namespace WpblStats.Tests;
 [Collection(PostgresCollection.Name)]
 public sealed class CssPolicyTests(PostgresFixture postgres)
 {
-    private const string GamesSnapshot = "games-index-20260803T031324Z.json";
-    private const string SfBosBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
-    private const string LaNyBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
-
-    /// <summary>Every page type, one representative URL each.</summary>
-    private static readonly string[] PageTypes =
-    [
-        "/",
-        "/about",
-        "/leaders/batting",
-        "/leaders/pitching",
-        "/games/qk2oug9ikob2a1hl",
-        "/players/v3d0akr1chosb9hc",
-        "/teams/vhubhz8li07tmgq8",
-        "/quarantine",
-        "/styleguide",
-    ];
-
     /// <summary>The cascade order declared in tokens.css — the closed set of layer names.</summary>
     private static readonly string[] DeclaredLayers =
         ["reset", "tokens", "base", "layout", "components", "utilities"];
@@ -36,12 +18,9 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryStylesheetLink_OnEveryPageType_ResolvesTo200()
     {
-        await using var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(GamesSnapshot);
-        await site.IngestBoxscoreAsync(SfBosBoxscore);
-        await site.IngestBoxscoreAsync(LaNyBoxscore);
+        await using var site = await SampleSite.StartAsync(postgres);
 
-        foreach (var path in PageTypes)
+        foreach (var path in SampleSite.PageTypes)
         {
             // GetStylesheetsAsync throws on any non-success stylesheet response.
             var stylesheets = await site.GetStylesheetsAsync(path);
@@ -77,6 +56,36 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
 
                 index = css[openBrace] == ';' ? openBrace + 1 : SkipBlock(css, openBrace);
             }
+        }
+    }
+
+    /// <summary>
+    /// Every class in the rendered markup is styled by something. Under class-for-styling
+    /// a class no stylesheet selects is vocabulary that says nothing: it reads as a design
+    /// hook that a later change can safely rely on, and it cannot, because nothing renders
+    /// differently when it goes (issue #32). Style it or drop it — a test hook is what
+    /// <c>data-*</c> is for.
+    /// <para>
+    /// The one place a test may read a class. "No test asserts on a class" keeps content
+    /// assertions off the design; this asserts nothing about content — it is the styling
+    /// policy itself, and it has to see both sides to check they still meet.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task EveryClassInTheMarkup_IsSelectedByAStylesheet()
+    {
+        await using var site = await SampleSite.StartAsync(postgres, withStandings: true);
+        var stylesheets = await site.GetStylesheetsAsync("/");
+        var css = string.Concat(stylesheets.Select(sheet => StripComments(sheet.Body)));
+
+        foreach (var path in SampleSite.PageTypes)
+        {
+            var html = await site.GetPageAsync(path);
+            foreach (Match attribute in Regex.Matches(html, """\sclass="([^"]*)"""))
+            foreach (var name in attribute.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                Assert.True(
+                    Regex.IsMatch(css, $@"\.{Regex.Escape(name)}(?![\w-])"),
+                    $"{path}: class \"{name}\" is on the markup but no stylesheet selects it.");
         }
     }
 

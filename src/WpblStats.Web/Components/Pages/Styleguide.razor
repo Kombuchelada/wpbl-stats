@@ -72,26 +72,54 @@
         reader name the row before reading a figure out of it; it inherits body weight
         so the change is audible rather than visible.
     </p>
+    <p>
+        Figures end where their column ends, so units sit under units down a column. The
+        identity column and its header read from the start with no class on them; the team
+        column is prose in a table of figures and opts out with <code>.text</code>.
+    </p>
     <StatTable Label="Sample stat table">
         <table>
             <thead>
                 <tr>
-                    <th scope="col">Player</th><th scope="col">Team</th><th scope="col">G</th><th scope="col">PA</th><th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
+                    <th scope="col">Player</th><th scope="col" class="text">Team</th><th scope="col">G</th><th scope="col">PA</th><th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <th scope="row"><a href="/styleguide">Example Leader</a></th><td>SF</td><td>21</td><td>88</td>
+                    <th scope="row"><a href="/styleguide">Example Leader</a></th><td class="text">SF</td><td>21</td><td>88</td>
                     <td><strong>.412</strong></td><td>.489</td><td>.633</td>
                     <td><strong>1.122</strong></td>
                 </tr>
                 <tr>
-                    <th scope="row"><a href="/styleguide">Example Player</a></th><td>BOS</td><td>19</td><td>73</td>
+                    <th scope="row"><a href="/styleguide">Example Player</a></th><td class="text">BOS</td><td>19</td><td>73</td>
                     <td>.317</td><td>.401</td><td>.522</td><td>.923</td>
                 </tr>
                 <tr>
-                    <th scope="row"><a href="/styleguide">Example Bench</a></th><td>NY</td><td>8</td><td>12</td>
+                    <th scope="row"><a href="/styleguide">Example Bench</a></th><td class="text">NY</td><td>8</td><td>12</td>
                     <td>.083</td><td>.154</td><td>.083</td><td>.237</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    <p>
+        The roster is the one table whose figures lead: the uniform number comes before the
+        name that identifies the row, so its header takes <code>.numeric</code> to sit over
+        its own digits. Check the <code>#</code> header stays with the numbers under it.
+    </p>
+    <StatTable Label="Sample roster">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col" class="numeric">#</th><th scope="col" class="text">Player</th><th scope="col" class="text">Bats</th><th scope="col" class="text">Throws</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>7</td><th scope="row"><a href="/styleguide">Example Leader</a></th><td class="text">R</td><td class="text">R</td>
+                </tr>
+                <tr>
+                    <td>44</td><th scope="row"><a href="/styleguide">Example Slugger</a></th><td class="text">L</td><td class="text">R</td>
                 </tr>
             </tbody>
         </table>
@@ -224,7 +252,7 @@
         it, and — only before a game is played — where to buy a ticket or watch. Both read
         at the weight of the status line above them rather than the data below.
     </p>
-    <p class="game-status">2026-08-20 23:30 UTC — Not Started</p>
+    <p>2026-08-20 23:30 UTC — Not Started</p>
     <p class="game-venue">
         <a href="https://www.google.com/maps/" rel="nofollow noopener">Robin Roberts Stadium</a>
         · Springfield, IL · Capacity 5,000
@@ -234,6 +262,26 @@
         <a href="https://www.espn.com/watch/" rel="nofollow noopener">Watch on ESPN+</a>
         <a href="https://www.youtube.com/@@wpbl_official" rel="nofollow noopener">Watch on YouTube</a>
     </p>
+</section>
+
+<section data-styleguide-play-by-play>
+    <h2>Play-by-play</h2>
+    <p>
+        A half-inning is a bare <code>&lt;section&gt;</code> under an <code>&lt;h3&gt;</code>
+        and a numbered list — element-first, no vocabulary of its own. The pitch codes that
+        trail a narrative are the one deviation: they are evidence under the sentence, so
+        they take the credit line's weight and a gap of their own.
+    </p>
+    <section>
+        <h3>Top 1st</h3>
+        <ol>
+            <li>
+                Example Leadoff singles to left field.
+                <span class="pitch-sequence"><abbr>B</abbr><abbr>S</abbr><abbr>X</abbr></span>
+            </li>
+            <li>Example Slugger grounds into a double play, shortstop to second to first.</li>
+        </ol>
+    </section>
 </section>
 
 <section data-styleguide-provenance>

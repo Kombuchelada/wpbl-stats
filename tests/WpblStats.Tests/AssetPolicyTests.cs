@@ -30,41 +30,12 @@ namespace WpblStats.Tests;
 [Collection(PostgresCollection.Name)]
 public sealed class AssetPolicyTests(PostgresFixture postgres)
 {
-    private const string GamesSnapshot = "games-index-20260803T031324Z.json";
-    private const string SfBosBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
-    private const string LaNyBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
-    private const string PlayerDirectory = "wp-players-20260805T190528Z.json";
-
-    /// <summary>Every page type, one representative URL each — as <see cref="CssPolicyTests"/> lists them.</summary>
-    private static readonly string[] PageTypes =
-    [
-        "/",
-        "/about",
-        "/leaders/batting",
-        "/leaders/pitching",
-        "/games/qk2oug9ikob2a1hl",
-        "/players/v3d0akr1chosb9hc",
-        "/teams/vhubhz8li07tmgq8",
-        "/quarantine",
-        "/styleguide",
-    ];
-
-    private static async Task<SiteHarness> StartFullyIngestedAsync(PostgresFixture postgres)
-    {
-        var site = await SiteHarness.StartAsync(postgres);
-        await site.IngestGamesIndexAsync(GamesSnapshot);
-        await site.IngestBoxscoreAsync(SfBosBoxscore);
-        await site.IngestBoxscoreAsync(LaNyBoxscore);
-        await site.IngestPlayerDirectoryAsync(PlayerDirectory);
-        return site;
-    }
-
     [Fact]
     public async Task EverySubresource_OnEveryPageType_IsServed()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
-        foreach (var path in PageTypes)
+        foreach (var path in SampleSite.PageTypes)
         {
             var urls = await site.GetSubresourceUrlsAsync(path);
 
@@ -85,9 +56,9 @@ public sealed class AssetPolicyTests(PostgresFixture postgres)
     {
         // Without this the test above passes on a page that has quietly stopped linking one
         // of the two: an empty set of scripts is served perfectly.
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
-        foreach (var path in PageTypes)
+        foreach (var path in SampleSite.PageTypes)
         {
             var urls = await site.GetSubresourceUrlsAsync(path);
 
@@ -102,7 +73,7 @@ public sealed class AssetPolicyTests(PostgresFixture postgres)
         // The faces are self-hosted (ADR-0004), and they are named from inside `@font-face`
         // rather than from any page — so a renamed or dropped .woff2 is invisible to every
         // other assertion here, and the site falls back to a system face without complaint.
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var references = (await site.GetStylesheetsAsync("/"))
             .SelectMany(sheet => Regex.Matches(sheet.Body, """url\(\s*["']?(/[^"')]+)["']?\s*\)"""))
@@ -130,10 +101,10 @@ public sealed class AssetPolicyTests(PostgresFixture postgres)
     [Fact]
     public async Task EveryAssetSaysHowLongItMayBeKept()
     {
-        await using var site = await StartFullyIngestedAsync(postgres);
+        await using var site = await SampleSite.StartAsync(postgres);
 
         var urls = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var path in PageTypes)
+        foreach (var path in SampleSite.PageTypes)
             urls.UnionWith(await site.GetSubresourceUrlsAsync(path));
         urls.UnionWith((await site.GetStylesheetsAsync("/"))
             .SelectMany(sheet => Regex.Matches(sheet.Body, """url\(\s*["']?(/[^"')]+)["']?\s*\)"""))

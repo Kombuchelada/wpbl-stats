@@ -35,7 +35,8 @@
             <tr>
                 @foreach (var column in Columns)
                 {
-                    <th scope="col" aria-sort="@(column == _sort ? (_descending ? "descending" : "ascending") : null)">
+                    <th scope="col" class="@(column.IsProse ? "text" : null)"
+                        aria-sort="@(column == _sort ? (_descending ? "descending" : "ascending") : null)">
                         <a href="@Href(column.Key, column == _sort ? !_descending : column.DescendingByDefault, ShowAll)">@column.Header</a>
                     </th>
                 }
@@ -55,7 +56,7 @@
                     </th>
                     @foreach (var column in Columns.Skip(1))
                     {
-                        <td>@column.Cell(row)</td>
+                        <td class="@(column.IsProse ? "text" : null)">@column.Cell(row)</td>
                     }
                 </tr>
             }
@@ -83,7 +84,7 @@
     private static readonly IReadOnlyList<LeaderboardColumn<SeasonPitchingLine>> Columns =
     [
         new("player", "Player", false, r => Display.PlayerLabel(r.Player!), r => Display.PlayerLabel(r.Player!)),
-        new("team", "Team", false, r => Display.TeamLabel(r.Team), r => Display.TeamLabel(r.Team)),
+        new("team", "Team", false, r => Display.TeamLabel(r.Team), r => Display.TeamLabel(r.Team), IsProse: true),
         new("g", "G", true, r => r.Games, r => r.Games.ToString()),
         new("ip", "IP", true, r => r.Outs, r => r.InningsPitched),
         new("h", "H", true, r => r.Hits, r => r.Hits.ToString()),
