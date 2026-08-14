@@ -14,6 +14,11 @@ public sealed class PlayByPlayTests(PostgresFixture postgres)
     private const string EarlyBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
     private const string FinalBoxscore = "boxscore-qk2oug9ikob2a1hl-20260803T025118Z.json";
 
+    // A second final game, in which nobody was hit by a pitch — so its legend is one
+    // code short of the first game's.
+    private const string NoHitByPitchGameId = "8alsgvzc90ypwphl";
+    private const string NoHitByPitchBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
+
     [Fact]
     public async Task BoxscorePage_ShowsPlayByPlayGroupedByHalfInningInGameOrder()
     {
@@ -51,18 +56,75 @@ public sealed class PlayByPlayTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync($"/games/{GameId}");
 
-        // Play 1's KFBS strikeout: each pitch code renders with its meaning. The
-        // provider's own pitch_events labels are wrong (see docs/api-recon.md caveat 13),
-        // so the codes must carry our derived descriptions.
+        // Play 1's KFBS strikeout: the codes stay terse in the sequence — six to ten of
+        // them per play, expanded inline, would drown the narrative — and the legend
+        // above the list is where they are spelled out (#84).
         var strikeout = Play(html, 1);
-        Assert.Equal(
-            [("K", "Called strike"), ("F", "Foul"), ("B", "Ball"), ("S", "Swinging strike")],
-            Pitches(strikeout));
+        Assert.Equal(["K", "F", "B", "S"], Pitches(strikeout));
 
         // A pitching change has no pitch sequence; the narrative renders alone.
         var substitution = Play(html, 34);
         Assert.Contains("to p for Raine Padgham.", substitution);
         Assert.Empty(Pitches(substitution));
+    }
+
+    [Fact]
+    public async Task PitchLegend_DefinesTheCodesOnThePage_InTheProvidersOwnOrder()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{GameId}");
+        var legend = Legend(html);
+
+        // This game throws all six codes. The provider's own pitch_events labels are
+        // wrong for two of them (docs/api-recon.md caveat 13), so the legend carries our
+        // derived meanings, not theirs.
+        Assert.Equal(
+        [
+            ("B", "Ball"),
+            ("K", "Called strike"),
+            ("S", "Swinging strike"),
+            ("F", "Foul"),
+            ("P", "In play"),
+            ("H", "Hit by pitch"),
+        ], Definitions(legend));
+
+        // The legend precedes the plays it explains: a code met halfway down a hundred
+        // plays is no use if its definition is another hundred plays further on.
+        Assert.True(
+            html.IndexOf("data-pitch-legend", StringComparison.Ordinal)
+                < html.IndexOf("data-half-inning", StringComparison.Ordinal),
+            "the pitch legend must render before the first half-inning");
+    }
+
+    [Fact]
+    public async Task PitchLegend_DefinesOnlyTheCodesThisGameThrew()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(NoHitByPitchBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{NoHitByPitchGameId}");
+
+        // Nobody was hit in this one, so H is not a code on this page and is not defined.
+        var definitions = Definitions(Legend(html));
+        Assert.Equal(["B", "K", "S", "F", "P"], definitions.Select(d => d.Code));
+        Assert.DoesNotContain("Hit by pitch", definitions.Select(d => d.Meaning));
+    }
+
+    [Fact]
+    public async Task PlayByPlay_NeverHidesAPitchsMeaningInATitleAttribute()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        // `title` reaches nobody on a phone and nobody listening (#84); the whole point
+        // of the legend is that the meaning is somewhere reachable instead.
+        var html = await site.GetPageAsync($"/games/{GameId}");
+        Assert.DoesNotContain("title=", Play(html, 1));
     }
 
     [Fact]
@@ -109,9 +171,24 @@ public sealed class PlayByPlayTests(PostgresFixture postgres)
     private static List<int> PlaySequences(string html) =>
         Regex.Matches(html, "data-play-sequence=\"(\\d+)\"").Select(m => int.Parse(m.Groups[1].Value)).ToList();
 
-    /// <summary>Each rendered pitch of a play as (code, description), in pitch order.</summary>
-    private static List<(string Code, string Description)> Pitches(string play) =>
-        Regex.Matches(play, """<abbr[^>]*title="([^"]+)"[^>]*>([^<]+)</abbr>""")
-            .Select(m => (m.Groups[2].Value, m.Groups[1].Value))
+    /// <summary>The pitch legend's markup.</summary>
+    private static string Legend(string html)
+    {
+        var match = Regex.Match(
+            html, """<details[^>]*data-pitch-legend.*?</details>""", RegexOptions.Singleline);
+        Assert.True(match.Success, "No pitch legend found on the page");
+        return match.Value;
+    }
+
+    /// <summary>Each (term, definition) pair of a legend, in document order.</summary>
+    private static List<(string Code, string Meaning)> Definitions(string legend) =>
+        Regex.Matches(legend, """<dt>([^<]+)</dt>\s*<dd>([^<]+)</dd>""")
+            .Select(m => (m.Groups[1].Value, m.Groups[2].Value))
+            .ToList();
+
+    /// <summary>The rendered pitch codes of a play, in pitch order.</summary>
+    private static List<string> Pitches(string play) =>
+        Regex.Matches(play, """<abbr[^>]*>([^<]+)</abbr>""")
+            .Select(m => m.Groups[1].Value)
             .ToList();
 }

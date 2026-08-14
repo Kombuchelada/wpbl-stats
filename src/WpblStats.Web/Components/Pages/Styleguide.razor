@@ -293,14 +293,17 @@
         A half-inning is a bare <code>&lt;section&gt;</code> under an <code>&lt;h3&gt;</code>
         and a numbered list — element-first, no vocabulary of its own. The pitch codes that
         trail a narrative are the one deviation: they are evidence under the sentence, so
-        they take the credit line's weight and a gap of their own.
+        they take the credit line's weight and a gap of their own. They carry no
+        <code>title</code>; the legend above the list is where they are spelled out, and it
+        lists only the codes the game in question threw.
     </p>
+    <PitchLegend Codes="SamplePitchCodes" />
     <section>
         <h3>Top 1st</h3>
         <ol>
             <li>
                 Example Leadoff singles to left field.
-                <span class="pitch-sequence"><abbr>B</abbr><abbr>S</abbr><abbr>X</abbr></span>
+                <span class="pitch-sequence"><abbr>S</abbr><abbr>B</abbr><abbr>P</abbr></span>
             </li>
             <li>Example Slugger grounds into a double play, shortstop to second to first.</li>
         </ol>
@@ -314,6 +317,11 @@
 
 @code {
     private static readonly string[] LegendKeys = ["G", "PA", "AVG", "OBP", "SLG", "OPS"];
+
+    // The codes the sample at-bat throws, in the order it throws them — swinging strike,
+    // ball, in play. The legend puts them in its own order, which is half of what this
+    // section is here to show, so passing them pre-sorted would show nothing.
+    private static readonly string[] SamplePitchCodes = ["S", "B", "P"];
 
     // Real-shaped archive keys: this block's job is to stay readable at the length keys
     // actually reach, so a shortened sample would hide the only thing worth checking.

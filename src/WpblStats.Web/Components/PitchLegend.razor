@@ -1,0 +1,23 @@
+@using WpblStats.Core.Domain
+@* StatLegend's shape, for the play list: a collapsed <details> over a <dl>, JS-free.
+   A pitch sequence is six to ten codes inside a play inside a list of plays, so
+   expanding each one where it stands would read as "four-seam fastball, slider,
+   slider…" between every narrative line. The codes stay terse and are defined once
+   here instead (#84). *@
+<details data-pitch-legend>
+    <summary>Pitch legend</summary>
+    <dl>
+        @* `pitch`, not `code`: `@code` is Razor's own directive and does not survive
+           being used as an expression. *@
+        @foreach (var pitch in PitchCodes.Legend(Codes))
+        {
+            <dt>@pitch</dt>
+            <dd>@PitchCodes.Describe(pitch)</dd>
+        }
+    </dl>
+</details>
+
+@code {
+    /// <summary>The pitch codes rendered on this page; duplicates and order don't matter.</summary>
+    [Parameter] public required IEnumerable<string> Codes { get; set; }
+}

@@ -188,6 +188,17 @@ else
     {
         <section>
             <h2>Play-by-play</h2>
+            @* Above the plays, not under them like the stat legend above: a stat table
+               names its columns in its own header, while a pitch code is met cold
+               halfway down a hundred plays, and a definition further down still is
+               reached only by a reader who already knew to go looking. *@
+            @* The codes this game actually threw, the way a stat legend defines the
+               columns its own tables carry: a box score in which nobody was hit owes
+               the reader no definition of H. The legend orders and dedupes them. *@
+            @if (_plays.Any(p => p.Pitches.Count > 0))
+            {
+                <PitchLegend Codes="_plays.SelectMany(p => p.Pitches).Select(p => p.Code)" />
+            }
             @foreach (var halfInning in _plays.GroupBy(p => (p.Inning, p.Half)))
             {
                 <section data-half-inning="@($"{halfInning.Key.Half.ToString().ToLowerInvariant()}-{halfInning.Key.Inning}")">
@@ -199,10 +210,13 @@ else
                                 @Display.Prose(play.Narrative)
                                 @if (play.Pitches.Count > 0)
                                 {
+                                    @* Bare <abbr>: each code is an abbreviation and stays
+                                       marked as one, but the expansion lives in the legend
+                                       rather than in a title nobody can reach (#84). *@
                                     <span class="pitch-sequence">
                                         @foreach (var pitch in play.Pitches.OrderBy(p => p.Sequence))
                                         {
-                                            <abbr title="@PitchCodes.Describe(pitch.Code)">@pitch.Code</abbr>
+                                            <abbr>@pitch.Code</abbr>
                                         }
                                     </span>
                                 }

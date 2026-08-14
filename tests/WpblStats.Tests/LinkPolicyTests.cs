@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace WpblStats.Tests;
 
 /// <summary>
@@ -41,7 +43,10 @@ public sealed class LinkPolicyTests
     ///
     /// Over the .cs files as well as the .razor ones: markup is emitted from both, and the
     /// league-lead cell hid a title in <c>Display.StatCell</c> for exactly that reason.
-    /// <c>&lt;abbr&gt;</c> is the one carve-out, and it is owed a better answer (#84).
+    ///
+    /// There is no carve-out. <c>&lt;abbr&gt;</c> held the last one — the textbook use of
+    /// the attribute, and still unreachable on a phone — until the pitch codes it wrapped
+    /// were defined in a legend instead (#84).
     /// </summary>
     [Fact]
     public void NoMarkup_HidesMeaningInATitleAttribute()
@@ -49,10 +54,11 @@ public sealed class LinkPolicyTests
         foreach (var (path, source) in WebSources("*.razor", "*.cs"))
         foreach (var line in source.Split('\n'))
         {
-            if (!line.Contains("title=\\\"", StringComparison.Ordinal)
-                && !line.Contains("title=\"", StringComparison.Ordinal)) continue;
-            Assert.True(line.Contains("<abbr", StringComparison.Ordinal),
-                $"{path}: meaning in a title attribute — use .visually-hidden text: {line.Trim()}");
+            // The attribute itself, not one that merely ends in it: `data-title` is a
+            // test hook and none of this rule's business.
+            Assert.False(Regex.IsMatch(line, @"(?<![-\w])title=\\?"""),
+                $"{path}: meaning in a title attribute — define it in a legend or use "
+                + $".visually-hidden text: {line.Trim()}");
         }
     }
 
