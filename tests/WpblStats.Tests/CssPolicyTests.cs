@@ -124,6 +124,19 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task NoMeasureLiteral_AppearsOutsideTheTokenStylesheet()
+    {
+        // A readable measure is a design decision, not a number to retype: 65ch was
+        // written out in six rules before it got a token (#65). A third measure means a
+        // third role in tokens.css, not a literal in a component.
+        foreach (var sheet in await AllStylesheetsAsync())
+        {
+            if (IsTokenSheet(sheet)) continue;
+            Assert.DoesNotMatch(@"\d\s*ch\b", StripComments(sheet.Body));
+        }
+    }
+
+    [Fact]
     public async Task NoColourLiteral_AppearsOutsideTheTokenStylesheet()
     {
         // Hex, rgb()/hsl() functions, and CSS named colours. transparent and

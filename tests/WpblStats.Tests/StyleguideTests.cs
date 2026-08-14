@@ -27,6 +27,8 @@ public sealed class StyleguideTests(PostgresFixture postgres)
         Assert.Contains("--text-stat", html);
         Assert.Contains("--space-3xs", html);
         Assert.Contains("--space-xl", html);
+        Assert.Contains("--measure-prose", html);
+        Assert.Contains("--measure-pairs", html);
 
         // The unofficial disclaimer footer, like every other page.
         Assert.Contains("data-disclaimer", html);

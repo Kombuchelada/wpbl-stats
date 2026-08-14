@@ -8,11 +8,11 @@
     /* Orientation copy: the deck under a reference page's headline. */
     .page-intro {
         color: var(--text-muted);
-        max-inline-size: 65ch;
+        max-inline-size: var(--measure-prose);
     }
 
     .prose p {
-        max-inline-size: 65ch;
+        max-inline-size: var(--measure-prose);
     }
 
     /* The StatTable scroll region: plain, on the paper itself. */
@@ -173,13 +173,13 @@
     }
 
     .player-bio {
-        max-inline-size: 65ch;
+        max-inline-size: var(--measure-prose);
     }
 
     .source-credit {
         color: var(--text-muted);
         font-size: var(--text-sm);
-        max-inline-size: 65ch;
+        max-inline-size: var(--measure-prose);
     }
 
     /* What a table is short, said under the table it is short on (CONTEXT.md,
@@ -190,7 +190,7 @@
         color: var(--text-muted);
         font-size: var(--text-sm);
         margin-block-start: calc(var(--space-xs) * -1);
-        max-inline-size: 65ch;
+        max-inline-size: var(--measure-prose);
     }
 
     /* The pull above closes the gap a scrolling table wrapper leaves under itself, so a

@@ -72,7 +72,7 @@
 
     .site-footer p {
         margin-inline: auto;
-        max-inline-size: 65ch;
+        max-inline-size: var(--measure-prose);
         text-align: center;
     }
 
