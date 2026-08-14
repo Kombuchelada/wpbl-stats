@@ -21,8 +21,11 @@ CASCADE`, start web so EF re-migrates and ingest drains the whole bucket prefix.
 no replay flag and no ingest CLI — an empty `IngestedSnapshots` ledger *is* the trigger.
 
 It took **about four minutes for 5,246 objects**, not the hours this file used to predict.
-Take that number as a rate rather than a duration: the Archive grows every game day, and
-capture writes a schedule snapshot every 60 seconds whether or not anyone is playing.
+Take that number as a rate rather than a duration: the Archive grows every game day.
+Capture still *polls* the schedule every 60 seconds whether or not anyone is playing, but
+since #57 it files a snapshot only when the answer changed — so the tally grows with what
+happens rather than with the clock, and a rebuild of a season's worth of it is nearer four
+minutes than the arithmetic off the old floor would suggest.
 
 What came back was checked against the provider rather than against our own prior state:
 
