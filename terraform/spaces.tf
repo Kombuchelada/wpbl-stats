@@ -15,10 +15,10 @@ resource "digitalocean_spaces_bucket" "archive" {
   }
 
   # The nightly pg_dump, and only the nightly pg_dump (#44). The prefix is the
-  # whole safety argument for this block: `rest/` and `ws/` are the Archive and
-  # are kept forever, so a rule that reached them would quietly delete the
-  # irreplaceable half of this project fourteen days at a time. Nothing else in
-  # this configuration may add an unprefixed rule.
+  # whole safety argument for this block: the current versions under `rest/` and
+  # `ws/` are the Archive and are kept forever, so a rule that reached them would
+  # quietly delete the irreplaceable half of this project fourteen days at a
+  # time. Nothing else in this configuration may add an unprefixed rule.
   #
   # A dump is worth days, not years: the Archive replays into a database from
   # scratch, so these exist to make recovery minutes rather than hours, and a
@@ -45,6 +45,33 @@ resource "digitalocean_spaces_bucket" "archive" {
     # to an ordinary listing, is not worth a second rule against this prefix.
     noncurrent_version_expiration {
       days = 1
+    }
+  }
+
+  # Capture re-syncs each `ws/<game>/<date>.jsonl` frame log every ten minutes
+  # while a game is live, and S3 has no append: each re-sync writes the whole
+  # grown file again, so a three-hour game leaves ~70 superseded copies of a log
+  # that ends up tens of megabytes. Measured on 2026-08-14, ten days into the
+  # season, `ws/` was 1.24 GiB current and 88.6 GiB across all versions — 98.5%
+  # of the bucket was noncurrent copies of something we still hold (#47).
+  #
+  # No `expiration` block, deliberately. The current version of every frame log
+  # is the Archive and is kept forever; this rule only reaps the copies that a
+  # later write already superseded. `rest/` and `wp/` are untouched by it, and
+  # were confirmed write-once before it landed — all-versions equals current on
+  # both — so nothing here can reach an object that has no successor.
+  #
+  # Seven days rather than one because a noncurrent version is the only rollback
+  # if capture ever writes a truncated current version over a good one: long
+  # enough that a bad sync is noticed and recoverable, short enough that a
+  # game's ~70 superseded copies do not outlive their usefulness.
+  lifecycle_rule {
+    id      = "expire-ws-noncurrent"
+    prefix  = "ws/"
+    enabled = true
+
+    noncurrent_version_expiration {
+      days = 7
     }
   }
 
