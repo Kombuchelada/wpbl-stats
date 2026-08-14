@@ -4,12 +4,19 @@ using WpblStats.Core.Curation;
 
 namespace WpblStats.Capture;
 
-/// <summary>What the schedule says about one game — the few fields capture needs to
-/// decide whether to hold a socket open, and nothing else. <c>ScheduledStart</c> is the
-/// corrected start rather than the served one (api-recon caveat 22); the served bytes are
-/// in the Archive, which is where anything wanting the literal value reads it.</summary>
+/// <summary>
+/// What the schedule says about one game — the few fields capture needs to decide whether
+/// to hold a socket open, and nothing else.
+/// </summary>
+/// <param name="ScheduledStart">When the game starts: the corrected value rather than the
+/// served one (api-recon caveat 22), which is what the windows are measured from.</param>
+/// <param name="ServedStart">The start exactly as the feed sent it. Kept beside the
+/// corrected one because a correction can only ever be as right as its assumption about
+/// where the game is played, and capture will not bet a first pitch on that assumption:
+/// it connects ahead of whichever start comes first.</param>
 public sealed record ScheduledGame(
-    string GameId, string SeasonId, string Status, DateTimeOffset? ScheduledStart, DateTimeOffset? CompletedAt);
+    string GameId, string SeasonId, string Status, DateTimeOffset? ScheduledStart,
+    DateTimeOffset? ServedStart, DateTimeOffset? CompletedAt);
 
 /// <summary>Why capture is listening to a game, which is also how often it polls it.</summary>
 public enum CaptureIntent
@@ -57,9 +64,10 @@ public static class Schedule
         {
             if (Text(game, "game_id") is not { Length: > 0 } gameId)
                 continue;
+            var served = Instant(game, "scheduled_start");
             scheduled.Add(new ScheduledGame(
                 gameId, Text(game, "season_id") ?? "", Text(game, "status") ?? "",
-                ScheduledStart(game), Instant(game, "completed_at")));
+                Corrected(served, game), served, Instant(game, "completed_at")));
         }
         return scheduled;
     }
@@ -113,7 +121,16 @@ public static class Schedule
         if (game.ScheduledStart is not { } start)
             return CaptureIntent.None;
 
-        if (now < start - PreGameLead)
+        // The lead runs from whichever of the two starts comes first, which today means
+        // the served one on the 29 entries the correction moves. The correction is a
+        // curated fact about a season played in one Central stadium (api-recon caveat 22),
+        // not a rule, and the day it is wrong about an entry it is wrong by an hour in the
+        // one direction capture cannot afford: connecting after first pitch loses frames
+        // that do not come again. Waiting on the earlier start keeps the old margin, and a
+        // spurious early connection is the trade PreGameLead already names.
+        var connectFrom = game.ServedStart is { } served && served < start ? served : start;
+
+        if (now < connectFrom - PreGameLead)
             return CaptureIntent.None;
 
         if (now <= start + StaleGameCutoff)
@@ -147,9 +164,8 @@ public static class Schedule
     /// costs frames that cannot be had again. An hour of wrong window costs nothing like
     /// that, so anything the correction can't answer leaves the served instant standing.
     /// </remarks>
-    private static DateTimeOffset? ScheduledStart(JsonElement game)
+    private static DateTimeOffset? Corrected(DateTimeOffset? served, JsonElement game)
     {
-        var served = Instant(game, "scheduled_start");
         try
         {
             return ScheduledStartCorrection.Instant(served, ProviderTimeZone(game));

@@ -45,34 +45,69 @@ public sealed class CaptureScheduledStartTests
         // rest move by exactly an hour. Asserting the split rather than one game keeps
         // this honest about the whole schedule (api-recon caveat 22).
         var served = await ServedStartsAsync();
-        var parsed = await ParsedAsync();
 
-        var moved = parsed.Count(game => game.ScheduledStart != served[game.GameId]);
-        var unmoved = parsed.Count(game => game.ScheduledStart == served[game.GameId]);
+        // Only entries the feed actually gave a start for: an entry without one is not a
+        // correction that did nothing, and must not be counted as though it were.
+        var parsed = (await ParsedAsync())
+            .Where(game => served[game.GameId] is not null)
+            .ToList();
 
-        Assert.Equal(4, unmoved);
-        Assert.Equal(parsed.Count - 4, moved);
+        Assert.Equal(served.Count, parsed.Count);
+        Assert.Equal(4, parsed.Count(game => game.ScheduledStart == served[game.GameId]));
+        Assert.Equal(parsed.Count - 4, parsed.Count(game => game.ScheduledStart != served[game.GameId]));
         Assert.All(parsed, game =>
+        {
+            // And the served value is kept beside the corrected one, unmoved, because the
+            // pre-game lead is measured from whichever comes first.
+            Assert.Equal(served[game.GameId], game.ServedStart);
             Assert.True(
                 game.ScheduledStart == served[game.GameId]
-                || game.ScheduledStart == served[game.GameId]!.Value.AddHours(1)));
+                || game.ScheduledStart == served[game.GameId]!.Value.AddHours(1));
+        });
     }
 
     [Fact]
-    public async Task TheCorrectedStart_IsWhatTheWindowsAreMeasuredFrom()
+    public async Task TheStaleCutoff_RunsFromTheCorrectedStart()
     {
-        // The point of the exercise: half an hour before the served start is still 90
-        // minutes before first pitch, which is outside the 45-minute pre-game lead.
+        // The point of the exercise. This game is served as 22:30Z and really starts at
+        // 23:30Z, so eight and a quarter hours after the served start is only seven and a
+        // quarter hours into the game: inside the 8-hour cutoff, where the uncorrected
+        // read had already let it go.
+        var game = await EntryAsync(DefaultZoneGameId);
+        var eightHoursAfterTheServedStart = DateTimeOffset.Parse("2026-08-07T06:45:00Z");
+
+        Assert.Equal(
+            CaptureIntent.Live,
+            Schedule.IntentFor(game, eightHoursAfterTheServedStart, TimeSpan.FromDays(7)));
+    }
+
+    [Fact]
+    public async Task TheConnection_StillLeadsTheServedStart_NotOnlyTheCorrectedOne()
+    {
+        // The safety half, and the reason the served start is kept on the record. The
+        // correction assumes every game is played in one Central stadium, which is a
+        // curated fact and not a rule; if it is ever wrong about an entry it is wrong an
+        // hour late, and connecting after first pitch loses frames that do not come again.
+        // So the lead runs from the earlier start and the old margin is unchanged.
         var game = await EntryAsync(DefaultZoneGameId);
         var halfAnHourBeforeTheServedStart = DateTimeOffset.Parse("2026-08-06T22:00:00Z");
-        var halfAnHourBeforeTheRealStart = DateTimeOffset.Parse("2026-08-06T23:00:00Z");
+
+        Assert.Equal(
+            CaptureIntent.Live,
+            Schedule.IntentFor(game, halfAnHourBeforeTheServedStart, TimeSpan.FromDays(7)));
+    }
+
+    [Fact]
+    public async Task AGameStillDaysAway_IsStillNotConnectedTo()
+    {
+        // The guard on the branch above: leading the earlier of the two starts widens the
+        // window by an hour, not indefinitely.
+        var game = await EntryAsync(DefaultZoneGameId);
+        var theDayBefore = DateTimeOffset.Parse("2026-08-05T22:00:00Z");
 
         Assert.Equal(
             CaptureIntent.None,
-            Schedule.IntentFor(game, halfAnHourBeforeTheServedStart, TimeSpan.FromDays(7)));
-        Assert.Equal(
-            CaptureIntent.Live,
-            Schedule.IntentFor(game, halfAnHourBeforeTheRealStart, TimeSpan.FromDays(7)));
+            Schedule.IntentFor(game, theDayBefore, TimeSpan.FromDays(7)));
     }
 
     [Theory]
@@ -94,6 +129,7 @@ public sealed class CaptureScheduledStartTests
         var parsed = Assert.Single(Schedule.Parse(Body(game)));
 
         Assert.Equal(DateTimeOffset.Parse("2026-08-06T22:30:00Z"), parsed.ScheduledStart);
+        Assert.Equal(DateTimeOffset.Parse("2026-08-06T22:30:00Z"), parsed.ServedStart);
     }
 
     [Theory]
@@ -109,6 +145,7 @@ public sealed class CaptureScheduledStartTests
 
         Assert.Equal("g", parsed.GameId);
         Assert.Null(parsed.ScheduledStart);
+        Assert.Null(parsed.ServedStart);
     }
 
     private static byte[] Body(string game) =>
