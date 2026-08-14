@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 """Capture-first archiver for the official WPBL stats feed.
 
+RETIRED as a running service on 2026-08-14 (#54). It recorded the feed first and
+was the backstop while the .NET capture service took over; #52 compared the two
+across eight live game days and found the port recorded a superset — including a
+whole game this one lost. Its user unit is gone from Homelab and from this repo,
+and nothing starts it any more.
+
+The file stays, deliberately: it is the only independent description of what the
+feed does, and the side-by-side apparatus still runs it against a replay server
+(`scripts/capture-side-by-side.sh`). Run it by hand if you need it; do not put it
+back on a timer without a reason that survives docs/capture-side-by-side.md
+§ "What it found".
+
 Throwaway tooling. The inaugural season only happens once, and the websocket
 stream is the part that cannot be backfilled — REST boxscores will still be
 there next week, but `boxscore_updated` deltas and any `tracking_activity`

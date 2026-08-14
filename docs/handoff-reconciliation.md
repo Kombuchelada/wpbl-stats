@@ -344,12 +344,16 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
 ## 6. Traps that will cost you an hour each
 
 1. **`./archive` is not the Archive.** It is Homelab's own partial working copy, written
-   by the legacy `tools/capture.py` (a *user* systemd unit — `systemctl --user status
-   wpbl-capture`). That script has **no reconciliation watch**: it stops 30 minutes after
-   `completed_at`. Production's copy routinely has snapshots this one lacks. Before
-   concluding "the provider never sent X", check the live feed or the bucket.
+   by the legacy `tools/capture.py`. That script has **no reconciliation watch**: it stops
+   30 minutes after `completed_at`. Production's copy routinely has snapshots this one
+   lacks. Before concluding "the provider never sent X", check the live feed or the bucket.
    One distortion: `capture.py` treats `"Final - Weather Delay"` as live forever, so
    `8alsgvzc90ypwphl` has thousands of snapshots. That is a bug, not evidence.
+
+   **It stopped growing on 2026-08-14** (#54): the user unit is retired and nothing writes
+   here any more. So the trap has a second half now — this copy is not merely partial, it
+   is *frozen*, and it ends mid-season. Everything after `oxmfgfm084vlisfi`
+   (2026-08-13T23:30Z) exists only in the Archive and its second copy.
 
 2. **CI never deploys Capture.** It builds and publishes the image; deployment is a human
    act (`deploy/capture.sh`, as root, at an hour with no game on). So
