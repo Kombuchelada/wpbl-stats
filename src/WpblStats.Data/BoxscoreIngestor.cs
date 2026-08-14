@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using WpblStats.Core.Archive;
 using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
@@ -61,7 +62,8 @@ public sealed class BoxscoreIngestor(
             if (payload.TrackingActivities.Count == 0)
                 return; // The hot path — thousands of snapshots per game carry no tracking.
 
-            await UpsertTrackingActivitiesAsync(game, payload, snapshotKey, cancellationToken);
+            await UpsertTrackingActivitiesAsync(
+                game, payload.TrackingActivities, snapshotKey, cancellationToken);
             await DataVersions.BumpIfChangedAsync(db, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return;
@@ -78,7 +80,8 @@ public sealed class BoxscoreIngestor(
         UpsertTeam(game, ResolveTeam(game, payload.AwayTeam.TeamId, "Boxscore team"), payload.AwayTeam, players, linescores, battingLines, pitchingLines);
         UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
         await UpsertPlaysAsync(game, payload, cancellationToken);
-        await UpsertTrackingActivitiesAsync(game, payload, snapshotKey, cancellationToken);
+        await UpsertTrackingActivitiesAsync(
+            game, payload.TrackingActivities, snapshotKey, cancellationToken);
         await DeriveAndReconcileAsync(game, payload, players, snapshotKey, cancellationToken);
 
         // Lines the newest snapshot no longer contains are stale corrections.
@@ -382,30 +385,67 @@ public sealed class BoxscoreIngestor(
     }
 
     /// <summary>
-    /// Upserts the payload's tracking activities, keyed on the provider's activity id.
-    /// Accumulate-only, unlike everything else in this ingest: the provider serves at
-    /// most the newest 200 activities, so one absent from this payload fell off the cap
+    /// Ingests one archived page of <c>GET /v1/games/{id}/activity</c> — the complete
+    /// TrackMan list, of which the boxscore embed holds at most the newest 200. Nothing
+    /// but the tracking rows is touched: this payload carries no stats, so it never
+    /// stamps <see cref="Game.BoxscoreSnapshotKey"/> or moves the game's clock.
+    /// </summary>
+    /// <remarks>
+    /// Per page, by design. Capture archives each page of a pass as its own object with
+    /// its own ledger entry, and the rows accumulate on the provider's activity id, so
+    /// pages need no reassembly and may land in any order.
+    /// </remarks>
+    /// <param name="snapshotKey">
+    /// As on <see cref="IngestAsync"/>, stamped per row — and compared per row, so a page
+    /// never regresses a row a later snapshot already wrote.
+    /// </param>
+    public async Task IngestTrackingActivitiesAsync(
+        TrackingActivityPayload payload, string snapshotKey, CancellationToken cancellationToken = default)
+    {
+        // Before the game lookup, not after: capture files a dated "nothing yet" for every
+        // game inside a reconciliation window (they are most of this prefix), and an empty
+        // list is a no-op whether or not the games index has reached that game.
+        if (payload.Activities.Count == 0)
+            return;
+
+        var game = await db.Games.SingleOrDefaultAsync(g => g.ProviderId == payload.GameId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Game '{payload.GameId}' has not been ingested from the games index yet.");
+
+        await UpsertTrackingActivitiesAsync(game, payload.Activities, snapshotKey, cancellationToken);
+        await DataVersions.BumpIfChangedAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Upserts a list of tracking activities, keyed on the provider's activity id.
+    /// Accumulate-only, unlike everything else in this ingest: the boxscore embed serves
+    /// at most the newest 200 activities, so one absent from a payload fell off the cap
     /// — deleting it would erase the only queryable copy of an early inning.
     /// </summary>
     private async Task UpsertTrackingActivitiesAsync(
-        Game game, BoxscorePayload payload, string snapshotKey, CancellationToken cancellationToken)
+        Game game,
+        IReadOnlyList<BoxscoreTrackingActivity> activities,
+        string snapshotKey,
+        CancellationToken cancellationToken)
     {
-        if (payload.TrackingActivities.Count == 0)
+        if (activities.Count == 0)
             return; // The common case: no tracking arrived, so nothing to load or write.
 
         var existing = await db.TrackingActivities.Where(t => t.GameId == game.Id)
             .ToDictionaryAsync(t => t.ActivityId, cancellationToken);
 
-        foreach (var entry in payload.TrackingActivities)
+        foreach (var entry in activities)
         {
             if (existing.TryGetValue(entry.ActivityId, out var activity))
             {
                 // Which snapshot is newer is decided by the Archive key, not by the
                 // provider's clock: reconciliation leaves source_updated_at untouched
-                // (caveat 20), so two snapshots days apart can carry the same one. Keys
-                // for a game share a prefix and end in a capture stamp, making them
-                // ordinally comparable — and monotonic, which the clock is not.
-                if (string.CompareOrdinal(snapshotKey, activity.SnapshotKey) < 0)
+                // (caveat 20), so two snapshots days apart can carry the same one. The
+                // capture stamp in the key is monotonic, which the clock is not — but it
+                // is the *filename* that carries it, and these rows come from two prefixes
+                // (rest/boxscore/ and rest/activity/), so the whole key cannot be compared.
+                if (ArchiveKeys.CompareCaptureOrder(snapshotKey, activity.SnapshotKey) < 0)
                     continue;
             }
             else

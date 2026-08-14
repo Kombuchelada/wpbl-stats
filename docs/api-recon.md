@@ -326,6 +326,35 @@ never deleted, and a snapshot that lost the staleness race still contributes act
 we have not seen (add-only) — reconciliation does not advance the boxscore's
 `source_updated_at`, so tracking can never afford to wait on it.
 
+**Both prefixes feed those rows** (#85, part 2). `ArchiveIngestJob` polls `rest/activity/`
+alongside `rest/boxscore/`, parses the `{activity[], count}` envelope, and hands the items
+to the same upsert: they are the embed's field for field, so there is one mapping, not two.
+Consequences worth knowing before reading a row:
+
+- **The game comes from the key, not the body.** The envelope names no game, and an empty
+  one has no item to ask, so `rest/activity/<game id>/…` is the authority. Items are
+  checked against it and a mismatch is refused rather than ingested under the wrong game.
+- **A page is an object.** Capture writes one object per `offset` with its own ledger
+  entry, and nothing reassembles them — rows key on the activity id, so pages land
+  independently and in any order.
+- **The empty envelope is a clean no-op**, ahead of the game lookup: most objects under
+  this prefix are `{"activity":[],"count":0}` for games in a reconciliation window, and
+  they must not queue up as failures against games the index has not created.
+- **`count` is not read anywhere.** It equalled the page length in every response seen, so
+  "items in this page" and "items in the game" are indistinguishable — no response has ever
+  needed a second page. Capture pages on the array's own length and ingest ignores the
+  field entirely; a parser that guessed wrong would reject good pages.
+- **Recency is the capture stamp's to decide, not the whole key's.** Both prefixes now
+  write the same rows, and `rest/activity/…` sorts below `rest/boxscore/…` on the prefix
+  alone whatever the stamps say — which would have frozen every embed-written row against
+  the complete list and flip-flopped the rest. `ArchiveKeys.CompareCaptureOrder` compares
+  the stamped filename instead. **Anything else that compares two archive keys for
+  recency has the same trap waiting in it.**
+
+A row's `snapshot_key` therefore names whichever of the two last wrote it, while the
+game's `boxscore_snapshot_key` still only ever names a boxscore: a tracking list carries no
+stats and never stamps the game or moves its clock.
+
 ## Upstream of the feed: TrackMan Stadium and TrackMan's own API
 
 Two `Webhook` routes in the spec — `POST /webhooks/trackman/session` and
@@ -968,6 +997,17 @@ turns up a new one, record it here — code comments cite these items by name.
     frame plus a later REST body — so a recorder not subscribed at that moment keeps the
     corrected *body* on its next poll and loses the *announcement* permanently. That is the
     asymmetry the Archive is built around, and it is worth knowing it has been exercised.
+33. **`/v1/games/<id>/activity`'s `count` cannot be told from the page length, so nothing
+    reads it.** The envelope is `{"activity": [...], "count": N}`, and in every response
+    archived so far — 15 objects on 2026-08-10, 384 and 382 activities on the two tracked
+    games, `0` on the other thirteen — `count` has equalled the length of the array beside
+    it. That is exactly what both "items in this page" and "items in the game" predict,
+    because `limit=1000` has never yet been made to return a short page. So the field
+    carries no information we can act on: paging on it would be paging on a guess, and a
+    handler that validated `count == activity.length` would reject the first genuinely
+    paged response the provider ever sends. Found 2026-08-14 while wiring the ingest side of
+    #85. Capture pages on the array's own length and ingest ignores the field; if a game
+    ever exceeds 1000 activities, that is the moment to find out what `count` meant.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

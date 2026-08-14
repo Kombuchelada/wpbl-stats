@@ -180,6 +180,25 @@ public sealed class SiteHarness : IAsyncDisposable
                 .IngestAsync(payload, snapshotKey ?? FixtureKey(fixtureFileName)));
     }
 
+    /// <summary>
+    /// Ingests one archived page of the activity endpoint via the real ingestor. Takes the
+    /// body rather than a fixture name, unlike its neighbours: a page is what capture
+    /// wrote, so tests slice and re-envelope real lists to make the pages and the empty
+    /// bodies the provider actually serves.
+    /// </summary>
+    /// <param name="snapshotKey">
+    /// Required here, not optional as on <see cref="IngestGamesIndexAsync"/>: the key is
+    /// what names the game, there being nothing in an empty envelope to ask.
+    /// </param>
+    public async Task IngestTrackingActivityAsync(string json, string snapshotKey)
+    {
+        var payload = TrackingActivityPayload.Parse(json, snapshotKey);
+
+        await IngestAsync((db, services) =>
+            new BoxscoreIngestor(db, services.GetRequiredService<ILogger<BoxscoreIngestor>>())
+                .IngestTrackingActivitiesAsync(payload, snapshotKey));
+    }
+
     /// <summary>Ingests an archived standings payload from Fixtures/ via the real ingestor.</summary>
     /// <param name="snapshotKey">As on <see cref="IngestGamesIndexAsync"/>.</param>
     /// <returns>Teams written, or zero if the snapshot was superseded by what is stored.</returns>
