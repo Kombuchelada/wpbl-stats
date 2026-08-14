@@ -1,12 +1,22 @@
 using System.Globalization;
 using System.Text.Json;
+using WpblStats.Core.Curation;
 
 namespace WpblStats.Capture;
 
-/// <summary>What the schedule says about one game — the few fields capture needs to
-/// decide whether to hold a socket open, and nothing else.</summary>
+/// <summary>
+/// What the schedule says about one game — the few fields capture needs to decide whether
+/// to hold a socket open, and nothing else.
+/// </summary>
+/// <param name="ScheduledStart">When the game starts: the corrected value rather than the
+/// served one (api-recon caveat 22), which is what the windows are measured from.</param>
+/// <param name="ServedStart">The start exactly as the feed sent it. Kept beside the
+/// corrected one because a correction can only ever be as right as its assumption about
+/// where the game is played, and capture will not bet a first pitch on that assumption:
+/// it connects ahead of whichever start comes first.</param>
 public sealed record ScheduledGame(
-    string GameId, string SeasonId, string Status, DateTimeOffset? ScheduledStart, DateTimeOffset? CompletedAt);
+    string GameId, string SeasonId, string Status, DateTimeOffset? ScheduledStart,
+    DateTimeOffset? ServedStart, DateTimeOffset? CompletedAt);
 
 /// <summary>Why capture is listening to a game, which is also how often it polls it.</summary>
 public enum CaptureIntent
@@ -54,9 +64,10 @@ public static class Schedule
         {
             if (Text(game, "game_id") is not { Length: > 0 } gameId)
                 continue;
+            var served = Instant(game, "scheduled_start");
             scheduled.Add(new ScheduledGame(
                 gameId, Text(game, "season_id") ?? "", Text(game, "status") ?? "",
-                Instant(game, "scheduled_start"), Instant(game, "completed_at")));
+                Corrected(served, game), served, Instant(game, "completed_at")));
         }
         return scheduled;
     }
@@ -110,7 +121,16 @@ public static class Schedule
         if (game.ScheduledStart is not { } start)
             return CaptureIntent.None;
 
-        if (now < start - PreGameLead)
+        // The lead runs from whichever of the two starts comes first, which today means
+        // the served one on the 29 entries the correction moves. The correction is a
+        // curated fact about a season played in one Central stadium (api-recon caveat 22),
+        // not a rule, and the day it is wrong about an entry it is wrong by an hour in the
+        // one direction capture cannot afford: connecting after first pitch loses frames
+        // that do not come again. Waiting on the earlier start keeps the old margin, and a
+        // spurious early connection is the trade PreGameLead already names.
+        var connectFrom = game.ServedStart is { } served && served < start ? served : start;
+
+        if (now < connectFrom - PreGameLead)
             return CaptureIntent.None;
 
         if (now <= start + StaleGameCutoff)
@@ -125,6 +145,43 @@ public static class Schedule
         // measure from.
         return now - start < reconciliationWindow ? CaptureIntent.Reconciliation : CaptureIntent.None;
     }
+
+    /// <summary>
+    /// When the game really starts. The feed serves a start rendered through the zone its
+    /// entry happens to carry, and that is the provider's Eastern default on all but four
+    /// entries of the season while every game is played in Central (api-recon caveat 22),
+    /// so the same correction ingest applies is applied here — otherwise the 45-minute
+    /// pre-game lead is really 105, and the two windows measured from a start when there
+    /// is no <c>completed_at</c> close an hour early.
+    /// </summary>
+    /// <remarks>
+    /// Wrapped, unlike ingest's call, because this is capture: the parse exists to steer
+    /// sockets and must tolerate anything rather than reject a payload the Archive already
+    /// holds (ADR-0003). The correction is deliberately strict about one thing — it throws
+    /// if the venue's own zone won't resolve, so that ingest can never quietly store every
+    /// start an hour early — and that is exactly the failure capture must not inherit: a
+    /// host with a thin tz database would stop capture reading the schedule at all, which
+    /// costs frames that cannot be had again. An hour of wrong window costs nothing like
+    /// that, so anything the correction can't answer leaves the served instant standing.
+    /// </remarks>
+    private static DateTimeOffset? Corrected(DateTimeOffset? served, JsonElement game)
+    {
+        try
+        {
+            return ScheduledStartCorrection.Instant(served, ProviderTimeZone(game));
+        }
+        catch
+        {
+            return served;
+        }
+    }
+
+    /// <summary>The zone the feed rendered the start through, or an empty string when the
+    /// payload doesn't say — which the correction reads as "nothing to go on".</summary>
+    private static string ProviderTimeZone(JsonElement game) =>
+        game.TryGetProperty("presto_data", out var presto) && presto.ValueKind == JsonValueKind.Object
+            ? Text(presto, "timeZone") ?? ""
+            : "";
 
     private static string? Text(JsonElement game, string name) =>
         game.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String

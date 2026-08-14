@@ -778,13 +778,23 @@ turns up a new one, record it here — code comments cite these items by name.
     outright (`GameStart.Resolve` holds the precedence, `Game.LeagueStart` the value). The
     two agree 33 times out of 33, so this changes no rendered time today — what it retires
     is the assumption underneath the correction, which is that every game is played in one
-    Central-time stadium. That is true of the inaugural season and is not a rule. Capture reads `scheduled_start` raw and stays that way: it holds the
-    irreplaceable half of the pipeline (ADR-0003), so it keeps the tolerant parse and pays
-    an hour of early socket instead. That makes its 45-minute pre-game lead an hour longer,
-    and the two windows it measures from a start when `completed_at` is absent — the
-    8-hour stale cutoff and the reconciliation watch on a game that never goes final —
-    close an hour early, which neither bound is tight enough to notice. `completed_at`
-    needs none of this: it is a real event clock, matching to the second the
+    Central-time stadium. That is true of the inaugural season and is not a rule.
+    **Capture applies the correction too, as of #75** — `Schedule.Parse` reads the entry's
+    zone and re-stamps the start, so the two windows it measures from a start when
+    `completed_at` is absent (the 8-hour stale cutoff and the reconciliation watch on a
+    game that never goes final) run from the real start instead of closing an hour early.
+    It keeps the served value beside the corrected one and leads *whichever comes first*
+    by its 45 minutes, so connecting stays as early as it was: the correction is a curated
+    fact about a one-stadium season, and the day it is wrong about an entry it is wrong an
+    hour late, which is the one direction that costs frames. It stays the tolerant parse it
+    has to be as well: it holds the
+    irreplaceable half of the pipeline (ADR-0003), so a zone that is missing, of the wrong
+    JSON type, or unknown to the tz database leaves the served instant standing, and the
+    one case the correction deliberately throws on — the *venue's* zone failing to
+    resolve, which must never pass silently at ingest — is caught rather than inherited.
+    An hour of wrong window costs nothing; a schedule parse that can fail costs frames.
+    `tools/capture.py` keeps the raw read in `should_capture`, being retired under #54.
+    `completed_at` needs none of this: it is a real event clock, matching to the second the
     `source_updated_at` of the snapshot that turned the game Final.
 23. **A game's status goes "In Progress" about three quarters of an hour before anyone
     pitches.** Both games captured from before first pitch flipped out of "Not Started"
