@@ -69,12 +69,17 @@ source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
 #
 # Input:  <key>|<md5>  per line, sorted by key.
 # Output: `DELETE <key>` for each object to remove, then `SERIES <name> <kept>
-#         <deleted>` per series. An empty hash never matches anything, so an
-#         object whose hash could not be established is always kept.
+#         <deleted>` per series.
+#
+# A hash of "" or "ERROR" — rclone lsf says both, for an object whose hash it
+# could not get and one it could not read — never matches anything, so an object
+# whose bytes are not established is always kept. Two unreadable objects in a
+# row are not evidence that they are the same object.
 RUN_DETECT_AWK='
 BEGIN { FS = "|" }
 {
     key = $1; hash = $2
+    if (hash == "ERROR") hash = ""
     slash = key; sub(/\/[^\/]*$/, "", slash)
     if (slash != series) {
         if (series != "") printf "SERIES %s %d %d\n", series, kept, deleted
@@ -97,7 +102,7 @@ if [ "${SELF_TEST:-0}" = "1" ]; then
         'rest/games/04.json|aaa' \
         'rest/games/05.json|aaa' \
         'rest/games/06.json|' \
-        'rest/games/07.json|' \
+        'rest/games/07.json|ERROR' \
         'rest/boxscore/g1/01.json|ccc' \
         'rest/boxscore/g1/02.json|ccc' \
         | LC_ALL=C sort | awk "$RUN_DETECT_AWK")
@@ -108,7 +113,7 @@ DELETE rest/games/05.json
 SERIES rest/games 5 2'
     if [ "$actual" = "$expected" ]; then
         # A,A,B,A,A keeps 1, 3, 4 — the first of each run, and the returning body
-        # again. Objects with no hash are kept, and each series starts afresh.
+        # again. Objects with no usable hash are kept, and each series starts afresh.
         log "self-test passed"
         exit 0
     fi
@@ -167,15 +172,16 @@ total=$(wc -l <"$LISTING")
 log "$total object(s) under $PREFIX"
 
 # --- Fill in what the listing could not hash --------------------------------
-unhashed=$(grep -c '|$' "$LISTING" || true)
+UNHASHED='\|(ERROR)?$'
+unhashed=$(grep -cE "$UNHASHED" "$LISTING" || true)
 if [ "${unhashed:-0}" -gt 0 ]; then
     log "$unhashed object(s) have no usable ETag — hashing those by reading them"
     while IFS='|' read -r key _; do
         hash=$(rclone cat "$REMOTE/$key" | md5sum | cut -d' ' -f1) \
             || fail "could not read $key to hash it"
         printf '%s|%s\n' "$key" "$hash"
-    done < <(grep '|$' "$LISTING") >"$WORK/rehashed"
-    grep -v '|$' "$LISTING" >"$WORK/hashed" || true
+    done < <(grep -E "$UNHASHED" "$LISTING") >"$WORK/rehashed"
+    grep -vE "$UNHASHED" "$LISTING" >"$WORK/hashed" || true
     cat "$WORK/hashed" "$WORK/rehashed" | LC_ALL=C sort >"$LISTING.filled"
     mv "$LISTING.filled" "$LISTING"
 fi
@@ -195,7 +201,11 @@ if [ "$SPOT_CHECKS" -gt 0 ]; then
         [ "$computed" = "$listed" ] \
             || fail "$key: the listing says $listed, the bytes hash to $computed — do not trust this listing"
         checked=$((checked + 1))
-    done < <(awk -v step="$step" 'NR % step == 1' "$LISTING" | head -n "$SPOT_CHECKS")
+    # `step <= 1` covers a listing smaller than the number of checks asked for:
+    # `NR % 1 == 1` is never true, and a spot check that silently checked nothing
+    # is worse than not having one.
+    done < <(awk -v step="$step" 'step <= 1 || NR % step == 1' "$LISTING" | head -n "$SPOT_CHECKS")
+    [ "$checked" -gt 0 ] || fail "the spot check verified nothing — refusing to trust the listing"
     log "spot-checked $checked object(s): listed hash matches the bytes"
 fi
 
