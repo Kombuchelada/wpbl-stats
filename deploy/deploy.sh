@@ -201,4 +201,32 @@ while :; do
     sleep 5
 done
 
+# --- Sweep what deploys leave behind -----------------------------------------
+# Every deploy pulls a new web image and keeps the old one — which is what makes
+# a token-less rollback work, and also why the disk was filling at ~0.7 GiB/day
+# (77 images on the box by 2026-08-15). Keep the image just deployed plus the
+# two newest others, so a rollback stays a local operation, and delete the rest
+# by tag. Never `docker image prune -a` here: it takes every rollback target
+# with it. This runs only after the health gate, so a deploy that fails never
+# sweeps the image it would roll back to.
+#
+# Sorting is by image build time, not pull time, so after a rollback the running
+# image may not be the newest — hence the explicit exclusion of the one that was
+# just deployed rather than trusting it to sort first.
+log "sweeping old web images (keeping newest 3)"
+docker image ls "$IMAGE_REPO" --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' \
+    | sort -r | cut -f2 \
+    | grep -vFx "$WPBL_WEB_IMAGE" \
+    | tail -n +3 \
+    | while read -r old; do
+        log "removing $old"
+        docker image rmi "$old" >/dev/null || log "WARNING: could not remove $old"
+    done
+
+# Dangling images are pull leftovers nobody can roll back to, and the build
+# cache is dead weight by design — nothing builds on this box (no --build,
+# ever). Neither failing is worth failing a deploy that already serves.
+docker image prune -f >/dev/null 2>&1 || true
+docker builder prune -af >/dev/null 2>&1 || true
+
 log "deployed $WPBL_WEB_IMAGE at $(git -C "$REPO_DIR" rev-parse --short HEAD)"

@@ -209,8 +209,10 @@ Two actions exist and both are single ones. Prefer the first:
    ```
    `-n` because without it ssh hands your terminal to the script as the stdin it reads a
    registry token from. With no token this works only while that image is still in the
-   box's local cache — which after a normal deploy it is, and after a `docker image prune`
-   it is not. The script says so and tells you the break-glass login below.
+   box's local cache — and the deploy script itself now bounds that: each deploy sweeps
+   all but the image it deployed and the two newest others, so a token-less rollback
+   reaches back two deploys. Further than that, the script says so and tells you the
+   break-glass login below.
 
 Both paths only reach back as far as the first commit CI deployed. Older than that there
 is no published image to pull and no `deploy.sh` in the checkout to run — recovering to
@@ -361,10 +363,12 @@ until it expires.
 The cost is that **the droplet cannot fetch an image by itself**, and it is paid entirely
 in incidents:
 
-- **A rollback is one action only while the older image is still cached locally.** It
-  normally is, because the previous deploy left it there. Run `docker image prune`
-  without thinking and rollback becomes log-in-then-pull, at the worst possible moment.
-  Check what is cached before pruning.
+- **A rollback is one action only while the older image is still cached locally.** The
+  deploy script keeps the running image plus the two newest others and sweeps the rest
+  (the disk was otherwise filling at ~0.7 GiB/day), so that holds for the last two
+  deploys. Older than that — or after a hand-run `docker image prune -a`, which takes
+  every rollback target at once — rollback becomes log-in-then-pull, at the worst
+  possible moment.
 - **If GitHub Actions is broken, there is no automated path to production.** Deploying
   then means doing it by hand, from a machine that has credentials.
 
