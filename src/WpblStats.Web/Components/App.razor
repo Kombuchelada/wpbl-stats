@@ -30,9 +30,9 @@
     <Routes />
     <script src="/@Assets["_framework/blazor.web.js"]"></script>
     @* Both deferred, and nothing on the page waits for either: one restyles a hotlinked
-       portrait that failed to load (issue #33), the other restates the UTC game times the
-       server rendered in the visitor's own zone (issue #63). *@
-    <script defer src="/@Assets["js/portrait.js"]"></script>
+       portrait or club mark that failed to load (issues #33, #74), the other restates the
+       UTC game times the server rendered in the visitor's own zone (issue #63). *@
+    <script defer src="/@Assets["js/hotlinked.js"]"></script>
     <script defer src="/@Assets["js/localtime.js"]"></script>
 </body>
 

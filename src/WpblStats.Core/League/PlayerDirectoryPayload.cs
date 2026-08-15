@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -61,7 +60,7 @@ public sealed partial class PlayerDirectoryPayload
         {
             StatsPlayerId = statsPlayerId,
             Name = Name(element, acf),
-            PortraitUrl = PortraitUrl(acf),
+            PortraitUrl = Acf.ImageUrl(acf, "headshot"),
             Bio = Acf.Field(acf, "bio"),
             Birthdate = Birthdate(Acf.Field(acf, "birthdate")),
             HometownCity = Acf.Field(acf, "city"),
@@ -92,20 +91,6 @@ public sealed partial class PlayerDirectoryPayload
         return element.TryGetProperty("title", out var title)
             ? Acf.StripHtml(Acf.Text(title, "rendered"))
             : "";
-    }
-
-    /// <summary>
-    /// The portrait, which the API publishes only as a rendered <c>&lt;img&gt;</c> — the
-    /// field's own <c>value</c> is the attachment id, and no endpoint turns that into a URL
-    /// without a second request per player. The <c>src</c> is the medium (300px) rendition.
-    /// </summary>
-    private static string PortraitUrl(JsonElement acf)
-    {
-        if (!acf.TryGetProperty("headshot", out var headshot))
-            return "";
-
-        var match = SrcAttribute().Match(Acf.Text(headshot, "simple_value_formatted"));
-        return match.Success ? WebUtility.HtmlDecode(match.Groups[1].Value) : "";
     }
 
     /// <summary>
@@ -151,9 +136,6 @@ public sealed partial class PlayerDirectoryPayload
         handle = handle.TrimStart('@');
         return Handle().IsMatch(handle) ? $"https://{host}/{handlePrefix}{handle}" : "";
     }
-
-    [GeneratedRegex("src=\"([^\"]+)\"")]
-    private static partial Regex SrcAttribute();
 
     /// <summary>What every one of these platforms allows in a handle, and nothing else.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9._-]{2,30}$")]

@@ -99,6 +99,14 @@
         --danger-bg: var(--red-700);
         --danger-text: var(--white);
         --scroll-shadow: var(--shadow-25);
+
+        /* The backing a club's mark sits on. Deliberately dark in BOTH palettes and
+           therefore not reassigned in the night block below: two of the four logos the
+           league publishes are white on transparent, and every light backing renders
+           them as an empty square. It is a plate for someone else's artwork rather than
+           a surface of ours, which is why it does not follow the theme. */
+        --crest-bg: var(--ink);
+        --crest-text: var(--night-text);
     }
 
     @media (prefers-color-scheme: dark) {

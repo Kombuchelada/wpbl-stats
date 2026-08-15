@@ -38,6 +38,14 @@ public class Team
 
     public string SecondaryColor { get; set; } = "";
 
+    /// <summary>
+    /// The club's logo on the league's CDN. Hotlinked wherever it renders, never copied —
+    /// the same posture the player portraits take (issue #33, #74). Empty for a club with
+    /// no logo published, and a logo can be withdrawn between one capture and the next, so
+    /// every render of it carries a designed empty state.
+    /// </summary>
+    public string LogoUrl { get; set; } = "";
+
     /// <summary>The team's page on the league's own site.</summary>
     public string LeagueProfileUrl { get; set; } = "";
 }

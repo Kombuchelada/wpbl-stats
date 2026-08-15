@@ -22,6 +22,30 @@ public static class Display
     public static string TeamLabel(Team? team) =>
         team is null || team.Name.Length == 0 ? team?.ProviderId ?? "(unknown)" : team.Name;
 
+    /// <summary>
+    /// A club's logo at the one size this site shows it. The league's payload links the
+    /// 300px rendition and the biggest slot here is 48px, so the CDN is asked for 96 —
+    /// twice the slot for a retina screen, one URL for every placement so a page fetches
+    /// one file per club however many times its mark appears (issue #74).
+    /// </summary>
+    /// <remarks>
+    /// <c>i0.wp.com</c> is a resizing proxy and <c>resize=w%2Ch&amp;quality=80&amp;ssl=1</c>
+    /// is exactly what the league's own <c>srcset</c> asks it for, so this is a rendition
+    /// they already serve. Anywhere else, the URL is served as published: the params mean
+    /// nothing off that host, and inventing a query for a URL we do not understand is how
+    /// a working logo becomes a 404.
+    /// </remarks>
+    public static string TeamCrestUrl(Team team)
+    {
+        const string photonHost = "https://i0.wp.com/";
+        if (!team.LogoUrl.StartsWith(photonHost, StringComparison.Ordinal))
+            return team.LogoUrl;
+
+        var query = team.LogoUrl.IndexOf('?');
+        var asset = query < 0 ? team.LogoUrl : team.LogoUrl[..query];
+        return $"{asset}?resize=96%2C96&quality=80&ssl=1";
+    }
+
     // Every player name the site renders comes through here — headings, tables, page titles
     // and OG tags alike — which is what makes both naming authorities below total.
     //

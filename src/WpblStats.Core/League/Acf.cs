@@ -54,6 +54,23 @@ internal static partial class Acf
     public static string Url(JsonElement acf, string name) => HttpUrl(Field(acf, name));
 
     /// <summary>
+    /// An ACF image field's URL. The field's own <c>value</c> is the WordPress attachment
+    /// id ("6784"), and no endpoint turns that into a URL without a second request per
+    /// record — so the only place the URL exists is the rendered <c>&lt;img&gt;</c> in
+    /// <c>simple_value_formatted</c>, whose <c>src</c> is the medium (300px) rendition
+    /// (docs/api-recon.md caveat 35). Its entities are decoded on the way out: the query
+    /// params arrive separated by <c>&amp;amp;</c>.
+    /// </summary>
+    public static string ImageUrl(JsonElement acf, string name)
+    {
+        if (acf.ValueKind != JsonValueKind.Object || !acf.TryGetProperty(name, out var field))
+            return "";
+
+        var match = SrcAttribute().Match(Text(field, "simple_value_formatted"));
+        return match.Success ? HttpUrl(WebUtility.HtmlDecode(match.Groups[1].Value)) : "";
+    }
+
+    /// <summary>
     /// A whole number, or null. Everything numeric arrives as a string (api-recon caveat
     /// 6), and a field nobody filled in arrives as an empty one.
     /// </summary>
@@ -112,4 +129,7 @@ internal static partial class Acf
 
     [GeneratedRegex("<[^>]+>")]
     private static partial Regex Tag();
+
+    [GeneratedRegex("src=\"([^\"]+)\"")]
+    private static partial Regex SrcAttribute();
 }

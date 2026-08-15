@@ -143,4 +143,46 @@ public sealed class LeagueRecordPayloadTests
         Assert.Equal("#091c47", newYork.PrimaryColor);
         Assert.Equal("#4aa6d9", newYork.SecondaryColor);
     }
+
+    [Fact]
+    public void ATeamsLogo_IsReadOffTheRenderedImg_BecauseTheFieldsOwnValueIsAnAttachmentId()
+    {
+        // team_logo.value is "6784" — a WordPress attachment id, and no endpoint turns
+        // that into a URL without a second request per team (api-recon caveat 35). The
+        // only place the URL exists is the rendered <img> in simple_value_formatted, whose
+        // entities have to be decoded on the way out (&amp; between the query params).
+        var newYork = LeagueTeamPayload.Parse(Read(TeamsFixture)).Teams.Single(t => t.PostId == "5233");
+
+        Assert.Equal(
+            "https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/"
+            + "ny-white-logo.png?fit=300%2C300&quality=80&ssl=1",
+            newYork.LogoUrl);
+    }
+
+    [Fact]
+    public void EveryClubPublishesALogo_AndNoneOfThemIsTheAttachmentId()
+    {
+        var teams = LeagueTeamPayload.Parse(Read(TeamsFixture)).Teams;
+
+        Assert.All(teams, team => Assert.StartsWith("https://i0.wp.com/", team.LogoUrl));
+    }
+
+    [Fact]
+    public void ATeamWithNoLogo_HasNoLogoUrlRatherThanABrokenImage()
+    {
+        // A logo can be absent, emptied, or withdrawn — the field is not required on the
+        // league's own form. Every shape of "no logo" has to read as no logo, because the
+        // alternative renders a broken image on the standings table.
+        const string json = """
+            [
+              { "id": 1, "acf": { "stats_team_id": { "value": "aaa" },
+                                  "team_logo": { "value": "", "simple_value_formatted": "" } } },
+              { "id": 2, "acf": { "stats_team_id": { "value": "bbb" } } },
+              { "id": 3, "acf": { "stats_team_id": { "value": "ccc" },
+                                  "team_logo": { "value": "6784", "simple_value_formatted": "6784" } } }
+            ]
+            """;
+
+        Assert.All(LeagueTeamPayload.Parse(json).Teams, team => Assert.Equal("", team.LogoUrl));
+    }
 }

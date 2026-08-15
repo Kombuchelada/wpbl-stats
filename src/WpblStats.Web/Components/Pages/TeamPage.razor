@@ -16,7 +16,7 @@
               Description="@($"{Display.TeamLabel(_team)} roster, schedule, results, and team stats.")"
               Path="@($"/teams/{TeamId}")" />
 
-<h1>@Display.TeamLabel(_team)</h1>
+<h1 class="team-heading"><TeamCrest Team="_team" />@Display.TeamLabel(_team)</h1>
 
 <h2>Team stats</h2>
 
