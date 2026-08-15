@@ -75,9 +75,30 @@
     </p>
 }
 
-@if (_seasonBatting is null && _seasonPitching is null)
+@* Three things a page with no table can be saying, where it used to say one (#83). A
+   player whose only appearance in a family was withheld did appear, and a withheld line
+   need never come back (#78) — so both halves of the old sentence were false for her,
+   while /quarantine named her and linked here. The withheld case is disclosed per family
+   like every other disclosure on this page, and the other two are one sentence about the
+   whole page which only renders when nothing was withheld: a reader never meets a
+   disclosure and a denial of it stacked. *@
+@if (_seasonBatting is null && _seasonPitching is null
+     && _battingWithheld.Count == 0 && _pitchingWithheld.Count == 0)
 {
-    <p>No stats yet — she has appeared only in the field, or her games await reconciliation.</p>
+    <p data-player-no-stats="@(_appeared ? "fielding" : "none")">
+        @(_appeared
+            ? "No stats yet — she has appeared only in the field, or her games await reconciliation."
+            : "No stats yet — she is on no stat line the site holds.")
+    </p>
+}
+
+@if (_seasonBatting is null && _battingWithheld.Count > 0)
+{
+    <WithheldNote Id="batting-withheld-only" Hook="data-batting-withheld-only" Games="BattingWithheldGames">
+        No batting to show: her only time at the plate this season was in
+        @Display.Games(BattingWithheldGames.Count), and her batting there could not be proved
+        against the official box score, so it is withheld.
+    </WithheldNote>
 }
 
 @if (_seasonBatting is { } batting)
@@ -161,6 +182,15 @@
             </tbody>
         </table>
     </StatTable>
+}
+
+@if (_seasonPitching is null && _pitchingWithheld.Count > 0)
+{
+    <WithheldNote Id="pitching-withheld-only" Hook="data-pitching-withheld-only" Games="PitchingWithheldGames">
+        No pitching to show: her only time on the mound this season was in
+        @Display.Games(PitchingWithheldGames.Count), and her pitching there could not be
+        proved against the official box score, so it is withheld.
+    </WithheldNote>
 }
 
 @if (_seasonPitching is { } pitching)
@@ -262,9 +292,10 @@
     /// The games each season line is short — she has an official line for them and we
     /// could not prove our own (#80). Held per family, and disclosed per family: a page
     /// that said "some of this is missing" would put her exact batting under the same
-    /// doubt as her short pitching. Each also stands in for itself in the game log below,
-    /// so the absence is visible where a reader looks for the game rather than only in a
-    /// total.
+    /// doubt as her short pitching. Where the family has a season line, each also stands
+    /// in for itself in the game log below, so the absence is visible where a reader
+    /// looks for the game rather than only in a total. Where it has none, there is no
+    /// table and no log to stand in — the whole disclosure is the note above them (#83).
     /// </summary>
     private IReadOnlyList<WithheldLine> _battingWithheld = [];
     private IReadOnlyList<WithheldLine> _pitchingWithheld = [];
@@ -281,6 +312,14 @@
 
     /// <summary>The platforms she has an account on, built once — the markup asks twice.</summary>
     private IReadOnlyList<(string Platform, string Url)> _socials = [];
+
+    /// <summary>
+    /// Whether the league has ever put her on a stat line. What separates the two silent
+    /// empty states: a player who batted nowhere and pitched nowhere but took the field
+    /// has appeared, and one the provider carded without a line of either kind has not —
+    /// and the sentence about fielding was only ever true of the first (#83).
+    /// </summary>
+    private bool _appeared;
 
     /// <summary>Set last, and the only thing the markup above is allowed to gate on.</summary>
     private bool _loaded;
@@ -329,19 +368,61 @@
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
-        // Only asked when there is a season line to be short: a player whose every
-        // appearance in a family was withheld has no table for this to hang under, and an
-        // absent player is a hole a reader can see. /quarantine names her instead.
-        if (_seasonBatting is not null)
+        // A player whose every appearance in a family was withheld has no season line to
+        // take the season from — and she is exactly the player this has to answer for
+        // (#83) — so the season falls back to the newest one she is on a box score for.
+        // Both questions the empty state asks come off the same load, and it is only run
+        // when there is no season line, which is the only time either arises.
+        var appearances = latestSeasonId == 0 ? await AppearancesAsync(_player.Id) : [];
+        _appeared = appearances.Count > 0;
+
+        // Only the seasons a season total is built from can be short of anything, so the
+        // fallback applies WithheldLines' own gate — otherwise a player carded in a game
+        // in progress would take the season from it, find nothing withheld there, and be
+        // told she had merely fielded in the season we are holding her line back from.
+        var withheldSeasonId = latestSeasonId != 0
+            ? latestSeasonId
+            : appearances.Where(a => a.Counted).Select(a => a.SeasonId).DefaultIfEmpty(0).Max();
+
+        // Asked for both families whatever she has published — the gap #83 closed was
+        // asking only where there was already a table to hang the answer under. The
+        // finality gate stays in WithheldLines, so a game still being played answers
+        // empty here as everywhere.
+        if (withheldSeasonId != 0)
+        {
             _battingWithheld = await WithheldLines.ForPlayerAsync(
-                Db, _player.Id, latestSeasonId, StatFamily.Batting);
-        if (_seasonPitching is not null)
+                Db, _player.Id, withheldSeasonId, StatFamily.Batting);
             _pitchingWithheld = await WithheldLines.ForPlayerAsync(
-                Db, _player.Id, latestSeasonId, StatFamily.Pitching);
+                Db, _player.Id, withheldSeasonId, StatFamily.Pitching);
+        }
 
         // Last statement in the method, and it must stay last: it is what tells the
         // markup every field it dereferences is populated.
         _loaded = true;
+    }
+
+    /// <summary>One game the league put her on a stat line in, and whether it is one a season total is built from.</summary>
+    private readonly record struct Appearance(int SeasonId, bool Counted);
+
+    /// <summary>
+    /// Every game she is on an official box-score line of either kind in. Official lines
+    /// rather than derived ones on purpose: the player this answers for is the one whose
+    /// derived line was withheld, so asking what we rebuilt would say no every time it
+    /// mattered. <c>Counted</c> is <see cref="WithheldLines"/>' own predicate, evaluated
+    /// here because a status is a string the provider writes and not a database concept.
+    /// </summary>
+    private async Task<IReadOnlyList<Appearance>> AppearancesAsync(int playerId)
+    {
+        var games = await Db.Games.AsNoTracking()
+            .Where(g => Db.BattingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
+                || Db.PitchingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id))
+            .Select(g => new { g.SeasonId, g.Status, g.CountsInStandings })
+            .ToListAsync();
+
+        return games
+            .Select(g => new Appearance(
+                g.SeasonId, g.CountsInStandings && GameStatus.IsFinal(g.Status)))
+            .ToList();
     }
 
     /// <summary>
