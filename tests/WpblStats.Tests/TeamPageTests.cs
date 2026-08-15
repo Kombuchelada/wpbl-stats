@@ -27,7 +27,8 @@ public sealed class TeamPageTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync($"/teams/{SfTeamId}");
 
-        Assert.Contains("<h1>San Francisco Firebells</h1>", html);
+        // The club's mark leads the heading (#74), so the name no longer opens the tag.
+        Assert.Contains("San Francisco Firebells</h1>", html);
 
         // 12 Firebells have appeared in a boxscore so far.
         var roster = HtmlAssert.Table(html, "data-team-roster");

@@ -37,6 +37,7 @@ public sealed class LeagueTeamPayload
             Abbreviation = Acf.Field(acf, "team_abbreviation"),
             PrimaryColor = Acf.Field(acf, "team_color_primary"),
             SecondaryColor = Acf.Field(acf, "team_color_secondary"),
+            LogoUrl = Acf.ImageUrl(acf, "team_logo"),
             ProfileUrl = Acf.ProfileUrl(record),
         };
     }
@@ -58,6 +59,14 @@ public sealed class LeagueTeamRecord
     public required string PrimaryColor { get; init; }
 
     public required string SecondaryColor { get; init; }
+
+    /// <summary>
+    /// The club's logo on the league's CDN, hotlinked rather than copied like the player
+    /// portraits (issue #33, #74). Absent for a team that has not uploaded one, and it can
+    /// be withdrawn at any time — so this is empty as often as it is filled, and every
+    /// render of it needs a designed empty state.
+    /// </summary>
+    public required string LogoUrl { get; init; }
 
     /// <summary>The team's page on the league's own site.</summary>
     public required string ProfileUrl { get; init; }

@@ -16,7 +16,17 @@
               Description="@($"{Display.TeamLabel(_team)} roster, schedule, results, and team stats.")"
               Path="@($"/teams/{TeamId}")" />
 
-<h1>@Display.TeamLabel(_team)</h1>
+<h1 class="team-heading"><TeamCrest Team="_team" />@Display.TeamLabel(_team)</h1>
+
+@* The mark is theirs and hotlinked from their CDN, so the club's own page is named the
+   same way a player's portrait names hers (#33, #74). Only where the league has a record
+   of the club: a credit that links nowhere credits nobody. *@
+@if (_team.LeagueProfileUrl.Length > 0 && _team.LogoUrl.Length > 0)
+{
+    <p class="source-credit" data-team-credit>
+        Logo from <a href="@_team.LeagueProfileUrl">the club's page on the league's site</a>.
+    </p>
+}
 
 <h2>Team stats</h2>
 

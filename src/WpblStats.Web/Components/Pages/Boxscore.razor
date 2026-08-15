@@ -114,7 +114,10 @@ else
 
     @foreach (var team in new[] { _game.AwayTeam!, _game.HomeTeam! })
     {
-        <h2>@Display.TeamLabel(team)</h2>
+        @* The mark rides inside the heading, not in a wrapper around it: an h2 opens a
+           section under a rule that spans the page (base.css), and a flex parent would
+           shrink that rule to the width of the club's name. *@
+        <h2 class="team-heading"><TeamCrest Team="team" />@Display.TeamLabel(team)</h2>
 
         <StatTable Label=@($"{Display.TeamLabel(team)} batting")>
             <table class="batting" data-batting-team-id="@team.ProviderId">

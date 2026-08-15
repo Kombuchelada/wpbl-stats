@@ -47,6 +47,7 @@ public sealed class LeagueTeamIngestor(WpblDbContext db, ILogger<LeagueTeamInges
                 team.Abbreviation = record.Abbreviation;
                 team.PrimaryColor = record.PrimaryColor;
                 team.SecondaryColor = record.SecondaryColor;
+                team.LogoUrl = record.LogoUrl;
                 team.LeagueProfileUrl = record.ProfileUrl;
             }
         }

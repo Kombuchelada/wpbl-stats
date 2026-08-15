@@ -16,7 +16,12 @@ public class IngestedSnapshot
     /// Not for a change to how something is *derived* from rows already stored: those are
     /// cheaper to re-derive in place than to replay a season of objects for.
     /// </summary>
-    public const int CurrentVersion = 1;
+    /// <remarks>
+    /// 2 — the league's team records grew a logo (issue #74). Their snapshots are
+    /// already ledgered and the league republishes that collection rarely, so without the
+    /// bump the new column would stay empty until they next touched a team.
+    /// </remarks>
+    public const int CurrentVersion = 2;
 
     public int Id { get; set; }
 

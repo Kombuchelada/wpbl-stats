@@ -1,0 +1,41 @@
+@* A club's mark, hotlinked from the league's CDN exactly as a player's portrait is: we
+   hold no copy of their artwork, and the pages that show it link back to them (#33, #74).
+
+   Three things about the markup, in order of how easily each is undone.
+
+   The image is decorative: every placement renders the team's name beside the mark, and
+   announcing the mark too makes a screen reader say the club twice in a row. `aria-hidden`
+   is what takes it out of the accessibility tree — not an empty `alt`, because the
+   abbreviation in `alt` is doing visual work. A browser paints alt text where a failed
+   image was, so a logo the league withdraws degrades to its letters with no script at all.
+
+   The empty state is a chip carrying the abbreviation, not a hole: a club may publish no
+   logo at all, and a mark that vanishes must not take the row's alignment with it.
+
+   The chip is dark in both themes, which looks like a mistake in the light one and is
+   not (docs/agents/styling.md, "Themes"): two of the four marks are white on transparent
+   and are literally invisible on any light backing. This is the minimum team-specific
+   colour the marks can be shown at — no team hue is read from the feed, so ADR-0004's
+   deferral stands. *@
+
+@* Nothing at all when the league's team records have not been captured yet: with no logo
+   and no abbreviation the chip is an empty plate, which says less than the blank space it
+   replaced. Every other state has something to show. *@
+@if (Team is null || (Team.LogoUrl.Length == 0 && Team.Abbreviation.Length == 0))
+{
+    return;
+}
+
+@if (Team.LogoUrl.Length > 0)
+{
+    <img class="crest" src="@Display.TeamCrestUrl(Team)" alt="@Team.Abbreviation" aria-hidden="true"
+         width="@Display.CrestPixels" height="@Display.CrestPixels" data-team-crest="@Team.ProviderId" />
+}
+else
+{
+    <span class="crest crest-empty" aria-hidden="true" data-team-crest-empty>@Team.Abbreviation</span>
+}
+
+@code {
+    [Parameter] public WpblStats.Core.Domain.Team? Team { get; set; }
+}

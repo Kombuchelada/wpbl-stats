@@ -115,17 +115,18 @@ public sealed class SeoTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// One origin, with exactly one exception: the hotlinked player portrait (#33). That
-    /// exception is carved by role rather than by host — an <c>img.portrait</c> may point
-    /// off-site, and nothing else may — so the league moving their CDN doesn't fail this,
-    /// while a stylesheet, script, or font quietly arriving from elsewhere still does.
+    /// One origin, with exactly one kind of exception: the images this site deliberately
+    /// hotlinks from the league rather than copying — a player's portrait (#33) and a
+    /// club's mark (#74). The exception is carved by role rather than by host, so the
+    /// league moving their CDN doesn't fail this, while a stylesheet, script, or font
+    /// quietly arriving from elsewhere still does.
     /// </summary>
     [Fact]
-    public async Task EveryPageType_ReferencesNoExternalOriginResources_ExceptTheHotlinkedPortrait()
+    public async Task EveryPageType_ReferencesNoExternalOriginResources_ExceptTheHotlinkedImages()
     {
         await using var site = await SampleSite.StartAsync(postgres);
 
-        var portraits = 0;
+        var hotlinked = 0;
         foreach (var path in PageTypes)
         {
             var html = await site.GetPageAsync(path);
@@ -134,17 +135,19 @@ public sealed class SeoTests(PostgresFixture postgres)
                 if (!url.StartsWith("http://") && !url.StartsWith("https://") && !url.StartsWith("//"))
                     continue;
 
-                Assert.True(IsPortrait(tag), $"{path} references external resource {url}");
-                // Hotlinking is a decision about where a copy of their photograph lives,
-                // so it may not be quietly downgraded to plaintext on the way.
+                Assert.True(IsHotlinkedImage(tag), $"{path} references external resource {url}");
+                // Hotlinking is a decision about where a copy of their artwork lives, so
+                // it may not be quietly downgraded to plaintext on the way.
                 Assert.StartsWith("https://", url, StringComparison.Ordinal);
-                portraits++;
+                hotlinked++;
             }
         }
 
-        // The page types above include a player who has one, so a portrait that stopped
-        // rendering altogether cannot pass this test by referencing nothing.
-        Assert.Equal(1, portraits);
+        // The page types above include a player who has a portrait, so an image that
+        // stopped rendering altogether cannot pass this test by referencing nothing. Club
+        // marks are not in this count: they arrive with the league's team records, which
+        // this sample site deliberately does not ingest (TeamCrestTests covers them).
+        Assert.Equal(1, hotlinked);
     }
 
     /// <summary>
@@ -167,7 +170,7 @@ public sealed class SeoTests(PostgresFixture postgres)
             var html = await site.GetPageAsync(path);
             foreach (var (tag, url) in ResourceUrls(html))
             {
-                if (IsPortrait(tag) || url.StartsWith("data:", StringComparison.Ordinal))
+                if (IsHotlinkedImage(tag) || url.StartsWith("data:", StringComparison.Ordinal))
                     continue;
 
                 Assert.StartsWith("/", url, StringComparison.Ordinal);
@@ -189,8 +192,15 @@ public sealed class SeoTests(PostgresFixture postgres)
         Assert.Equal(11 * PageTypes.Length, fingerprinted);
     }
 
-    private static bool IsPortrait(string tag) =>
-        tag.StartsWith("<img", StringComparison.Ordinal) && tag.Contains("class=\"portrait\"");
+    /// <summary>
+    /// Carved by the images' own test hooks rather than by their classes: a test that
+    /// asserts on a class is the thing docs/agents/styling.md forbids, and the exception
+    /// this rule needs is about the role — a portrait, a club's mark — which is exactly
+    /// what the hook names.
+    /// </summary>
+    private static bool IsHotlinkedImage(string tag) =>
+        tag.StartsWith("<img", StringComparison.Ordinal) &&
+        (tag.Contains("data-player-portrait") || tag.Contains("data-team-crest"));
 
     [Fact]
     public async Task HomePage_ShowsLeagueLeadersStrip()

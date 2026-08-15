@@ -169,6 +169,66 @@
         justify-content: center;
     }
 
+    /* A club's mark, hotlinked from the league's CDN (#74). One size for every
+       placement, so a page fetches one file per club however often it appears; the
+       chip is what a missing or withdrawn logo falls back to, at the same height so a
+       row keeps its rhythm when one goes. */
+    .crest {
+        background: var(--crest-bg);
+        block-size: 1.75rem;
+        border-radius: var(--space-2xs);
+        flex: none;
+        inline-size: 1.75rem;
+        object-fit: contain;
+        /* The marks are drawn to their own edges; a hair of plate around them keeps a
+           square logo from reading as a cropped one. */
+        padding: var(--space-3xs);
+    }
+
+    /* The chip is square where the mark is, and grows sideways rather than clipping a
+       three-letter abbreviation into a two-letter box. */
+    .crest-empty {
+        align-items: center;
+        color: var(--crest-text);
+        display: flex;
+        font-family: var(--font-display);
+        font-size: var(--text-sm);
+        inline-size: auto;
+        justify-content: center;
+        line-height: 1;
+        min-inline-size: 1.75rem;
+        padding-inline: var(--space-2xs);
+    }
+
+    /* A heading a club's mark leads: the h2's section rule still spans the page,
+       because the flex container is the heading itself and not a wrapper round it. */
+    .team-heading {
+        align-items: center;
+        display: flex;
+        gap: var(--space-xs);
+    }
+
+    /* The mark beside a team's name inside a table cell. Inline-flex, so the cell
+       stays a cell — a flex `th` detaches from the table's column widths. */
+    .team-cell {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-xs);
+    }
+
+    /* Agate rows are shorter than the standing chip, so the standings mark comes down
+       to the row's own height and the chip's letters to the row's own size. */
+    .team-cell .crest {
+        block-size: 1.25rem;
+        inline-size: 1.25rem;
+    }
+
+    .team-cell .crest-empty {
+        font-size: var(--text-stat);
+        inline-size: auto;
+        min-inline-size: 1.25rem;
+    }
+
     .socials {
         display: flex;
         flex-wrap: wrap;

@@ -1032,6 +1032,29 @@ turns up a new one, record it here — code comments cite these items by name.
     analog has been observed, and a sacrifice fly mis-typed as a `flyout` would still
     quarantine because the flag alone cannot say fly (`EndsWith(", SAC")` credits SH).
 
+35. **An ACF image field's `value` is a WordPress attachment id, not a URL — and that
+    holds for the teams' logos exactly as it does for the players' headshots.** Found
+    2026-08-15 while wiring the club marks (issue #74). `team_logo.value` on the team
+    records is `"6784"`, and no endpoint turns an attachment id into a URL without a
+    second request per record. The only place the URL exists is `simple_value_formatted`,
+    a full rendered `<img>` — read the `src` and HTML-decode it, because the query params
+    arrive separated by `&amp;`:
+    `https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/ny-white-logo.png?fit=300%2C300&quality=80&ssl=1`.
+    A `srcset` beside it lists the other renditions the CDN will serve, all of the form
+    `?resize=<w>%2C<h>&quality=80&ssl=1` — which is how the site asks for a 96px mark
+    rather than shipping their 300px one into a 24px slot. Three things to know about the
+    assets themselves, none of them fixable from here:
+    - **Two of the four are white on transparent** (`ny-white-logo.png`,
+      `queens-logo-q.png`), so any light backing renders them as an empty square. A mark
+      shown on this site sits on a plate that is dark in both palettes for that reason.
+    - **The field is optional and the file can move.** BOS and SF are `.webp` under
+      `2025/11` and `2025/12`, NY and LA `.png` under `2026/07`; the league re-uploads
+      rather than replaces, so a stored URL is a snapshot of where the mark was, and
+      absence is a state to render rather than an error.
+    - Presto's own `static.prestosports.com` logos are **not** usable — the host answers a
+      Cloudflare challenge to anything that is not a browser. The league's CDN is the only
+      source, which is why these are hotlinked and no copy is held (issue #33's posture).
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
@@ -1049,7 +1072,9 @@ what to read.** `simple_value_formatted` is **rendered HTML** for several fields
 and `throws` come wrapped in `<span class="value-item">`, `team_post` as an `<a>`), so it
 is worth reading for exactly one field: `headshot`, where it is a full `<img>` tag holding
 the only copy of the portrait URL — the field's own `value` is the bare attachment id, and
-no endpoint turns that into a URL without a second request per player. Fields present: `headshot`, `bio`, `first_name`, `last_name`,
+no endpoint turns that into a URL without a second request per player. The same is true of
+`team_logo` on the team records, and for the same reason (caveat 35): one reader,
+`Acf.ImageUrl`, serves both. Fields present: `headshot`, `bio`, `first_name`, `last_name`,
 `jersey_number`, `primary_position`, `bats`, `throws`, `birthdate`, `country`,
 `state`, `city`, `team_post`, `player_status`, `draft_selection_rank`, `sort_order`,
 `instagram_account`, `twitter_account`, `tiktok_account`, `youtube_account`,

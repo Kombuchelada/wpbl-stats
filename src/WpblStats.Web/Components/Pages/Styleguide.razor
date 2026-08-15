@@ -254,6 +254,39 @@
     </p>
 </section>
 
+<section data-styleguide-crest>
+    <h2 class="team-heading"><span class="crest crest-empty" aria-hidden="true">SF</span>Club mark</h2>
+    <p>
+        A club's logo, hotlinked from the league's CDN like the portrait above (#74). It sits
+        on a plate that stays dark in both palettes on purpose: two of the four marks the
+        league publishes are white on transparent, and a light backing shows an empty square.
+        The chip carrying the abbreviation is what a club with no logo — or a logo that has
+        been withdrawn — falls back to: square where the mark is, and widening rather than
+        clipping a three-letter abbreviation. The image below points at a URL that cannot
+        resolve, so with scripting on you should see a chip where it was.
+    </p>
+    <h3 class="team-heading">
+        <img class="crest" src="/styleguide/no-such-logo.webp" alt="SF" aria-hidden="true"
+             width="96" height="96" />
+        A mark that failed to load
+    </h3>
+    <StatTable Label="A standings row carrying a club mark">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row"><span class="team-cell"><span class="crest crest-empty" aria-hidden="true">SF</span><a href="/styleguide">San Francisco Firebells</a></span></th>
+                    <td>2</td><td>2</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+</section>
+
 <section data-styleguide-legend>
     <h2>Stat legend</h2>
     <StatLegend Keys="LegendKeys" ShowLeagueLead="true" />
@@ -344,6 +377,8 @@
         "--bg", "--surface", "--surface-alt", "--text", "--text-muted",
         "--border", "--border-strong", "--link", "--accent",
         "--batting-accent", "--pitching-accent", "--danger-bg", "--danger-text",
+        // The two that read the same in both palettes, by design (#74).
+        "--crest-bg", "--crest-text",
     ];
 
     private static readonly string[] Spaces =

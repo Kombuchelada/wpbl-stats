@@ -58,10 +58,12 @@ page is complete and correct without it, it is deferred so nothing waits for it,
 is no way to express it in CSS. Anything proposed as a third wants all three of those —
 ADR-0001 rejected a theme toggle for failing the first.
 
-- `wwwroot/js/portrait.js` — a player portrait is hotlinked from the league's CDN (#33) and
-  a failed `<img>` is the one state CSS cannot reach: the broken-image chrome is the
-  browser's, drawn inside our own reserved square. It swaps that image for the empty-state
-  tile the server already renders for a player with no portrait.
+- `wwwroot/js/hotlinked.js` — a player portrait (#33) and a club's mark (#74) are
+  hotlinked from the league's CDN, and a failed `<img>` is the one state CSS cannot reach:
+  the broken-image chrome is the browser's, drawn inside our own reserved square. It swaps
+  that image for the empty-state tile the server already renders for a player with no
+  portrait or a club with no logo. Both tiles take their text from the image's own `alt`,
+  which is why a hotlinked image carries one even where it is `aria-hidden`.
 - `wwwroot/js/localtime.js` — game times are rendered as UTC because output caching keys on
   the data version, so one rendering serves every visitor and the render cannot know a
   timezone (#63). The server ships the instant in `<time datetime>` via the `GameTime`
@@ -276,6 +278,13 @@ family table's header, and tile labels — and **never on data cells**, which st
 No team colours: the feed carries none (`color` is an empty string, see
 `docs/api-recon.md`), so they would be curated data with eight contrast pairs to maintain.
 
+The **one thing on the site that does not follow the theme** is `--crest-bg`, the plate a
+club's mark sits on (#74). It is dark in both palettes and is therefore not reassigned in
+the dark block — two of the four logos the league publishes are white on transparent, and
+every light backing shows them as an empty square (api-recon caveat 35). It is a plate for
+someone else's artwork rather than a surface of ours. This is not a team colour and does
+not reopen ADR-0004: it is one neutral, the same one for every club.
+
 ## Utilities
 
 The utilities layer is a **closed set**. Adding to it is a deliberate act — extend this
@@ -307,7 +316,8 @@ They check that:
   `FamilyContrastPairs`; extend doc and test together): `--text`/`--bg`,
   `--text-muted`/`--bg`, `--link`/`--bg`, `--accent`/`--bg`, `--text`/`--surface`,
   `--text`/`--surface-alt`, `--text-muted`/`--surface-alt`,
-  `--danger-text`/`--danger-bg`, `--batting-accent`/`--bg`, `--pitching-accent`/`--bg`,
+  `--danger-text`/`--danger-bg`, `--crest-text`/`--crest-bg`,
+  `--batting-accent`/`--bg`, `--pitching-accent`/`--bg`,
   `--batting-accent`/`--surface-alt`, `--pitching-accent`/`--surface-alt`
 - during a design churn, candidate stylesheet sets under `css/variants/` and candidate
   palettes under `css/palettes/` are swept by the same suite automatically while they

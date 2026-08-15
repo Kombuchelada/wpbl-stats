@@ -146,6 +146,20 @@ public sealed class LeagueGameRecordTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task TheTeamRecords_CarryTheLogoTheSiteHotlinks()
+    {
+        await using var site = await StartWithRecordsAsync(postgres);
+
+        var logo = await site.QueryAsync(async db => await db.Teams
+            .Where(t => t.ProviderId == "fttth861nft1j2s7")
+            .Select(t => t.LogoUrl)
+            .SingleAsync());
+
+        Assert.StartsWith("https://i0.wp.com/", logo);
+        Assert.EndsWith("ny-white-logo.png?fit=300%2C300&quality=80&ssl=1", logo);
+    }
+
+    [Fact]
     public async Task TheBoxScore_NamesTheStadiumTheFeedNeverDid()
     {
         await using var site = await StartWithRecordsAsync(postgres);

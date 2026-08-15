@@ -174,6 +174,10 @@ public sealed class CssPolicyTests(PostgresFixture postgres)
         ("--text", "--surface-alt"),
         ("--text-muted", "--surface-alt"),
         ("--danger-text", "--danger-bg"),
+        // The abbreviation on a club's plate, which is dark in both palettes on purpose
+        // (tokens.css): the pair has to clear in the light one too, where it is the same
+        // pair rather than a themed one.
+        ("--crest-text", "--crest-bg"),
     ];
 
     /// <summary>
