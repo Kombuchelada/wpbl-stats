@@ -1018,6 +1018,19 @@ turns up a new one, record it here — code comments cite these items by name.
     paged response the provider ever sends. Found 2026-08-14 while wiring the ingest side of
     #85. Capture pages on the array's own length and ingest ignores the field; if a game
     ever exceeds 1000 activities, that is the moment to find out what `count` meant.
+34. **A sacrifice bunt is a `groundout` carrying a `", SAC"` flag, not a `sacrifice`.**
+    Found 2026-08-15 in `7sh6ncqvuaz87451` (Los Angeles at San Francisco), which
+    quarantined on it: `"Joely Leguizamon grounded out to p, SAC (0-0); Skylar Kaplan
+    advanced to third."` — `event_type: "groundout"`, the sacrifice expressed only as the
+    `", SAC"` suffix on the batter clause, before the pitch count. Every sacrifice the
+    feed had sent before — nine across the archive, all of them flies — used
+    `event_type: "sacrifice"` with "sacrifice fly" spelled out in the narrative, so the
+    `sacrifice` type appears to be reserved for flies and bunts ride on the out type the
+    ball produced. Read as a plain groundout the play counted an at-bat the official line
+    exempts (AB derived 4 vs 3, SH 0 vs 1) and withheld her line. `GameDerivation` now
+    reads the flag on the whole groundout/flyout/lineout/popup/foul_out group; no `", SF"`
+    analog has been observed, and a sacrifice fly mis-typed as a `flyout` would still
+    quarantine because the flag alone cannot say fly (`EndsWith(", SAC")` credits SH).
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

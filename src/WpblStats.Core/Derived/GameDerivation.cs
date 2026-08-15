@@ -191,7 +191,13 @@ public static class GameDerivation
                     RunnerSegments(segments.Skip(1));
                     break;
                 case "groundout" or "flyout" or "lineout" or "popup" or "foul_out":
-                    PlateAppearance(atBat: true, batterClause);
+                    // A sacrifice bunt arrives as a groundout carrying a ", SAC" flag
+                    // rather than as event_type "sacrifice", which the feed reserves for
+                    // sacrifice flies (api-recon caveat 34). The flag exempts the at-bat.
+                    var sacrifice = batterClause.EndsWith(", SAC", StringComparison.Ordinal);
+                    PlateAppearance(atBat: !sacrifice, batterClause);
+                    if (sacrifice)
+                        Batter().SacrificeHits++;
                     Outs(1);
                     RunnerSegments(segments.Skip(1));
                     break;

@@ -347,6 +347,34 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    [Fact]
+    public void ASacrificeBuntScoredAsAGroundout_ExemptsTheAtBat()
+    {
+        // 2026-08-14 (7sh6ncqvuaz87451): "Joely Leguizamon grounded out to p, SAC (0-0);
+        // Skylar Kaplan advanced to third." The first sacrifice bunt the feed has ever
+        // sent — and it arrived as event_type "groundout" with a ", SAC" flag in the
+        // narrative, not as the "sacrifice" event type, which every prior sacrifice (all
+        // of them flies) used. Read as a plain groundout it counted an at-bat the
+        // official line exempts, and the two-figure disagreement (AB 4v3, SH 0v1)
+        // withheld her line (api-recon caveat 34).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-7sh6ncqvuaz87451-20260815T020439Z.json")));
+
+        var leguizamon = Batting(derived, "Joely Leguizamon");
+        Assert.Equal(3, leguizamon.AtBats);
+        Assert.Equal(1, leguizamon.SacrificeHits);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheGameTheSacrificeBuntQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-7sh6ncqvuaz87451-20260815T020439Z.json")));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)
