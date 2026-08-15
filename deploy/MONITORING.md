@@ -166,8 +166,9 @@ on games that have appeared. Four consequences, each deliberate:
 - A game that quarantined *and recovered* while Homelab was asleep is **never**
   investigated. Self-healing is the normal case here, and an investigation into a condition
   that no longer exists is the same noise this page refuses everywhere else. The condition
-  is what gets investigated, not the history — which is also why the timer is not
-  `Persistent=true`.
+  is what gets investigated, not the history. (The timer is monotonic rather than
+  `OnCalendar=`, so `Persistent=` would not apply to it even if it were set — the
+  catch-up it asks for is the catch-up nothing here wants.)
 - The **first run records and launches nothing.** Without that, installing the timer on a
   day two games are quarantined opens two sessions about conditions already known, and a
   droplet rebuild replaying the whole Archive could open a dozen.
@@ -225,16 +226,18 @@ first poll after login reads the current set.
 
 Both are the kind of belief this page exists to refuse, and both need a person:
 
-1. **Unattended permissions.** The launched session must not stall on a permission prompt
-   with nobody at the keyboard — it would look identical to a session thinking. The
-   allowlist it needs (`gh issue create`, reading the Archive, `PushNotification`) has not
-   been pinned down; `QUARANTINE_WATCH_CLAUDE_ARGS` exists so the flags can be changed
-   without editing the script.
-2. **The push notification itself.** That `PushNotification` reaches the phone from a
+1. **Unattended permissions (#133).** The launched session must not stall on a permission
+   prompt with nobody at the keyboard — it would look identical to a session thinking, and
+   the failure would be total while everything watching it stayed green. The allowlist it
+   needs (`gh issue create`, reading the Archive, `PushNotification`) has not been pinned
+   down; `QUARANTINE_WATCH_CLAUDE_ARGS` exists so the flags can be changed without editing
+   the script.
+2. **The push notification itself (#134).** That `PushNotification` reaches the phone from a
    session launched this way — Remote Control connected, nobody watching the session — is
    verified against the documentation and not yet against a phone. Until somebody has seen
    it buzz, this is a watcher nobody has seen fire, which is the standard the capture switch
-   and the uptime monitor were both held to above.
+   and the uptime monitor were both held to above. #134 carries the drill; it wants #133
+   done first, since a session that stalls on a prompt never gets as far as notifying.
 
 ## The reconciliation sweep has something to say too
 

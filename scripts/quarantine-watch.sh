@@ -68,14 +68,16 @@
 #
 #   DRY_RUN=1 ./scripts/quarantine-watch.sh    # poll and report, launch nothing
 #
-# SETTINGS (all optional but the key; see deploy/MONITORING.md)
+# SETTINGS — from .env or the environment, the environment winning
 #   HEALTHCHECKSIO_RW_API_KEY   required, from Homelab's .env
 #   QUARANTINE_WATCH_CHECK      check name, default "wpbl quarantine"
 #   QUARANTINE_WATCH_API_BASE   default https://healthchecks.io/api/v3
 #   QUARANTINE_WATCH_STATE      default ~/.local/state/wpbl-stats/quarantine-watch.json
 #   QUARANTINE_WATCH_LOG_DIR    where each session's transcript is piped
 #   QUARANTINE_WATCH_MAX        games before one session covers them all, default 3
-#   QUARANTINE_WATCH_CLAUDE_ARGS  default --remote-control (see below)
+#   QUARANTINE_WATCH_CLAUDE     the binary, default `claude`
+#   QUARANTINE_WATCH_CLAUDE_ARGS  default --remote-control (see below); this is
+#                               where a permission allowlist flag would go
 #   QUARANTINE_WATCH_LAUNCH     replaces the launcher entirely; run with the
 #                               session name as $1 and the prompt as $2
 # ---------------------------------------------------------------------------
@@ -85,24 +87,37 @@ SCRIPT_NAME=quarantine-watch
 # shellcheck source=archive-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
 
-CHECK_NAME="${QUARANTINE_WATCH_CHECK:-wpbl quarantine}"
-API_BASE="${QUARANTINE_WATCH_API_BASE:-https://healthchecks.io/api/v3}"
-STATE_FILE="${QUARANTINE_WATCH_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/wpbl-stats/quarantine-watch.json}"
-LOG_DIR="${QUARANTINE_WATCH_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wpbl-stats/quarantine-sessions}"
-MAX_SESSIONS="${QUARANTINE_WATCH_MAX:-3}"
-
-# `--remote-control` is not a nicety, it is the reason the session is
-# interactive at all. Plain `claude -p` does not support Remote Control, and the
-# PushNotification tool only reaches the phone over a live Remote Control
-# connection — a headless session would notify Homelab's desktop, where nobody
-# is sitting, and the whole feature would look like it worked. Interactive also
-# leaves the session alive to be steered from the phone when the notification is
-# tapped, which is what issue #105 asked for.
-CLAUDE_BIN="${QUARANTINE_WATCH_CLAUDE:-claude}"
-CLAUDE_ARGS="${QUARANTINE_WATCH_CLAUDE_ARGS:---remote-control}"
-
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_NAME=wpbl-quarantine-watch
+
+# Read *after* .env, not before it. Resolving these at source time would make
+# every setting below environment-only and silently ignore the same name in
+# .env, which is where every other setting this repo has lives — and the failure
+# would be a poller quietly watching the default check under the default state
+# file rather than the configured ones. Naming them to load_env keeps the other
+# precedence intact: an inline `QUARANTINE_WATCH_MAX=1 ./quarantine-watch.sh`
+# still beats the file.
+settings() {
+    load_env DRY_RUN QUARANTINE_WATCH_CHECK QUARANTINE_WATCH_API_BASE \
+        QUARANTINE_WATCH_STATE QUARANTINE_WATCH_LOG_DIR QUARANTINE_WATCH_MAX \
+        QUARANTINE_WATCH_CLAUDE QUARANTINE_WATCH_CLAUDE_ARGS QUARANTINE_WATCH_LAUNCH
+
+    CHECK_NAME="${QUARANTINE_WATCH_CHECK:-wpbl quarantine}"
+    API_BASE="${QUARANTINE_WATCH_API_BASE:-https://healthchecks.io/api/v3}"
+    STATE_FILE="${QUARANTINE_WATCH_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/wpbl-stats/quarantine-watch.json}"
+    LOG_DIR="${QUARANTINE_WATCH_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wpbl-stats/quarantine-sessions}"
+    MAX_SESSIONS="${QUARANTINE_WATCH_MAX:-3}"
+
+    # `--remote-control` is not a nicety, it is the reason the session is
+    # interactive at all. Plain `claude -p` does not support Remote Control, and
+    # the PushNotification tool only reaches the phone over a live Remote Control
+    # connection — a headless session would notify Homelab's desktop, where
+    # nobody is sitting, and the whole feature would look like it worked.
+    # Interactive also leaves the session alive to be steered from the phone when
+    # the notification is tapped, which is what issue #105 asked for.
+    CLAUDE_BIN="${QUARANTINE_WATCH_CLAUDE:-claude}"
+    CLAUDE_ARGS="${QUARANTINE_WATCH_CLAUDE_ARGS:---remote-control}"
+}
 
 api() {
     curl -fsS -m 30 --retry 2 -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" "$API_BASE/$1"
@@ -167,6 +182,26 @@ You were started unattended by scripts/quarantine-watch.sh; nobody is watching t
 PROMPT
 }
 
+# Games this poll meant to investigate and could not, so that they are left out
+# of the recorded state and count as new again next time. Without it the `|| log`
+# below swallows the failure, the game is written down as known, and it is never
+# looked at by anything.
+FAILED=""
+
+# Starts one session and, if it could not be started, remembers the games it
+# would have covered. $3 onwards are those game ids.
+investigate() {
+    local session="$1" prompt="$2"
+    shift 2
+
+    if launch "$session" "$prompt"; then
+        return 0
+    fi
+
+    log "WARNING: could not start $session — $* stay(s) new and the next poll tries again"
+    FAILED+="$(printf '%s\n' "$@")"$'\n'
+}
+
 # The contract QUARANTINE_WATCH_LAUNCH overrides: session name, then prompt.
 launch() {
     local session="$1" prompt="$2"
@@ -204,7 +239,7 @@ launch() {
 # ---------------------------------------------------------------------------
 
 poll() {
-    load_env DRY_RUN
+    settings
     [ -n "${HEALTHCHECKSIO_RW_API_KEY:-}" ] \
         || fail "HEALTHCHECKSIO_RW_API_KEY is unset in $ENV_FILE — the read-only key cannot fetch ping bodies, which is where the game ids are"
 
@@ -225,7 +260,12 @@ poll() {
 
     type="${latest%% *}"
     n="${latest##* }"
-    body=$(api "checks/$uuid/pings/$n/body" || true)
+    # Not `|| true`. A body this run could not fetch would otherwise read as "no
+    # games are quarantined", which overwrites the state with an empty set — and
+    # the next poll that *does* fetch it then treats every game in it as new and
+    # investigates the lot again. A transient API failure must fail the poll.
+    body=$(api "checks/$uuid/pings/$n/body") \
+        || fail "could not read the body of ping $n — it is where the game ids are"
 
     local quarantined=""
     if [ "$type" = "fail" ]; then
@@ -272,21 +312,29 @@ poll() {
         # would then be a dozen Claude Code sessions on one laptop investigating
         # the same defect, and the one thing none of them would see is that they
         # have it in common.
-        launch "quarantine-many-$(date +%Y%m%d-%H%M%S)" \
+        investigate "quarantine-many-$(date +%Y%m%d-%H%M%S)" \
             "$(prompt_for "$new_count games have just entered quarantine together" \
                 "$(printf '%s\n' "$new" | sed 's/\t/ — /;s/^/  /')")" \
-            || log "WARNING: launch failed; the same games will be retried next poll"
+            $(printf '%s\n' "$new" | cut -f1)
     else
         while IFS=$'\t' read -r id cause; do
             [ -n "$id" ] || continue
-            launch "quarantine-$id" \
+            investigate "quarantine-$id" \
                 "$(prompt_for "Game $id has just entered quarantine" "  $id — $cause")" \
-                || log "WARNING: launch for $id failed; it will be retried next poll"
+                "$id"
         done <<<"$new"
     fi
 
-    # Written after the launches, so a launch that could not start is not recorded
-    # as handled: the game stays new and the next poll tries again.
+    # A game whose session could not be started is left out of what gets written
+    # down, so it is still new next poll. Recording it would be the worst of both
+    # worlds: nothing investigated it, and nothing ever will.
+    if [ -n "$FAILED" ]; then
+        quarantined=$(printf '%s\n' "$quarantined" | while IFS=$'\t' read -r id cause; do
+            [ -n "$id" ] || continue
+            grep -Fxq -- "$id" <<<"$FAILED" || printf '%s\t%s\n' "$id" "$cause"
+        done)
+    fi
+
     write_state "$quarantined"
 }
 
@@ -309,6 +357,7 @@ write_state() {
 # ---------------------------------------------------------------------------
 
 install_timer() {
+    settings
     command -v systemctl >/dev/null || fail "no systemctl here"
     mkdir -p "$UNIT_DIR"
     local unit
@@ -335,6 +384,7 @@ remove_timer() {
 }
 
 status() {
+    settings
     systemctl --user list-timers --all "$UNIT_NAME.timer" || true
     echo
     if [ -f "$STATE_FILE" ]; then

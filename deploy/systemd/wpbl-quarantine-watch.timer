@@ -10,12 +10,14 @@ OnStartupSec=2min
 OnUnitActiveSec=5min
 AccuracySec=30s
 
-# Not Persistent=true: a missed window is not caught up on, because there is
-# nothing to catch up on. Each poll reads the *current* set of quarantined games
-# rather than a queue of events, so the first poll after the machine wakes sees
-# whatever is still wrong. A game that quarantined and recovered while it slept
-# is a condition that no longer exists.
-Persistent=false
+# There is deliberately no Persistent= here, and it would do nothing if there
+# were: systemd applies it only to OnCalendar= timers, and this one is purely
+# monotonic. The behaviour it would ask for is the behaviour that is wanted
+# anyway — a missed window is not caught up on, because there is nothing to
+# catch up on. Each poll reads the *current* set of quarantined games rather
+# than a queue of events, so the first poll after the machine wakes sees
+# whatever is still wrong, and a game that quarantined and recovered while it
+# slept is a condition that no longer exists.
 
 [Install]
 WantedBy=timers.target
