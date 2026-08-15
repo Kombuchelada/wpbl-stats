@@ -43,10 +43,38 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
 
     public string RootPath { get; } = rootPath;
 
-    /// <summary>Whether the last attempt to write to disk succeeded. A working copy that
-    /// cannot be written to — a full disk, most likely — is a dead capture, and the
-    /// dead-man's switch reports on this as much as on the sync (ADR-0003).</summary>
-    public bool Healthy { get; private set; } = true;
+    /// <summary>
+    /// Whether every attempt to write to disk has succeeded. A working copy that cannot be
+    /// written to — a full disk, most likely — is a dead capture, and the dead-man's switch
+    /// reports on this as much as on the sync (ADR-0003).
+    /// <para>
+    /// A one-way latch for the life of the process (#86): the first failed write sets this
+    /// false and nothing but a restart of capture clears it. It used to mean "the most
+    /// recent write worked", which was the same sentence while there was one writer per
+    /// cycle and is not any more — two snapshot writers per game plus every live game's
+    /// frame log means a partial failure resolves to whichever wrote last, so one writer
+    /// succeeding masks another dropping what it was handed. That is exactly the failure
+    /// the switch was built for.
+    /// </para>
+    /// <para>
+    /// The cost is deliberate and operational: a single transient blip now silences the
+    /// switch and keeps it silent until someone restarts capture, where before it healed
+    /// itself on the next successful write. ADR-0003's posture is to die loudly rather than
+    /// sit there looking alive, and capture is brought back by hand anyway — so a human
+    /// looking at it is the intended outcome, not a regrettable one.
+    /// </para>
+    /// </summary>
+    public bool Healthy => !Volatile.Read(ref _writeFailed);
+
+    /// <summary>Backs <see cref="Healthy"/>. Written from every socket loop and poll at
+    /// once, and read by the sync loop, so both sides go through <see cref="Volatile"/>:
+    /// the one value the dead-man's switch reads must not sit unpublished in a core's
+    /// store buffer.</summary>
+    private bool _writeFailed;
+
+    /// <summary>Latches <see cref="Healthy"/> false, forever. Called from every write
+    /// path's catch, before it rethrows.</summary>
+    private void RecordWriteFailure() => Volatile.Write(ref _writeFailed, true);
 
     /// <summary>A filename-safe UTC stamp that sorts lexicographically, matching
     /// <c>capture.py</c>'s so the two archives interleave and diff.</summary>
@@ -93,11 +121,10 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
         try
         {
             await _files.WriteAsync(key, body, cancellationToken);
-            Healthy = true;
         }
         catch
         {
-            Healthy = false;
+            RecordWriteFailure();
             throw;
         }
 
@@ -152,11 +179,10 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
                 WritableProbeKey,
                 Encoding.UTF8.GetBytes($"{DateTimeOffset.UtcNow:O} {skippedKey}\n"),
                 cancellationToken);
-            Healthy = true;
         }
         catch
         {
-            Healthy = false;
+            RecordWriteFailure();
             throw;
         }
         finally
@@ -264,8 +290,8 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
         // Not `IOException` alone: a working copy with the wrong ownership or mode raises
         // UnauthorizedAccessException, which is not one, and letting it out of here would
         // drop the snapshot in hand instead of duplicating it — the exact inversion of
-        // what this catch is for — while leaving Healthy true and the dead-man's switch
-        // reporting in.
+        // what this catch is for — while leaving Healthy unlatched and the dead-man's
+        // switch reporting in.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // An unreadable predecessor costs one duplicate object, not a capture: the
@@ -303,11 +329,10 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
 
                 log.Write(Encoding.UTF8.GetBytes(line + "\n"));
                 log.Flush(flushToDisk: false);
-                Healthy = true;
             }
             catch
             {
-                Healthy = false;
+                RecordWriteFailure();
                 throw;
             }
         }
