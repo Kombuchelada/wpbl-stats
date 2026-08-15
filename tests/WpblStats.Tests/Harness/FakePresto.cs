@@ -47,6 +47,14 @@ public sealed class FakePresto : IAsyncDisposable
     /// <summary>The body served for <c>/v1/games</c>, verbatim.</summary>
     public byte[] Schedule { get; set; } = """{"games":[]}"""u8.ToArray();
 
+    /// <summary>Each schedule request, in order. What a poll costs the provider is no
+    /// longer what it costs the Archive — a repeat is not filed (#57) — so a test about
+    /// cadence has to count requests rather than objects.</summary>
+    public ConcurrentQueue<DateTimeOffset> ScheduleRequests { get; } = new();
+
+    /// <summary>Each boxscore request's game id, in order.</summary>
+    public ConcurrentQueue<string> BoxscoreRequests { get; } = new();
+
     /// <summary>Bodies served for <c>/v1/games/{id}/boxscore</c>, verbatim, by game id.</summary>
     public ConcurrentDictionary<string, byte[]> Boxscores { get; } = new();
 
@@ -132,11 +140,18 @@ public sealed class FakePresto : IAsyncDisposable
         app.UseWebSockets();
         // Results.Bytes, not Results.Json: the point of this server is that what capture
         // archives is what was served, down to the byte.
-        app.MapGet("/v1/games", () => Results.Bytes(presto.Schedule, "application/json"));
+        app.MapGet("/v1/games", () =>
+        {
+            presto.ScheduleRequests.Enqueue(DateTimeOffset.UtcNow);
+            return Results.Bytes(presto.Schedule, "application/json");
+        });
         app.MapGet("/v1/games/{gameId}/boxscore", (string gameId) =>
-            presto.Boxscores.TryGetValue(gameId, out var body)
+        {
+            presto.BoxscoreRequests.Enqueue(gameId);
+            return presto.Boxscores.TryGetValue(gameId, out var body)
                 ? Results.Bytes(body, "application/json")
-                : Results.NotFound());
+                : Results.NotFound();
+        });
         app.MapGet("/v1/games/{gameId}/activity", (HttpContext http, string gameId) =>
         {
             presto.ActivityRequests.Enqueue(

@@ -287,6 +287,14 @@ other work touched the same disk were both wrong, in both directions. Shrinking 
 archived is the lever with the better payoff, since it cuts the object count and the bytes
 together: #57.
 
+**That lever was pulled on 2026-08-14 (#57), so the month-away figure above is now the
+wrong shape of estimate.** Capture no longer files a `rest/` snapshot byte-identical to
+the one before it in the same series, and the steady 1,440-a-day floor goes with it: the
+schedule contributed 1,439 objects on the day it was measured and would now contribute
+six. What is left grows with how much actually happens, not with how often we ask — so
+re-measure the rate against the bucket rather than extrapolating from the old one, and
+expect the grace to be further off than a month rather than nearer.
+
 ## The uptime monitor, proved by stopping the origin
 
 Same rule as the capture switch: an alert nobody has seen fire is a belief. The drill, at
