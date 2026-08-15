@@ -379,6 +379,12 @@ created until the site was public.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
      right: it is the irreplaceable half.
+     **This one does not recover on its own if the working copy failed a write** (#86):
+     a failed *sync* is retried and the check goes green again by itself, but a failed
+     *write* latches capture unhealthy for the life of the process, so the check stays
+     red until capture is restarted (`deploy/capture.sh` on the droplet). A green check
+     after a write failure would mean one writer succeeding had covered for another
+     failing, which is the thing this switch exists to refuse.
    - *wpbl pg-backup* — ✅ wired, cron `0 3 * * *` **UTC**, grace 2 hours.
      `PG_BACKUP_HEALTHCHECK_URL` in `/etc/wpbl/backup.env` on the droplet.
    - *wpbl archive-pull* — ✅ wired, cron `30 4 * * *` **America/Los_Angeles**, grace 2

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using WpblStats.Capture;
 using WpblStats.Core.Archive;
 using WpblStats.Tests.Harness;
 
@@ -506,11 +507,10 @@ public sealed class CaptureTests
         // only the bucket would report a healthy capture recording nothing.
         //
         // Every directory, not just the schedule's: a full disk fails every write, and
-        // capture has more than one writer per cycle. Taking the disk away from one of them
-        // would leave the others succeeding, and the switch reads the last write rather than
-        // all of them — so a one-directory version of this test proves less than it looks
-        // like it proves, and stopped proving anything at all when a second snapshot writer
-        // arrived (#86).
+        // capture has more than one writer per cycle. A one-directory version of this test
+        // would leave the other writers succeeding, and it is the *latch* rather than this
+        // test that now catches that (#86) — see
+        // AWriteFailureLatchesTheWorkingCopyUnhealthy_EvenAfterAnotherWriterSucceeds.
         var locked = Directories(capture.WorkingCopy);
         foreach (var directory in locked)
             File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
@@ -523,6 +523,55 @@ public sealed class CaptureTests
             foreach (var directory in locked)
                 File.SetUnixFileMode(directory,
                     UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        // Giving the disk back does not bring the switch back (#86). Capture is writing
+        // again — the writable probe proves it, since a schedule that has not changed is
+        // skipped rather than filed — and the switch stays silent regardless, because a
+        // capture that dropped something has dropped it whatever the disk does afterwards.
+        // Only a restart clears that, which is a human noticing, which is the point.
+        var pings = presto.Pings.Count;
+        var probe = new FileInfo(Path.Combine(capture.WorkingCopy, ".capture-writable"));
+        var wedgedAt = probe.LastWriteTimeUtc;
+        await CaptureHarness.WaitForAsync(
+            () => { probe.Refresh(); return probe.LastWriteTimeUtc > wedgedAt; },
+            "capture writing to disk again");
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.Equal(pings, presto.Pings.Count);
+    }
+
+    [Fact]
+    public async Task AWriteFailureLatchesTheWorkingCopyUnhealthy_EvenAfterAnotherWriterSucceeds()
+    {
+        // The gap #86 was opened for, deterministically rather than by racing capture's
+        // writers against each other: a *partial* failure — one prefix unwritable, one
+        // game's frame log wedged — used to be masked by the next writer to succeed,
+        // because the flag meant "the most recent write worked" while the dead-man's
+        // switch read it as "capture is recording what it should".
+        var root = Directory.CreateTempSubdirectory("wpbl-latch-").FullName;
+        try
+        {
+            using var workingCopy = new WorkingCopy(root);
+            Assert.True(workingCopy.Healthy);
+
+            // A file where a directory has to go: a write failure confined to one prefix,
+            // with no file modes involved, so this holds on any OS and as any user.
+            File.WriteAllText(Path.Combine(root, "rest"), "not a directory");
+            await Assert.ThrowsAnyAsync<IOException>(() => workingCopy.WriteSnapshotAsync(
+                "rest/games/20260815T000000.000000Z.json", "[]"u8.ToArray(), CancellationToken.None));
+            Assert.False(workingCopy.Healthy);
+
+            // Every other writer carries on succeeding — and none of them may report the
+            // capture healthy again. The latch holds for the life of the process.
+            Assert.True(await workingCopy.WriteSnapshotAsync(
+                "wp/players/20260815T000000.000000Z-p01.json", "[]"u8.ToArray(), CancellationToken.None));
+            workingCopy.AppendFrameLine(GameId, DateTimeOffset.UtcNow, "{}");
+
+            Assert.False(workingCopy.Healthy);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 

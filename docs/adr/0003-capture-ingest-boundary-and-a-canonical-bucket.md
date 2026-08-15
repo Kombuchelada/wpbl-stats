@@ -185,6 +185,18 @@ failed sync, and a full disk.
 > close out from one that never started. Capture is unrepeatable — the burst fires once —
 > so the cheap standing cost buys the only chance at it.
 
+> Amended by #86: **a failed write now silences the switch until capture is restarted.**
+> `WorkingCopy.Healthy` used to mean "the most recent write worked", which was the same
+> sentence while there was one writer per cycle; with two snapshot writers per game and a
+> frame log per live socket it is not, and one writer succeeding masked another failing —
+> the switch reporting a healthy capture that was quietly dropping something. It is now a
+> one-way latch for the life of the process: the first failed write silences the switch,
+> and only a restart clears it. The cost is deliberate — a transient blip pages someone
+> and stays paged, where before it healed itself — and it is the posture stated above,
+> die loudly rather than sit there looking alive, on a capture that is brought back by
+> hand anyway. A failed *sync* is unchanged: it is retried, so that half of the switch
+> still comes back on its own.
+
 **Ingest failures are invisible by design.** Containing exceptions at the job loop means a
 persistently failing ingest looks exactly like a quiet news day — the site stays up, serving
 stale data. Logging is the only signal, and a "last successful ingest" surface is the

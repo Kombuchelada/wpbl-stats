@@ -60,7 +60,10 @@ public sealed class ArchiveSync(
 
                 // Only a clean write/sync cycle reports in: a failed upload, or a working
                 // copy that could not be written to at all, is exactly what the switch
-                // exists to notice. What it still cannot see is a socket that is open but
+                // exists to notice. A failed upload is retried, so the switch comes back on
+                // its own once the bucket does; a failed *write* latches Healthy false for
+                // the life of the process (#86), so that half stays quiet until capture is
+                // restarted. What the switch still cannot see is a socket that is open but
                 // silent — a live game with nothing arriving looks like a quiet cycle.
                 if (failed == 0 && workingCopy.Healthy)
                     await heartbeat.PingAsync(stoppingToken);
