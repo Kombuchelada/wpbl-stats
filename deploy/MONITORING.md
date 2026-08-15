@@ -1,9 +1,10 @@
 # What watches what
 
-Eight things can fail quietly enough that nobody would notice for days: the site, capture,
+Nine things can fail quietly enough that nobody would notice for days: the site, capture,
 the nightly database dump, the nightly Archive pull, a game that has just stopped
-reconciling, a game that will never reconcile, the disk, and the CPU. Each has exactly one
-watcher, and every watcher but one is outside the thing it watches.
+reconciling, a game that will never reconcile, the investigation a quarantine opens, the
+disk, and the CPU. Each has exactly one watcher, and every watcher but two is outside the
+thing it watches.
 
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
@@ -13,14 +14,17 @@ watcher, and every watcher but one is outside the thing it watches.
 | The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
 | A game has become quarantined | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** — and [an investigation on Homelab](#a-quarantine-also-opens-an-investigation-on-homelab) |
 | A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | healthchecks.io, on silence **or on a finding** |
+| The investigation a quarantine opened is stuck, or never started | Claude Code's `Notification` hook inside the session, and the poller that launches it | healthchecks.io, **on a finding only** |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
 
-The fifth and sixth are the only ones that alert on something they *found* rather than only
-on silence, and the fifth is also the only watcher inside the thing it watches. Each has
-its own section below: [the quarantine
-switch](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose) and [the reconciliation
-sweep](#the-reconciliation-sweep-has-something-to-say-too).
+The fifth, sixth and seventh are the only ones that alert on something they *found* rather
+than only on silence, and the fifth and seventh are the two that watch from inside. Each
+has its own section below: [the quarantine
+switch](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose), [the reconciliation
+sweep](#the-reconciliation-sweep-has-something-to-say-too), and [the investigation a
+quarantine opens](#a-quarantine-also-opens-an-investigation-on-homelab), which carries its
+own watcher because nothing outside it can tell a stalled session from a thinking one.
 
 The two DO alerts are Terraform's ([`terraform/monitoring.tf`](../terraform/monitoring.tf))
 and are live. They go to the DigitalOcean account's own email, because the API refuses any
@@ -32,7 +36,7 @@ DigitalOcean first, then `TF_VAR_alert_email`.
 The deciding argument for healthchecks.io was not its free tier but that it is open
 source and self-hostable. This is a watcher for a system meant to run unattended for
 years, and every free tier eventually gets squeezed; if the hosted one changes terms, the
-ping URLs are the only thing a move touches. The free tier being sufficient (five checks
+ping URLs are the only thing a move touches. The free tier being sufficient (six checks
 against a limit of twenty) is convenience, not the reason.
 
 The rest of the shortlist, for whoever revisits this: **Dead Man's Snitch** is the closest
@@ -197,13 +201,97 @@ when the notification is tapped. `tmux pipe-pane` keeps the transcript under
 `~/.local/state/wpbl-stats/quarantine-sessions/`, because an interactive session has no
 stdout to redirect and the run would otherwise be invisible to anyone who was not watching.
 
+### What that session is allowed to do, and what happens when it asks for more
+
+A session launched with nobody at the keyboard has a failure mode nothing else on this page
+has: it can *stop and wait*. A permission prompt in an unattended session looks exactly like
+a session thinking — tmux alive, transcript stopped mid-sentence, no notification ever sent
+— so the feature can be completely dead while every part of it anyone watches stays green.
+Two things answer that, and they are deliberately not the same thing (#133).
+
+**A tight allowlist, not a permission mode.** `deploy/claude/quarantine-investigation.settings.json`,
+passed to the launch with `--settings`, grants exactly what an investigation needs:
+
+- reading this checkout and the Archive under `./archive`;
+- `gh issue create`, plus the read-only `gh` verbs the [issue-tracker
+  conventions](../docs/agents/issue-tracker.md) ask for;
+- fetching `wpblstats.com` itself, so the site's own rendering of the game can be compared
+  with the snapshot behind it;
+- reading and writing scratch files under `/tmp`;
+- `PushNotification`.
+
+And it refuses, explicitly rather than by omission: reading `.env`, **any** edit inside the
+checkout, and `curl`/`wget`. The blunt alternative — `--permission-mode bypassPermissions`,
+one flag instead of a file — would hand all of that to an unattended session on the machine
+that holds the second copy of the Archive and the credentials that reach the bucket, the
+droplet and healthchecks.io. The mode is pinned to `default` in the same file, because
+`--settings` outranks user settings and a machine-wide `auto` set for somebody's own
+interactive work would otherwise quietly grant everything this file spends its time
+withholding.
+
+**There is deliberately no `jq`, and no other shell file reader.** A `Read` deny rule binds
+Claude's own file tools and the shell commands Claude Code recognises as file readers — `cat`,
+`head`, `sed` — and nothing else, so one allowed general-purpose reader is a way round the
+`.env` deny and back out through `gh issue create`, which posts in public. That is not a
+theoretical shape: this session reads provider JSON and site HTML, which is untrusted input
+by construction. So the Archive is read with `Read` and `Grep`, which the deny rules cover,
+and the prompt says so — an investigation that genuinely needs a shell is an alert, and a
+decision for a person.
+
+**`gh issue create` is not pinned to this repository, and could not usefully be.** `gh`
+infers the repo from the checkout it runs in, so the default is right; the rules that would
+*enforce* it — a `--repo` prefix allow, or a `--repo` deny — are escaped by putting the flag
+second, which is what makes them worse than nothing. The allowlist is a guardrail against a
+session doing what it was not sent to do, and the switch below is what covers the rest.
+
+Two consequences worth stating. The session **cannot write to the repository**, so the rule
+in `CLAUDE.md` about recording a new feed quirk in `docs/api-recon.md` in the same pass
+bends here: the session quotes the paragraph in the issue instead, and a human lands it.
+And this is not a project `.claude/settings.json` — those rules would apply to every
+interactive session anybody opens in this repo, granting them quietly and alerting
+healthchecks.io every time one of them was asked a question. `--settings` is per-launch.
+
+**A `Notification` hook as the safety net.** Whatever the allowlist turns out to be missing,
+Claude Code fires its `Notification` hook when a session starts waiting on a human, and the
+same settings file wires that to `scripts/quarantine-stall-alert.sh`: it creates (upsert, so
+it converges on one) and raises the switch **wpbl quarantine session**, with the tmux session
+name, what is being waited on, and the transcript path in the body. It re-arms — green, then
+red — because healthchecks.io notifies on a change of status, so a second stall against a
+check that is already down would mail nobody. The same script is what
+`scripts/quarantine-watch.sh` pipes a notification of its own making into when it cannot
+*start* a session at all, latched to one alert per spell rather than one every five minutes:
+a quarantine nothing could be launched at is the same failure a step earlier.
+
+It deliberately does **not** fire on `idle_prompt`. The session is told to investigate, write
+it up and *wait*, so it idles at the end of every good run; alerting on that would page a
+human every time the feature worked, and the push notification is what says the work is done.
+
+**The one prompt this cannot catch is the workspace trust dialog.** Claude Code asks whether
+you trust a folder before it loads anything from that folder, including the hook that would
+report the stall — verified on 2026-08-15, when a session launched into an untrusted checkout
+sat at the dialog for a minute and a half without sending anything anywhere, and moved only
+when a human answered it. So it is a precondition rather than a safety
+net: the poller reads Claude Code's own record of it, refuses to launch into a checkout it
+can see is untrusted, and raises the same switch to say so. Unknown is not untrusted — a
+missing or reshaped `~/.claude.json` lets the launch go ahead, because grounding the feature
+over a renamed JSON key would be the worse failure.
+
 ### Standing it up
 
 ```sh
 ./scripts/quarantine-watch.sh install    # writes the user units, enables the timer
-./scripts/quarantine-watch.sh status     # timer, state file, open investigations
+./scripts/quarantine-watch.sh status     # timer, trust, state file, open investigations
 DRY_RUN=1 ./scripts/quarantine-watch.sh  # one poll that launches nothing
 ./scripts/quarantine-watch.sh remove
+```
+
+**Accept the trust dialog in this checkout once**, or nothing above matters:
+`claude` in the repo, answer "Yes, I trust this folder", quit. `status` says which state it
+is in. To exercise the stall alert by hand without waiting for one:
+
+```sh
+printf '%s' '{"notification_type":"permission_prompt","message":"a drill"}' \
+  | ./scripts/quarantine-stall-alert.sh
 ```
 
 `install` copies `deploy/systemd/wpbl-quarantine-watch.{service,timer}` into
@@ -222,22 +310,43 @@ mount that only exists while you are logged in. A poll while logged out would ha
 to launch into. Missing a window costs nothing: the switch's record is durable and the
 first poll after login reads the current set.
 
-### Two things this has not been proved on yet
+### What has been proved on this, and what has not
 
-Both are the kind of belief this page exists to refuse, and both need a person:
+Proved on 2026-08-15, on Homelab, against the real healthchecks.io account:
 
-1. **Unattended permissions (#133).** The launched session must not stall on a permission
-   prompt with nobody at the keyboard — it would look identical to a session thinking, and
-   the failure would be total while everything watching it stayed green. The allowlist it
-   needs (`gh issue create`, reading the Archive, `PushNotification`) has not been pinned
-   down; `QUARANTINE_WATCH_CLAUDE_ARGS` exists so the flags can be changed without editing
-   the script.
+- **The allowlist decides what it says it decides.** A session started with this settings
+  file ran `gh issue create --help` and `gh issue list`, read the Archive, and wrote a file
+  under `/tmp` and read it back, with nothing to approve — and was refused `.env`, `curl`,
+  `jq` and a write inside the checkout. The probe ran in print mode, where an unmatched rule
+  denies rather than prompts, so what it proves is which rules match; and it ran under
+  `--permission-mode acceptEdits`, which auto-approves edits in the working directory, so the
+  refusal of a write into the checkout is the `Edit(./**)` deny rule and not the absence of a
+  grant. The interactive half is the drill below.
+- **A stalled session raises the alarm.** A session left sitting at a real permission prompt
+  fired the `Notification` hook within ten seconds; *wpbl quarantine session* was
+  created with the account's email integration attached, went red, and its body named the
+  tmux session to attach to and the transcript to read.
+- **The matcher is honoured, so a good run stays quiet.** The same session, launched with the
+  matcher changed to a type that does not match, sat at the same prompt for fifty seconds and
+  the hook never ran — which is what the exclusion of `idle_prompt` rests on.
+- **The trust dialog is not covered by any of that**, which is why it is a precondition —
+  see above. That finding came out of this drill rather than out of the design.
+
+Still believed rather than seen, and needing a person:
+
+1. **A whole investigation, start to finish (#133).** The two halves above were proved with
+   synthetic prompts. Nobody has yet watched a real quarantine open a session that reads the
+   snapshots, files the issue and notifies, without a prompt anywhere in it — and the first
+   real one is the drill. Its transcript is under
+   `~/.local/state/wpbl-stats/quarantine-sessions/`, and anything it had to ask for belongs
+   in the settings file rather than in an answer.
 2. **The push notification itself (#134).** That `PushNotification` reaches the phone from a
    session launched this way — Remote Control connected, nobody watching the session — is
    verified against the documentation and not yet against a phone. Until somebody has seen
    it buzz, this is a watcher nobody has seen fire, which is the standard the capture switch
-   and the uptime monitor were both held to above. #134 carries the drill; it wants #133
-   done first, since a session that stalls on a prompt never gets as far as notifying.
+   and the uptime monitor were both held to above. #134 carries the drill, and it is
+   unblocked now that the tool is on the allowlist and a session that cannot reach it says
+   so rather than waiting.
 
 ## The reconciliation sweep has something to say too
 
@@ -489,10 +598,11 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do five checks. Four are wired and
-   reporting. The fifth, *wpbl quarantine*, exists and has been proved reachable, but is
-   **not wired to production yet**: the code that pings it landed with #103 and does
-   nothing until `Monitoring__QuarantineSwitchUrl` is set on the droplet.
+1. **healthchecks.io** — the account exists, and so do six checks. Five are wired and
+   reporting. The sixth, *wpbl quarantine session*, is not wired to anything and is not
+   meant to be: `scripts/quarantine-stall-alert.sh` creates it through the API the first
+   time an investigation needs a human, so on a season where none does it sits in `new`,
+   which is correct.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
@@ -517,23 +627,31 @@ created until the site was public.
      It was created paused, because a check with no cron behind it goes down two hours
      after its first missed slot and alerts about nothing; the first real ping un-paused
      it, which is the pattern to repeat for any switch created before its job exists.
-   - *wpbl quarantine* — ✅ created, ⏳ **not wired yet**, and the odd one out in every
-     respect. **Silence from it must never alert**: it is pinged only when a game enters
+   - *wpbl quarantine* — ✅ wired (`Monitoring__QuarantineSwitchUrl` in `/etc/wpbl/wpbl.env`
+     on the droplet, which is root-owned, so wiring it is a root step and not a `deploy`
+     one), and the odd one out in every respect. **Silence from it must never alert**: it is pinged only when a game enters
      or leaves quarantine, plus once when the web process finishes its startup drain, so
      weeks of nothing is the normal state of a site where everything reconciles.
      healthchecks.io always carries a schedule, so its period *and* grace are both set to
      the maximum the API accepts — 31536000 seconds, a year — rather than trying to switch
      the schedule off. The alert has to come from the ping and never from the gap between
      pings, which is the inverse of every other check on this page; do not "tidy" that
-     period down. Wire it with `Monitoring__QuarantineSwitchUrl` in `/etc/wpbl/wpbl.env`
-     (root-owned, so this is a root step, not a `deploy` one) and restart web. **Wire it
-     only once the code is deployed** — before that there is nothing to ping it, and the
-     check sits harmlessly in `new`. The first ping is then the startup sync, seconds
-     after the restart. The whole path was proved end to end before that: a web container
+     period down. **Wire a switch like this only once the code that pings it is deployed**
+     — before that there is nothing to ping it, and the check sits harmlessly in `new`. The
+     first ping was the startup sync, seconds after the restart that wired it. The whole
+     path was proved end to end before that: a web container
      run against the dev database with the real ping URL sent the startup sync, and
      healthchecks.io recorded it with the body `No quarantined games.` intact, so a
      `/fail` body naming games will be quoted in the notification. See [its
      section](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose).
+   - *wpbl quarantine session* — ✅ created by `scripts/quarantine-stall-alert.sh` on first
+     use, period and grace at the maximum for the same reason as the check above: it only
+     ever has something to *say*, and silence from it is a season in which every
+     investigation ran unattended to the end. It is the only check here nobody has to wire,
+     because the thing that raises it also creates it — a switch that needed a dashboard
+     step before an unattended feature worked is a switch that would be missing on the night
+     it was needed. See [the section on the investigation
+     itself](#a-quarantine-also-opens-an-investigation-on-homelab).
 
    **Each check's timezone must match the box its cron runs on**, which is not the same
    box twice: the droplet is UTC, Homelab is `America/Los_Angeles`. A nightly check set to

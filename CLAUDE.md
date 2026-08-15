@@ -50,3 +50,9 @@ of running infrastructure. See `.claude/skills/host/SKILL.md` for the rest, incl
 Facts and edge cases about the Presto feed live in `docs/api-recon.md` § "Data quality
 caveats" — the living registry. When you discover a new quirk of the upstream data,
 record it there in the same pass as the code that handles it.
+
+One exception, and only one: a **quarantine investigation session** launched by
+`scripts/quarantine-watch.sh` cannot write to this checkout at all (its allowlist is in
+`deploy/claude/quarantine-investigation.settings.json`, and the reasons are in
+`deploy/MONITORING.md`). It ships no code either, so there is no "same pass" to be in — it
+quotes the paragraph in the issue it files, and whoever picks that up lands it here.

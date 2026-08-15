@@ -60,6 +60,20 @@
 #   set. Taken at face value it would drop every known game and re-launch them
 #   all seconds later. The green half says so in its body, and this skips it.
 #
+# WHAT THE SESSION IT LAUNCHES IS ALLOWED TO DO
+#   deploy/claude/quarantine-investigation.settings.json, passed with --settings,
+#   is a tight allowlist: reading this checkout and the Archive under ./archive,
+#   the `gh` verbs an investigation files its finding with, scratch space in
+#   /tmp, and PushNotification. Anything else stops the session — which, with
+#   nobody at the keyboard, looks exactly like a session thinking. So the same
+#   file wires Claude Code's `Notification` hook to
+#   scripts/quarantine-stall-alert.sh, and a session waiting on a human turns a
+#   healthchecks.io switch red instead of waiting for ever (issue #133).
+#
+#   The one prompt that safety net cannot cover is the workspace trust dialog,
+#   which Claude Code shows before it loads the hook that would report it. That
+#   is a precondition, checked below, and not something this can rescue.
+#
 # USAGE
 #   ./scripts/quarantine-watch.sh              # one poll; what the timer runs
 #   ./scripts/quarantine-watch.sh install      # install and start the user timer
@@ -76,8 +90,13 @@
 #   QUARANTINE_WATCH_LOG_DIR    where each session's transcript is piped
 #   QUARANTINE_WATCH_MAX        games before one session covers them all, default 3
 #   QUARANTINE_WATCH_CLAUDE     the binary, default `claude`
-#   QUARANTINE_WATCH_CLAUDE_ARGS  default --remote-control (see below); this is
-#                               where a permission allowlist flag would go
+#   QUARANTINE_WATCH_CLAUDE_ARGS  default --remote-control (see below)
+#   QUARANTINE_WATCH_CLAUDE_SETTINGS  the session's permission allowlist and
+#                               stall hook, default
+#                               deploy/claude/quarantine-investigation.settings.json;
+#                               empty means the session runs on whatever
+#                               settings the machine's user has, which is not
+#                               something an unattended session should do
 #   QUARANTINE_WATCH_LAUNCH     replaces the launcher entirely; run with the
 #                               session name as $1 and the prompt as $2
 # ---------------------------------------------------------------------------
@@ -100,11 +119,16 @@ UNIT_NAME=wpbl-quarantine-watch
 settings() {
     load_env DRY_RUN QUARANTINE_WATCH_CHECK QUARANTINE_WATCH_API_BASE \
         QUARANTINE_WATCH_STATE QUARANTINE_WATCH_LOG_DIR QUARANTINE_WATCH_MAX \
-        QUARANTINE_WATCH_CLAUDE QUARANTINE_WATCH_CLAUDE_ARGS QUARANTINE_WATCH_LAUNCH
+        QUARANTINE_WATCH_CLAUDE QUARANTINE_WATCH_CLAUDE_ARGS \
+        QUARANTINE_WATCH_CLAUDE_SETTINGS QUARANTINE_WATCH_LAUNCH
 
     CHECK_NAME="${QUARANTINE_WATCH_CHECK:-wpbl quarantine}"
-    API_BASE="${QUARANTINE_WATCH_API_BASE:-https://healthchecks.io/api/v3}"
+    API_BASE="$(hc_api_base)"
     STATE_FILE="${QUARANTINE_WATCH_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/wpbl-stats/quarantine-watch.json}"
+    # One alert per spell of being unable to launch, rather than one every five
+    # minutes for as long as the condition lasts. Same shape as the dedupe on
+    # games: it is the condition that gets reported, not each time it is noticed.
+    BLOCKED_FILE="${STATE_FILE%.json}-blocked.txt"
     LOG_DIR="${QUARANTINE_WATCH_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wpbl-stats/quarantine-sessions}"
     MAX_SESSIONS="${QUARANTINE_WATCH_MAX:-3}"
 
@@ -117,11 +141,23 @@ settings() {
     # the notification is tapped, which is what issue #105 asked for.
     CLAUDE_BIN="${QUARANTINE_WATCH_CLAUDE:-claude}"
     CLAUDE_ARGS="${QUARANTINE_WATCH_CLAUDE_ARGS:---remote-control}"
+
+    # The allowlist and the stall hook travel separately from CLAUDE_ARGS, and
+    # deliberately so: they are not a flag somebody might want to try a run
+    # without. A session that loses them does not fail — it stalls at the first
+    # `gh issue create` with nobody to answer, which is #133's whole subject.
+    # Keeping them off the args seam means changing the args cannot silently
+    # take them off too.
+    #
+    # Not a project .claude/settings.json, because these rules are for the
+    # unattended session only. A checked-in project settings file would apply to
+    # every interactive session anybody opens in this repo — quietly granting
+    # them, and alerting healthchecks.io every time one of them was asked a
+    # question. --settings is per-launch, so nothing leaks either way.
+    CLAUDE_SETTINGS="${QUARANTINE_WATCH_CLAUDE_SETTINGS-$REPO_ROOT/deploy/claude/quarantine-investigation.settings.json}"
 }
 
-api() {
-    curl -fsS -m 30 --retry 2 -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" "$API_BASE/$1"
-}
+api() { hc_api "$1"; }
 
 # Single-quotes a string for a shell that will be handed it as one word — tmux
 # joins its command arguments back into a string and runs the result with /bin/sh,
@@ -175,11 +211,54 @@ $findings
 Investigate, starting from that classification rather than from scratch: QuarantineCauses.Explain in src/WpblStats.Core/Curation/QuarantineCauses.cs is what produced it, and it is what /quarantine renders. Roughly half of all causes turn out to be this site's own parser defects rather than bad upstream data, so establish which this is, using the game's snapshots in the local archive under ./archive and on the site itself. Background: deploy/MONITORING.md, section "The quarantine switch is inside the thing it watches, on purpose".
 
 Then do both of these, in this order:
-1. File a GitHub issue in Kombuchelada/wpbl-stats with what you found — the game, the cause, whether it is ours or the provider's, and what a fix would touch. See docs/agents/issue-tracker.md for the conventions. If it is a new quirk of the upstream feed, record it in docs/api-recon.md in the same pass.
+1. File a GitHub issue in Kombuchelada/wpbl-stats with what you found — the game, the cause, whether it is ours or the provider's, and what a fix would touch. See docs/agents/issue-tracker.md for the conventions. If it is a new quirk of the upstream feed, quote in the issue the paragraph that should go into docs/api-recon.md; do not edit the file yourself.
 2. Send a push notification with the one-line verdict and the issue link.
 
 You were started unattended by scripts/quarantine-watch.sh; nobody is watching the terminal. Do not change code, deploy, or close anything without being asked — investigate, write it up, and wait.
+
+This checkout is read-only to you and its Archive is the second copy of data that exists nowhere else, so change nothing under it; scratch files go in /tmp. Write the issue body to a file under /tmp and pass it as `gh issue create --body-file`, rather than as a multi-line argument the allowlist may not recognise. Read the Archive's snapshots with Read and Grep rather than with jq or any other shell command: the shell deliberately has no file readers on your allowlist, because they would reach round the rules that keep this checkout's secrets away from you. You are running on a deliberately tight allowlist (deploy/claude/quarantine-investigation.settings.json), and anything outside it stops you dead and pages a human, so if you need something you have not got, say so in the issue and stop rather than working around it.
 PROMPT
+}
+
+# An investigation that could not be started is the same failure as one that
+# stalls, seen a second earlier, so it goes to the same switch — see
+# scripts/quarantine-stall-alert.sh, which this hands a notification of its own
+# making. Latched: the first poll to hit the condition raises it, and the ones
+# that follow only say so in the journal.
+report_blocked() {
+    local reason="$1"
+    log "WARNING: $reason"
+    [ ! -f "$BLOCKED_FILE" ] || return 0
+    [ "${DRY_RUN:-0}" != "1" ] || return 0
+
+    mkdir -p "$(dirname "$BLOCKED_FILE")"
+    printf '%s\n%s\n' "$(date -Iseconds)" "$reason" >"$BLOCKED_FILE"
+    jq -n --arg message "$reason" '{
+            notification_type: "cannot_launch",
+            notification_title: "quarantine-watch could not start an investigation",
+            notification_message: $message
+        }' \
+        | "$REPO_ROOT/scripts/quarantine-stall-alert.sh" \
+        || log "WARNING: could not raise the switch either — nothing outside this journal knows"
+}
+
+# Claude Code asks whether you trust a folder the first time it opens one, and
+# it asks *before* it loads anything from that folder — including the hook that
+# would report the stall. So an untrusted checkout is the one failure this whole
+# design cannot report from inside the session: it was verified on 2026-08-15
+# that a session launched into one sits at the dialog with no notification of any
+# kind. Hence a precondition rather than a safety net.
+#
+# Named for the answer it is sure of. Unknown is not untrusted: if the config
+# file is missing, or its shape has moved on, this says nothing and the launch
+# goes ahead — grounding the feature over a renamed JSON key would be a worse
+# failure than the one being guarded against.
+workspace_untrusted() {
+    local config="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+    [ -f "$config" ] || return 1
+    jq -e 'has("projects")' "$config" >/dev/null 2>&1 || return 1
+    ! jq -e --arg repo "$REPO_ROOT" \
+        '.projects[$repo].hasTrustDialogAccepted == true' "$config" >/dev/null 2>&1
 }
 
 # Games this poll meant to investigate and could not, so that they are left out
@@ -195,10 +274,11 @@ investigate() {
     shift 2
 
     if launch "$session" "$prompt"; then
+        [ "${DRY_RUN:-0}" = "1" ] || rm -f "$BLOCKED_FILE"
         return 0
     fi
 
-    log "WARNING: could not start $session — $* stay(s) new and the next poll tries again"
+    report_blocked "could not start $session — $* stay(s) new and the next poll tries again"
     FAILED+="$(printf '%s\n' "$@")"$'\n'
 }
 
@@ -216,6 +296,11 @@ launch() {
         return
     fi
 
+    if workspace_untrusted; then
+        report_blocked "Claude Code has not been told it trusts $REPO_ROOT, so a session launched there would sit at the trust dialog with nobody to answer it and no hook loaded to say so. Run \`claude\` once in that directory and accept, or set projects[\"$REPO_ROOT\"].hasTrustDialogAccepted to true in ~/.claude.json."
+        return 1
+    fi
+
     # An investigation already open for this game is the answer to "has this been
     # looked at" — a second session would race the first one to file the issue.
     if tmux has-session -t "=$session" 2>/dev/null; then
@@ -223,9 +308,24 @@ launch() {
         return 0
     fi
 
+    local settings=""
+    if [ -n "$CLAUDE_SETTINGS" ]; then
+        # Reported rather than merely refused: a settings file that has moved is
+        # the likeliest misconfiguration there is, and launching without it would
+        # start a session that stalls at the first `gh issue create` with no hook
+        # loaded to say so — which is the failure this whole file is about.
+        if [ ! -f "$CLAUDE_SETTINGS" ]; then
+            report_blocked "no settings file at $CLAUDE_SETTINGS, so $session would run unattended with no allowlist and no stall alert (deploy/MONITORING.md)"
+            return 1
+        fi
+        settings="--settings $(shquote "$CLAUDE_SETTINGS") "
+    else
+        log "WARNING: QUARANTINE_WATCH_CLAUDE_SETTINGS is empty — $session runs with no allowlist and no stall alert"
+    fi
+
     mkdir -p "$LOG_DIR"
     tmux new-session -d -s "$session" -c "$REPO_ROOT" \
-        "$CLAUDE_BIN $CLAUDE_ARGS $(shquote "$prompt")" \
+        "$CLAUDE_BIN $CLAUDE_ARGS $settings$(shquote "$prompt")" \
         || return 1
     # Interactive means there is no stdout to redirect, so the transcript is
     # taken off the pane instead. Without it the entire run is invisible to
@@ -392,6 +492,19 @@ status() {
         cat "$STATE_FILE"
     else
         echo "no state file at $STATE_FILE — the next poll will be a first run"
+    fi
+    echo
+    if workspace_untrusted; then
+        echo "workspace trust: NOT accepted for $REPO_ROOT — a launched session would sit at"
+        echo "  the trust dialog, which is shown before the hook that would report it. Run"
+        echo "  \`claude\` there once and accept."
+    else
+        echo "workspace trust: nothing to answer at launch"
+    fi
+    if [ -f "$BLOCKED_FILE" ]; then
+        echo
+        echo "blocked ($BLOCKED_FILE):"
+        sed 's/^/  /' "$BLOCKED_FILE"
     fi
     echo
     echo "open investigations:"

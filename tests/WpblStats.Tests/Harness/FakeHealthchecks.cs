@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -16,11 +18,25 @@ namespace WpblStats.Tests.Harness;
 public sealed record RecordedPing(string Type, string Body);
 
 /// <summary>
-/// A local stand-in for the healthchecks.io management API, so
-/// <c>scripts/quarantine-watch.sh</c> can be tested against the three endpoints it reads
+/// A check as <c>POST /api/v3/checks/</c> was asked to create it. <paramref name="Channels"/>
+/// is the field that decides whether anyone hears it: a check created through the API
+/// without it is assigned to no integrations at all.
+/// </summary>
+public sealed record CreatedCheck(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("channels")] string? Channels,
+    [property: JsonPropertyName("timeout")] int Timeout,
+    [property: JsonPropertyName("grace")] int Grace,
+    [property: JsonPropertyName("unique")] string[]? Unique);
+
+/// <summary>
+/// A local stand-in for healthchecks.io, so the two shell scripts that talk to it —
+/// <c>scripts/quarantine-watch.sh</c>, which reads the switch, and
+/// <c>scripts/quarantine-stall-alert.sh</c>, which raises one — can be tested against it
 /// rather than against a hosted service and a real API key. The routes and the response
-/// shapes are v3's: <c>/checks/</c>, <c>/checks/{uuid}/pings/</c> and
-/// <c>/checks/{uuid}/pings/{n}/body</c>.
+/// shapes are v3's: <c>/checks/</c> for reading and for the upsert, then
+/// <c>/checks/{uuid}/pings/</c> and <c>/checks/{uuid}/pings/{n}/body</c>. The ping URLs it
+/// hands out are served here too, where production has them on a second host.
 ///
 /// <para>
 /// Pings are numbered from 1 in the order they are added and served newest-first, which is
@@ -39,6 +55,15 @@ public sealed class FakeHealthchecks : IAsyncDisposable
     public string CheckName { get; set; } = "wpbl quarantine";
 
     public string Uuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000aa";
+
+    /// <summary>The check <c>scripts/quarantine-stall-alert.sh</c> creates for itself.</summary>
+    public string StallUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000bb";
+
+    /// <summary>Every check the caller asked the management API to create.</summary>
+    public ConcurrentQueue<CreatedCheck> Created { get; } = new();
+
+    /// <summary>Every ping sent to a ping URL, in order.</summary>
+    public ConcurrentQueue<RecordedPing> Alerts { get; } = new();
 
     /// <summary>Every API key offered, so a test can assert the poller authenticates.</summary>
     public ConcurrentQueue<string> ApiKeys { get; } = new();
@@ -89,9 +114,57 @@ public sealed class FakeHealthchecks : IAsyncDisposable
 
         app.Use(async (context, next) =>
         {
-            service.ApiKeys.Enqueue(context.Request.Headers["X-Api-Key"].ToString());
+            // Only the management API is authenticated. A ping URL is its own
+            // credential and carries no key, so counting those here would make
+            // "every request was authenticated" false for a caller that did
+            // nothing wrong.
+            if (context.Request.Path.StartsWithSegments("/api"))
+                service.ApiKeys.Enqueue(context.Request.Headers["X-Api-Key"].ToString());
             await next();
         });
+
+        // The upsert scripts/quarantine-stall-alert.sh stands its own switch up with.
+        app.MapPost("/api/v3/checks/", async (HttpRequest request) =>
+        {
+            using var reader = new StreamReader(request.Body);
+            var created = System.Text.Json.JsonSerializer.Deserialize<CreatedCheck>(await reader.ReadToEndAsync())!;
+            service.Created.Enqueue(created);
+            return Results.Json(new
+            {
+                name = created.Name,
+                uuid = service.StallUuid,
+                ping_url = $"{service.BaseUrl}/ping/{service.StallUuid}",
+            });
+        });
+
+        // The ping endpoints, which live on a different host in production
+        // (hc-ping.com) and are reached only through the ping_url above. A ping to
+        // any other uuid 404s rather than being recorded: a caller that raised the
+        // wrong check would otherwise look, here, exactly like one that raised the
+        // right one.
+        app.MapMethods("/ping/{uuid}", ["GET", "POST"], async (string uuid, HttpRequest request) =>
+        {
+            if (uuid != service.StallUuid)
+                return Results.NotFound();
+
+            service.Alerts.Enqueue(new RecordedPing("success", await Body(request)));
+            return Results.Text("OK");
+        });
+
+        app.MapMethods("/ping/{uuid}/fail", ["GET", "POST"], async (string uuid, HttpRequest request) =>
+        {
+            if (uuid != service.StallUuid)
+                return Results.NotFound();
+
+            service.Alerts.Enqueue(new RecordedPing("fail", await Body(request)));
+            return Results.Text("OK");
+        });
+
+        static async Task<string> Body(HttpRequest request)
+        {
+            using var reader = new StreamReader(request.Body);
+            return await reader.ReadToEndAsync();
+        }
 
         app.MapGet("/api/v3/checks/", () => Results.Json(new
         {

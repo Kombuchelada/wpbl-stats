@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
@@ -248,6 +249,108 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
     }
 
     [Fact]
+    public void AnInvestigationThatCouldNotBeStarted_IsSaidOutLoudRatherThanOnlyLogged()
+    {
+        // The journal of a user timer is not somewhere anybody looks, and a quarantine that
+        // nothing could be launched at is the same failure as a session that stalls once it
+        // has been — a step earlier. Both go to the same switch (issue #133).
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        Poll(launcher: "exit 1");
+
+        var red = Assert.Single(_healthchecks.Alerts, alert => alert.Type == "fail");
+        Assert.Contains("could not start", red.Body);
+    }
+
+    [Fact]
+    public void ARepeatedlyFailingLaunch_IsReportedOnceRatherThanEveryFiveMinutes()
+    {
+        // The condition lasts until somebody fixes it, and the poll runs every five
+        // minutes. Re-arming the switch on each one would mail a pair of emails all night
+        // about a single problem, which is how an alert gets filtered into a folder.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        Poll(launcher: "exit 1");
+        Poll(launcher: "exit 1");
+        Poll(launcher: "exit 1");
+
+        Assert.Single(_healthchecks.Alerts, alert => alert.Type == "fail");
+    }
+
+    [Fact]
+    public void AnUntrustedCheckout_IsReportedAsSuchRatherThanLaunchedInto()
+    {
+        // Claude Code asks whether you trust a folder before it loads anything from it,
+        // including the hook that reports a stalled session — so this is the one prompt the
+        // safety net cannot cover, and it was confirmed on 2026-08-15 that a session
+        // launched into an untrusted checkout waits at the dialog silently. `status` is
+        // where somebody standing the feature up finds out.
+        WriteClaudeConfig(new { hasTrustDialogAccepted = false });
+
+        var (_, output) = Status(configDir: _work);
+
+        Assert.Contains("NOT accepted", output);
+    }
+
+    [Fact]
+    public void ATrustedCheckout_HasNothingToSayAboutIt()
+    {
+        WriteClaudeConfig(new { hasTrustDialogAccepted = true });
+
+        var (_, output) = Status(configDir: _work);
+
+        Assert.DoesNotContain("NOT accepted", output);
+    }
+
+    /// <summary>Claude Code's own record of which folders have been trusted.</summary>
+    private void WriteClaudeConfig(object project) => File.WriteAllText(
+        Path.Combine(_work, ".claude.json"),
+        JsonSerializer.Serialize(new
+        {
+            projects = new Dictionary<string, object> { [Repository.Root()] = project },
+        }));
+
+    [Fact]
+    public void AConfigThisCannotRead_IsNotTreatedAsUntrusted()
+    {
+        // Refusing to launch on a heuristic nobody can see would ground the whole feature
+        // over a renamed JSON key, which is a worse failure than the one it guards against.
+        File.WriteAllText(Path.Combine(_work, ".claude.json"), "{\"something\":\"else\"}");
+
+        var (_, output) = Status(configDir: _work);
+
+        Assert.DoesNotContain("NOT accepted", output);
+    }
+
+    /// <summary>What somebody standing the feature up sees.</summary>
+    private (int Exit, string Output) Status(string configDir)
+    {
+        var env = Path.Combine(_work, "env");
+        File.WriteAllText(env, "HEALTHCHECKSIO_RW_API_KEY=test-key\n");
+
+        var start = new ProcessStartInfo(
+            "bash",
+            [Path.Combine(Repository.Root(), "scripts", "quarantine-watch.sh"), "status"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = _work,
+        };
+        start.Environment["WPBL_ENV_FILE"] = env;
+        start.Environment["QUARANTINE_WATCH_STATE"] = StateFile;
+        start.Environment["CLAUDE_CONFIG_DIR"] = configDir;
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    [Fact]
     public void ASettingInTheEnvFile_IsRead()
     {
         // Every other setting this repo has lives in .env, and these were read
@@ -344,6 +447,115 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         Assert.Contains("--remote-control", script);
         Assert.DoesNotContain("claude -p", script);
         Assert.DoesNotContain("claude --print", script);
+    }
+
+    [Fact]
+    public void TheLauncher_HandsTheSessionItsAllowlistAndItsStallAlert()
+    {
+        // Without --settings the session runs on whatever the machine's user has approved
+        // over the years, and stops dead at the first thing they have not (issue #133).
+        // The file travels separately from QUARANTINE_WATCH_CLAUDE_ARGS on purpose: it is
+        // not a flag anybody should be able to drop by overriding the args.
+        var script = Commands();
+
+        Assert.Contains("--settings", script);
+        Assert.Contains("quarantine-investigation.settings.json", script);
+        Assert.True(File.Exists(SettingsFile), $"{SettingsFile} is the file the launcher points at");
+    }
+
+    /// <summary>The permission allowlist and stall hook the launcher passes with --settings.</summary>
+    private static string SettingsFile =>
+        Path.Combine(Repository.Root(), "deploy", "claude", "quarantine-investigation.settings.json");
+
+    private static JsonElement Settings() =>
+        JsonDocument.Parse(File.ReadAllText(SettingsFile)).RootElement;
+
+    private static string[] Rules(string kind) =>
+        [.. Settings().GetProperty("permissions").GetProperty(kind).EnumerateArray().Select(rule => rule.GetString()!)];
+
+    [Fact]
+    public void TheAllowlist_CoversWhatAnInvestigationHasToDoUnattended()
+    {
+        // The session's two outputs (issue #105): an issue with the finding in it, and a
+        // notification to the phone. Either one behind a prompt is the whole feature
+        // stalled, because there is nobody to answer.
+        var allow = Rules("allow");
+
+        Assert.Contains("Bash(gh issue create:*)", allow);
+        Assert.Contains("PushNotification", allow);
+    }
+
+    [Fact]
+    public void TheAllowlist_DoesNotLetTheSessionReadSecretsOrChangeTheArchive()
+    {
+        // This machine holds the second copy of the Archive and the .env that reaches the
+        // bucket, the droplet and healthchecks.io. An unattended session investigating a
+        // parser defect needs neither, and "tight" is the only reason this is an allowlist
+        // rather than a permission mode.
+        var deny = Rules("deny");
+
+        Assert.Contains("Read(.env)", deny);
+        Assert.Contains("Edit(./**)", deny);
+    }
+
+    [Fact]
+    public void TheShellItIsAllowed_IsGhAndNothingElse()
+    {
+        // A `Read` deny rule binds Claude's own file tools and the shell commands Claude
+        // Code recognises as file readers, and nothing else — so a single allowed
+        // general-purpose reader (`jq`, `python`, `awk`) is a way round the `.env` deny and
+        // back out through `gh issue create`, which posts in public. This session reads
+        // provider JSON and site HTML, which is untrusted input by construction. The
+        // Archive is read with Read and Grep, which the deny rules do cover.
+        var bash = Rules("allow").Where(rule => rule.StartsWith("Bash(")).ToArray();
+
+        Assert.NotEmpty(bash);
+        Assert.All(bash, rule => Assert.StartsWith("Bash(gh ", rule));
+    }
+
+    [Fact]
+    public void TheSessionsPermissionMode_IsPinnedRatherThanInheritedFromTheMachine()
+    {
+        // --settings outranks the user's own settings, so pinning the mode here keeps a
+        // machine-wide `auto` or `bypassPermissions` — a reasonable thing for a human to
+        // set for their own interactive work — from quietly granting the unattended session
+        // everything this file spends its time withholding.
+        Assert.Equal("default", Settings().GetProperty("permissions").GetProperty("defaultMode").GetString());
+    }
+
+    [Fact]
+    public void AStalledSession_IsWiredToRaiseTheAlarmItself()
+    {
+        // The safety net under the allowlist: whatever it turns out to be missing, the
+        // session says so instead of waiting for ever (issue #133).
+        var notification = Settings().GetProperty("hooks").GetProperty("Notification")[0];
+
+        Assert.Contains("permission_prompt", notification.GetProperty("matcher").GetString());
+        Assert.Contains(
+            "quarantine-stall-alert.sh",
+            notification.GetProperty("hooks")[0].GetProperty("command").GetString());
+
+        var hook = Path.Combine(Repository.Root(), "scripts", "quarantine-stall-alert.sh");
+        Assert.True(File.Exists(hook), $"{hook} is the command the hook runs");
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.True(
+                File.GetUnixFileMode(hook).HasFlag(UnixFileMode.UserExecute),
+                "a hook Claude Code cannot execute is a hook that never fires");
+        }
+    }
+
+    [Fact]
+    public void AFinishedSessionWaitingForSomebody_IsNotAnAlert()
+    {
+        // The session is told to investigate, write it up and *wait* — so it idles at the
+        // end of every good run. Alerting on `idle_prompt` would therefore page a human
+        // every time the feature worked, which is the noise deploy/MONITORING.md refuses
+        // everywhere else; the push notification is what says the work is done.
+        var matcher = Settings().GetProperty("hooks").GetProperty("Notification")[0]
+            .GetProperty("matcher").GetString()!;
+
+        Assert.DoesNotContain("idle_prompt", matcher);
     }
 
     [Fact]
