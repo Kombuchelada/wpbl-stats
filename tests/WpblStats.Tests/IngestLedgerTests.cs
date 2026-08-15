@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using WpblStats.Core.Domain;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -46,6 +48,34 @@ public sealed class IngestLedgerTests(PostgresFixture postgres)
         await site.RestartAsync();
 
         await site.WaitForPageAsync("/", Lists("game2"));
+    }
+
+    [Fact]
+    public async Task Restart_ReIngestsSnapshotsLedgeredByOlderIngestCode()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        const string key = "rest/games/a.json";
+        await site.ArchiveAsync((key, Snapshot("game1")));
+        await site.WaitForIngestAsync(key);
+
+        // Standing in for the deploy: bumping IngestedSnapshot.CurrentVersion is what puts
+        // a stored row below it, and a const cannot be bumped mid-test. A row written by
+        // code that predates the running version is not "ingested" — that is the whole
+        // claim (issue #72) — so the rewritten object is read again.
+        await site.ExecuteAsync(async db =>
+            (await db.IngestedSnapshots.SingleAsync(s => s.Path == key)).Version =
+                IngestedSnapshot.CurrentVersion - 1);
+        await site.ArchiveAsync((key, Snapshot("game1", "game2")));
+        await site.RestartAsync();
+
+        await site.WaitForPageAsync("/", Lists("game2"));
+
+        // Marked in place rather than added: Path is unique, so a second row would fail the
+        // mark and leave the snapshot replaying on every start for the life of the deploy.
+        var ledgered = await site.QueryAsync(db =>
+            db.IngestedSnapshots.Where(s => s.Path == key).Select(s => s.Version).ToListAsync());
+        Assert.Equal([IngestedSnapshot.CurrentVersion], ledgered);
     }
 
     /// <summary>Whether the schedule page lists the given game.</summary>

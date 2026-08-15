@@ -75,6 +75,11 @@ public sealed class ArchiveIngestJob(
                     // would otherwise wait for the next games-index snapshot to happen to
                     // arrive before the site reflected it.
                     await ResolveSupersededEntriesAsync(stoppingToken);
+                    // The same trigger, one step further: a fix to how a boxscore is parsed
+                    // or reconciled has to see the bytes again, and the ledger guarantees no
+                    // poll will re-read them. Only quarantined games, and only their own
+                    // snapshot — a whole-archive replay is what the version stamp is for.
+                    await RederiveQuarantinedGamesAsync(stoppingToken);
                     ledgerLoaded = true;
                 }
 
@@ -142,11 +147,75 @@ public sealed class ArchiveIngestJob(
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
-        foreach (var path in await db.IngestedSnapshots.Select(s => s.Path).ToListAsync(cancellationToken))
-            _processed.Add(path);
+        // Rows written by older ingest code are read as not ingested, so a deploy that
+        // bumps IngestedSnapshot.CurrentVersion replays the objects behind them through
+        // the new code instead of needing the SQL delete this issue was raised about
+        // (#72). They stay in the table: re-ingesting one updates its row in place, and
+        // the unique index on Path is what makes that the only option anyway.
+        var stale = 0;
+        foreach (var entry in await db.IngestedSnapshots.Select(s => new { s.Path, s.Version })
+                     .ToListAsync(cancellationToken))
+        {
+            if (entry.Version >= IngestedSnapshot.CurrentVersion)
+                _processed.Add(entry.Path);
+            else
+                stale++;
+        }
 
         if (_processed.Count > 0)
             logger.LogInformation("Ledger holds {Count} already-ingested snapshots; skipping them", _processed.Count);
+        if (stale > 0)
+            logger.LogInformation(
+                "Ledger holds {Count} snapshots ingested below version {Version}; re-ingesting them",
+                stale, IngestedSnapshot.CurrentVersion);
+    }
+
+    /// <summary>
+    /// Re-runs boxscore ingest over the snapshot each quarantined game is holding, once per
+    /// process start. A deployed derivation or parser fix changes what those bytes reduce
+    /// to, and nothing else would notice: the snapshot is ledgered, so no poll re-reads it,
+    /// and the game sits quarantined with its lines withheld until the provider happens to
+    /// publish another one (issue #72). Quarantined games are a naturally tiny set, so this
+    /// costs a handful of reads on a start that has nothing to fix.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately no quarantine switch: this runs before the drain, where the same
+    /// reasoning that gates <see cref="_caughtUp"/> applies — the sync afterwards states
+    /// what is quarantined once, rather than mailing per game as they are re-derived.
+    /// </remarks>
+    private async Task RederiveQuarantinedGamesAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
+        var quarantined = await db.Games
+            .Where(game => game.QuarantineReasons.Count > 0 && game.BoxscoreSnapshotKey != null)
+            .Select(game => new { game.ProviderId, Key = game.BoxscoreSnapshotKey! })
+            .ToListAsync(cancellationToken);
+
+        var rederived = 0;
+        foreach (var game in quarantined)
+        {
+            try
+            {
+                await IngestBoxscoreSnapshotAsync(game.Key, cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Loud but non-fatal, like every other per-snapshot failure here: a game
+                // whose snapshot has been swept out of the Archive, or a payload the new
+                // code chokes on, must not cost the poll loop. Nothing is retried — the
+                // game stays quarantined, which is where it already was.
+                logger.LogError(ex, "Could not re-derive quarantined game {GameId} from {Key}", game.ProviderId, game.Key);
+                continue;
+            }
+
+            rederived++;
+        }
+
+        if (quarantined.Count > 0)
+            logger.LogInformation(
+                "Re-derived {Count} of {Total} quarantined game(s) from their own snapshots on startup",
+                rederived, quarantined.Count);
     }
 
     private async Task ResolveSupersededEntriesAsync(CancellationToken cancellationToken)
@@ -207,7 +276,18 @@ public sealed class ArchiveIngestJob(
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
-        db.IngestedSnapshots.Add(new IngestedSnapshot { Path = key, IngestedAt = DateTimeOffset.UtcNow });
+        // An upsert, because a re-ingest triggered by a version bump is writing over the
+        // row that sent it back to the object: Path is unique, so adding a second one
+        // would fail the whole mark and leave the snapshot replaying every start.
+        var entry = await db.IngestedSnapshots.SingleOrDefaultAsync(s => s.Path == key, cancellationToken);
+        if (entry is null)
+        {
+            entry = new IngestedSnapshot { Path = key };
+            db.IngestedSnapshots.Add(entry);
+        }
+
+        entry.IngestedAt = DateTimeOffset.UtcNow;
+        entry.Version = IngestedSnapshot.CurrentVersion;
         await db.SaveChangesAsync(cancellationToken);
 
         _processed.Add(key);

@@ -228,7 +228,9 @@ So the routes out are policy, not parser:
    and only a subject-less one quarantines a game whole. ⚠️ Deploying it does not release
    this game by itself: the ingest ledger never re-reads a snapshot it has already
    ingested (#72), so the stored lines only change when a *new* snapshot arrives or an
-   operator deletes the ledger rows and restarts `web`.
+   operator deletes the ledger rows and restarts `web`. ✅ **No longer true since #72
+   landed**: every quarantined game is re-derived from its own stored snapshot once per
+   process start, so restarting `web` after the deploy is the whole procedure.
 
    ✅ **Disclosure landed on `impl/81-withheld-disclosure`.** Every surface built from
    derived lines now says what it is short — season lines, game logs, team totals, both
@@ -394,8 +396,12 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
    had. Until it is decided: 20 is the floor, and anything outside these two games means
    you broke something.
 
-4. **The ingest ledger is cached in memory.** Re-ingesting an object needs a ledger delete
-   *and* a web restart.
+4. **The ingest ledger is cached in memory.** Re-ingesting an object by hand needs a ledger
+   delete *and* a web restart. Two supported routes replace that dance (#72): a fix to how
+   a boxscore is parsed or reconciled needs only a restart, because startup re-derives every
+   quarantined game from the snapshot it is holding; a change that has to see snapshots the
+   ledger already covers — a new column, a field the old parser dropped — bumps
+   `IngestedSnapshot.CurrentVersion`, and every row below it is read as not-ingested.
 
 5. **Don't share the request's `DbContext` in a layout component.** `QuarantineNotice`
    renders alongside the page component, so both `OnInitializedAsync` calls are in flight
