@@ -1,0 +1,26 @@
+# One poll of the quarantine switch. Installed into ~/.config/systemd/user by
+# `scripts/quarantine-watch.sh install`, which substitutes @REPO@; it is a user
+# unit rather than a system one because what it launches needs your Claude Code
+# credentials, your tmux and your home directory.
+[Unit]
+Description=Poll the WPBL quarantine switch and investigate anything new
+Documentation=https://github.com/Kombuchelada/wpbl-stats/blob/main/deploy/MONITORING.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/scripts/quarantine-watch.sh poll
+
+# The session outlives the poll on purpose — an investigation takes minutes and
+# the poll takes a second. Two settings keep it alive rather than being reaped
+# with the unit that started it:
+#   KillMode=process, because a oneshot's cgroup is torn down when ExecStart
+#   returns, and a tmux server started by this unit would be inside it.
+#   The PATH, because a user manager's environment need not have ~/.local/bin in
+#   it, which is where `claude` lives.
+KillMode=process
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+# Long enough for a slow API call and a launch, short enough that a wedged poll
+# is not still holding the unit open at the next one.
+TimeoutStartSec=120

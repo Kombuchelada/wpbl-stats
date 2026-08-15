@@ -11,7 +11,7 @@ watcher, and every watcher but one is outside the thing it watches.
 | Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | healthchecks.io, on silence |
 | The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | healthchecks.io, on silence |
 | The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
-| A game has become quarantined | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** |
+| A game has become quarantined | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** — and [an investigation on Homelab](#a-quarantine-also-opens-an-investigation-on-homelab) |
 | A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | healthchecks.io, on silence **or on a finding** |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
@@ -120,6 +120,121 @@ about it. Wiring that state into `/health` would make UptimeRobot mail "the site
 for a condition that usually heals itself within hours, without naming the game — see [the
 section on `/health`](#the-uptime-monitor-probes-health-not-) for why that endpoint stays
 shallow.
+
+## A quarantine also opens an investigation on Homelab
+
+`scripts/quarantine-watch.sh`, run by a **systemd user timer** on Homelab every five
+minutes (issue #105). It is the only thing on this page that reads a switch rather than
+pinging one, and the only one whose output is not an email.
+
+The gap it closes: the switch above says a game has been quarantined within seconds, into
+an inbox, and the finding then sits there until somebody sits down at the repo. Roughly
+half of all causes are this site's own parser defects, so the useful next step is nearly
+always the same — read the cause, look at the game's snapshots, work out whose fault it is,
+write it up. So the same event now opens a Claude Code session on Homelab that has the
+repo, the local Archive and `gh`, told to investigate from the cause classification, file
+an issue with what it finds, and push a notification to the phone.
+
+**Nothing in the polling path is a language model, and that is the design.** The timer runs
+deterministic shell: read the check, diff against a local state file, launch or don't. The
+obvious alternative — a session that wakes up and decides for itself whether anything
+happened — spends tokens on every quiet poll all season, and can talk itself into a finding
+on a day there is nothing to find. All the judgement is in the session it launches.
+
+**It polls because there is no inbound path.** The droplet pings outward only and Homelab
+is behind a home router; the droplet is on the tailnet and could call in, but that adds a
+listener and an open port for an event that is already durably recorded, with its body, at
+healthchecks.io. A few minutes of latency is nothing here — the provider revises
+play-by-play for days, and a game often reconciles by itself within hours.
+
+**The read needs the read-*write* key.** healthchecks.io's read-only keys can list checks
+but cannot fetch a ping's logged body, and the body is the only place the game ids and
+their causes appear. So this uses `HEALTHCHECKSIO_RW_API_KEY` from Homelab's `.env` — the
+key this page already documents for auditing the checks — and there is no lower-privilege
+key that would do. It reads `/api/v3/checks/`, `/api/v3/checks/<uuid>/pings/` and
+`/api/v3/checks/<uuid>/pings/<n>/body`, and nothing else; it never pings, and never writes.
+
+**What counts as new.** Every ping body states the *whole* set of games holding lines back,
+so a poll reads the latest ping, diffs that set against the one it last saw, and acts only
+on games that have appeared. Four consequences, each deliberate:
+
+- A game that stays quarantined across polls is investigated **once**, not every five
+  minutes.
+- A game that reconciled and later fell out again **is** investigated again. The dedupe is
+  scoped to one spell of quarantine rather than to the game for ever, because a game that
+  healed and re-broke is a different finding, and usually a more interesting one.
+- A game that quarantined *and recovered* while Homelab was asleep is **never**
+  investigated. Self-healing is the normal case here, and an investigation into a condition
+  that no longer exists is the same noise this page refuses everywhere else. The condition
+  is what gets investigated, not the history — which is also why the timer is not
+  `Persistent=true`.
+- The **first run records and launches nothing.** Without that, installing the timer on a
+  day two games are quarantined opens two sessions about conditions already known, and a
+  droplet rebuild replaying the whole Archive could open a dozen.
+
+**The re-arm is the trap.** When a game joins a set that already had one in it the switch
+pings green and then immediately red again, so a poll landing in that gap sees an empty set
+— and taken at face value would drop every known game and re-launch them all seconds later.
+The green half says "Nothing has been resolved" in its body, and the poller skips any poll
+that lands on it. There is a test for exactly this
+(`tests/WpblStats.Tests/QuarantineWatchTests.cs`), which runs the script for real against a
+stand-in API.
+
+**More than `QUARANTINE_WATCH_MAX` new games at once (default 3) get one session between
+them**, not one each. A parser regression can take the whole slate, and a dozen sessions
+investigating the same defect on one laptop is both expensive and blind to the one thing
+that matters — that they have it in common.
+
+**The session is interactive, and that is a constraint rather than a preference.** Plain
+`claude -p` does not support Remote Control, and the `PushNotification` tool only reaches
+the phone over a live Remote Control connection — a headless session would notify Homelab's
+desktop, where nobody is sitting, and the feature would look like it worked. So the
+launcher is
+`tmux new-session -d -s quarantine-<game> "claude --remote-control '<prompt>'"`: it starts
+working immediately, holds the connection, and is still there to be steered from the phone
+when the notification is tapped. `tmux pipe-pane` keeps the transcript under
+`~/.local/state/wpbl-stats/quarantine-sessions/`, because an interactive session has no
+stdout to redirect and the run would otherwise be invisible to anyone who was not watching.
+
+### Standing it up
+
+```sh
+./scripts/quarantine-watch.sh install    # writes the user units, enables the timer
+./scripts/quarantine-watch.sh status     # timer, state file, open investigations
+DRY_RUN=1 ./scripts/quarantine-watch.sh  # one poll that launches nothing
+./scripts/quarantine-watch.sh remove
+```
+
+`install` copies `deploy/systemd/wpbl-quarantine-watch.{service,timer}` into
+`~/.config/systemd/user`, substituting this checkout's path. It needs only
+`HEALTHCHECKSIO_RW_API_KEY` in Homelab's `.env`, which is already there.
+
+Two things in the service unit that look like clutter and are not. `KillMode=process`,
+because a `Type=oneshot` unit's cgroup is torn down when `ExecStart` returns and a tmux
+server started by the poll would be inside it — the investigation would be killed seconds
+after being launched. And an explicit `PATH` including `%h/.local/bin`, because a systemd
+user manager's environment need not have it, and that is where `claude` lives.
+
+**Deliberately no `loginctl enable-linger`.** The session it launches uses your Claude Code
+credentials, your tmux and your home directory, and on Homelab that home is an encrypted
+mount that only exists while you are logged in. A poll while logged out would have nothing
+to launch into. Missing a window costs nothing: the switch's record is durable and the
+first poll after login reads the current set.
+
+### Two things this has not been proved on yet
+
+Both are the kind of belief this page exists to refuse, and both need a person:
+
+1. **Unattended permissions.** The launched session must not stall on a permission prompt
+   with nobody at the keyboard — it would look identical to a session thinking. The
+   allowlist it needs (`gh issue create`, reading the Archive, `PushNotification`) has not
+   been pinned down; `QUARANTINE_WATCH_CLAUDE_ARGS` exists so the flags can be changed
+   without editing the script.
+2. **The push notification itself.** That `PushNotification` reaches the phone from a
+   session launched this way — Remote Control connected, nobody watching the session — is
+   verified against the documentation and not yet against a phone. Until somebody has seen
+   it buzz, this is a watcher nobody has seen fire, which is the standard the capture switch
+   and the uptime monitor were both held to above.
 
 ## The reconciliation sweep has something to say too
 
@@ -448,6 +563,13 @@ created until the site was public.
    set -a; . .env; set +a
    curl -fsS -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" https://healthchecks.io/api/v3/checks/
    ```
+
+   That key has a second reader now: `scripts/quarantine-watch.sh` polls the *wpbl
+   quarantine* check through the same API and launches an investigation into anything new
+   — see [its section](#a-quarantine-also-opens-an-investigation-on-homelab). Rotating the
+   key therefore stops that too, silently, since a poller with a rejected key looks exactly
+   like a season in which nothing goes wrong. It fails loudly on a key that cannot see the
+   check, which is what makes the difference visible in `journalctl --user`.
 
    The key is read-**write**, and the verb to be careful with is not delete but **pause**:
    a paused check goes quiet exactly the way a healthy one does, so pausing one silently

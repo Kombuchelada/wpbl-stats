@@ -1,0 +1,21 @@
+# Every five minutes while you are logged in. A quarantine is not an emergency —
+# the provider revises play-by-play for days and a game often reconciles by
+# itself within hours — so the latency this adds to an alert that was already
+# going to be read whenever somebody next looked is not worth polling harder for.
+[Unit]
+Description=Poll the WPBL quarantine switch every five minutes
+
+[Timer]
+OnStartupSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+# Not Persistent=true: a missed window is not caught up on, because there is
+# nothing to catch up on. Each poll reads the *current* set of quarantined games
+# rather than a queue of events, so the first poll after the machine wakes sees
+# whatever is still wrong. A game that quarantined and recovered while it slept
+# is a condition that no longer exists.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
