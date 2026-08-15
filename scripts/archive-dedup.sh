@@ -62,12 +62,38 @@ SCRIPT_NAME=archive-dedup
 # shellcheck source=archive-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
 
-# Runs of identical consecutive objects, one series at a time. The listing
-# arrives sorted, so a series' objects are adjacent and in capture order — keys
-# are lexicographic and oldest-to-newest (ADR-0003), which is the whole reason
-# "consecutive" can be read off a listing at all.
+# Which series a key belongs to, emitted ahead of the key so that sorting groups
+# a series together and leaves its members in capture order.
 #
-# Input:  <key>|<md5>  per line, sorted by key.
+# This mirrors `SnapshotSeries` in src/WpblStats.Capture/WorkingCopy.cs, and the
+# page offset is the part that matters: a game's tracking pages all file into
+# `rest/activity/<game>/` as `<stamp>-<offset>.json`, so grouping by directory
+# alone would compare page 1 of a pass against page 0 of the *same* pass. A
+# provider serving page one twice — the case capture's MaxTrackingPages exists
+# for — would then lose page 1, leaving a pass with a hole in it rather than a
+# harmless repeat. It also means multi-page passes dedup at all, which a
+# directory-level rule never manages, because no two adjacent keys are ever the
+# same page. A stamp carries no dash, so a dash in the file name is the offset.
+#
+# Input:  <key>|<md5>          Output: <series> TAB <key> TAB <md5>
+SERIES_AWK='
+BEGIN { FS = "|"; OFS = "\t" }
+{
+    key = $1
+    directory = key; sub(/\/[^\/]*$/, "", directory)
+    name = key; sub(/^.*\//, "", name)
+    page = ""
+    if (name ~ /-/) { page = name; sub(/^[^-]*/, "", page) }
+    print directory "|" page, key, $2
+}
+'
+
+# Runs of identical consecutive objects, one series at a time. The input arrives
+# sorted by series and then by key, and keys are lexicographic and
+# oldest-to-newest (ADR-0003) — which is the whole reason "consecutive" can be
+# read off a listing at all.
+#
+# Input:  <series> TAB <key> TAB <md5>, sorted.
 # Output: `DELETE <key>` for each object to remove, then `SERIES <name> <kept>
 #         <deleted>` per series.
 #
@@ -76,14 +102,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/archive-lib.sh"
 # whose bytes are not established is always kept. Two unreadable objects in a
 # row are not evidence that they are the same object.
 RUN_DETECT_AWK='
-BEGIN { FS = "|" }
+BEGIN { FS = "\t" }
 {
-    key = $1; hash = $2
+    group = $1; key = $2; hash = $3
     if (hash == "ERROR") hash = ""
-    slash = key; sub(/\/[^\/]*$/, "", slash)
-    if (slash != series) {
+    if (group != series) {
         if (series != "") printf "SERIES %s %d %d\n", series, kept, deleted
-        series = slash; previous = ""; kept = 0; deleted = 0
+        series = group; previous = ""; kept = 0; deleted = 0
     }
     if (hash != "" && hash == previous) { deleted++; printf "DELETE %s\n", key }
     else { kept++; previous = hash }
@@ -105,15 +130,25 @@ if [ "${SELF_TEST:-0}" = "1" ]; then
         'rest/games/07.json|ERROR' \
         'rest/boxscore/g1/01.json|ccc' \
         'rest/boxscore/g1/02.json|ccc' \
-        | LC_ALL=C sort | awk "$RUN_DETECT_AWK")
-    expected='DELETE rest/boxscore/g1/02.json
-SERIES rest/boxscore/g1 1 1
+        'rest/activity/g1/T1-000000.json|ddd' \
+        'rest/activity/g1/T1-001000.json|ddd' \
+        'rest/activity/g1/T2-000000.json|ddd' \
+        'rest/activity/g1/T2-001000.json|eee' \
+        | awk "$SERIES_AWK" | LC_ALL=C sort | awk "$RUN_DETECT_AWK")
+    expected='DELETE rest/activity/g1/T2-000000.json
+SERIES rest/activity/g1|-000000.json 1 1
+SERIES rest/activity/g1|-001000.json 2 0
+DELETE rest/boxscore/g1/02.json
+SERIES rest/boxscore/g1| 1 1
 DELETE rest/games/02.json
 DELETE rest/games/05.json
-SERIES rest/games 5 2'
+SERIES rest/games| 5 2'
     if [ "$actual" = "$expected" ]; then
         # A,A,B,A,A keeps 1, 3, 4 — the first of each run, and the returning body
-        # again. Objects with no usable hash are kept, and each series starts afresh.
+        # again. Objects with no usable hash are kept, and each series starts
+        # afresh. The two tracking pages share a body and neither is deleted for
+        # it, because they are different pages; the repeat of page 0 in the second
+        # pass is.
         log "self-test passed"
         exit 0
     fi
@@ -215,7 +250,9 @@ if [ "$SPOT_CHECKS" -gt 0 ]; then
 fi
 
 # --- Decide -----------------------------------------------------------------
-awk "$RUN_DETECT_AWK" "$LISTING" >"$PLAN"
+# Sorted a second time, by series and then by key: the listing's own order groups
+# a directory, and a paged series' pages interleave within one.
+awk "$SERIES_AWK" "$LISTING" | LC_ALL=C sort | awk "$RUN_DETECT_AWK" >"$PLAN"
 grep '^DELETE ' "$PLAN" | cut -d' ' -f2- >"$DELETIONS" || true
 
 deletions=$(wc -l <"$DELETIONS")

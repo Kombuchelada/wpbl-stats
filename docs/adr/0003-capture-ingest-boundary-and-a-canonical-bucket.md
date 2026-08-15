@@ -217,7 +217,16 @@ so anything the test asserts about structure is over-specification.
 > quietly rewrite history. Only `rest/` is compared: `wp/` is captured daily and has
 > nothing to save, and frame logs are appended to rather than written whole. The
 > comparison is seeded from the working copy at startup, so a restart does not file one
-> duplicate per series. Compression was the considered alternative and was rejected here
+> duplicate per series.
+>
+> One consequence is worth writing down because it is not obvious from the change: a
+> tracking row can now be last-written by the boxscore's capped embed rather than by the
+> full list. `BoxscoreIngestor` resolves the two prefixes by capture stamp, and until now
+> both were filed every pass with the activity's stamp microseconds later, so the full
+> list always won. An unchanged activity body — an empty list, or a settled game — is no
+> longer filed while a moving boxscore still is, which reverses that. It is harmless only
+> because the two carry the same fields for the same activity (#85), and that is now a
+> property ingest depends on rather than a coincidence. Compression was the considered alternative and was rejected here
 > rather than deferred: it is a 28:1 win precisely *because* of the repetition, so it and
 > this are two answers to the same waste — and object count, not bytes, is the constraint
 > that binds (#57). One-off cleanup of the duplicates already in the bucket is

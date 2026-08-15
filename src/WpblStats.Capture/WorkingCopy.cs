@@ -247,23 +247,31 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
         if (!Directory.Exists(directory))
             return null;
 
-        var newest = Directory.EnumerateFiles(directory)
-            .Where(path => IsObject(Path.GetFileName(path)))
-            .Where(path => Path.GetFileName(path).EndsWith(series.Page, StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .LastOrDefault();
-        if (newest is null)
-            return null;
-
+        // Enumeration inside the try as well as the read: it is lazy, so the directory is
+        // walked where it is consumed below, and a directory this process cannot list
+        // throws from there.
+        string? newest = null;
         try
         {
-            return Fingerprint(File.ReadAllBytes(newest));
+            newest = Directory.EnumerateFiles(directory)
+                .Where(path => IsObject(Path.GetFileName(path)))
+                .Where(path => Path.GetFileName(path).EndsWith(series.Page, StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal)
+                .LastOrDefault();
+
+            return newest is null ? null : Fingerprint(File.ReadAllBytes(newest));
         }
-        catch (IOException ex)
+        // Not `IOException` alone: a working copy with the wrong ownership or mode raises
+        // UnauthorizedAccessException, which is not one, and letting it out of here would
+        // drop the snapshot in hand instead of duplicating it — the exact inversion of
+        // what this catch is for — while leaving Healthy true and the dead-man's switch
+        // reporting in.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // An unreadable predecessor costs one duplicate object, not a capture: the
             // snapshot in hand still has to be filed, and this is the cheap half.
-            logger?.LogWarning(ex, "{Series}: could not read {Path} to compare against", series.Name, newest);
+            logger?.LogWarning(ex, "{Series}: could not read {Path} to compare against",
+                series.Name, newest ?? directory);
             return null;
         }
     }
