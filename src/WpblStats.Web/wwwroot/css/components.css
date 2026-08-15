@@ -171,8 +171,8 @@
 
     /* A club's mark, hotlinked from the league's CDN (#74). One size for every
        placement, so a page fetches one file per club however often it appears; the
-       chip is what a missing or withdrawn logo falls back to, and it is the same box
-       so nothing moves when one goes. */
+       chip is what a missing or withdrawn logo falls back to, at the same height so a
+       row keeps its rhythm when one goes. */
     .crest {
         background: var(--crest-bg);
         block-size: 1.75rem;

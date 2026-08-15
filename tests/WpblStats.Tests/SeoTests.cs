@@ -192,9 +192,15 @@ public sealed class SeoTests(PostgresFixture postgres)
         Assert.Equal(11 * PageTypes.Length, fingerprinted);
     }
 
+    /// <summary>
+    /// Carved by the images' own test hooks rather than by their classes: a test that
+    /// asserts on a class is the thing docs/agents/styling.md forbids, and the exception
+    /// this rule needs is about the role — a portrait, a club's mark — which is exactly
+    /// what the hook names.
+    /// </summary>
     private static bool IsHotlinkedImage(string tag) =>
         tag.StartsWith("<img", StringComparison.Ordinal) &&
-        (tag.Contains("class=\"portrait\"") || tag.Contains("class=\"crest\""));
+        (tag.Contains("data-player-portrait") || tag.Contains("data-team-crest"));
 
     [Fact]
     public async Task HomePage_ShowsLeagueLeadersStrip()

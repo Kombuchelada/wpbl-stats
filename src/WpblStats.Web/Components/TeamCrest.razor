@@ -3,11 +3,11 @@
 
    Three things about the markup, in order of how easily each is undone.
 
-   The image is decorative, so `alt` is empty to the accessibility tree: every placement
-   renders the team's name beside the mark, and an alt repeating it makes a screen reader
-   say the club twice in a row. The abbreviation is still in the attribute because a
-   browser paints alt text where a failed image was — the no-script fallback for a logo
-   the league withdraws — and `aria-hidden` is what keeps that string out of the outline.
+   The image is decorative: every placement renders the team's name beside the mark, and
+   announcing the mark too makes a screen reader say the club twice in a row. `aria-hidden`
+   is what takes it out of the accessibility tree — not an empty `alt`, because the
+   abbreviation in `alt` is doing visual work. A browser paints alt text where a failed
+   image was, so a logo the league withdraws degrades to its letters with no script at all.
 
    The empty state is a chip carrying the abbreviation, not a hole: a club may publish no
    logo at all, and a mark that vanishes must not take the row's alignment with it.
@@ -29,7 +29,7 @@
 @if (Team.LogoUrl.Length > 0)
 {
     <img class="crest" src="@Display.TeamCrestUrl(Team)" alt="@Team.Abbreviation" aria-hidden="true"
-         width="96" height="96" data-team-crest="@Team.ProviderId" />
+         width="@Display.CrestPixels" height="@Display.CrestPixels" data-team-crest="@Team.ProviderId" />
 }
 else
 {

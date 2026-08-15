@@ -39,8 +39,8 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
     public void TheCrestUrl_AsksTheCdnForTheSizeTheSiteShows()
     {
         // The payload links the 300px rendition; every slot on this site is 48px at most.
-        // i0.wp.com is a resizing proxy and these are the very params their own srcset
-        // lists, so the size is one they already serve.
+        // i0.wp.com is a resizing proxy, so the published query is kept and only its size
+        // changed — `fit` scales the mark inside the box where `resize` would crop it.
         var team = new Team
         {
             ProviderId = "x",
@@ -50,7 +50,7 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
 
         Assert.Equal(
             "https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/"
-            + "2026/07/ny-white-logo.png?resize=96%2C96&quality=80&ssl=1",
+            + "2026/07/ny-white-logo.png?fit=96%2C96&quality=80&ssl=1",
             Display.TeamCrestUrl(team));
     }
 
@@ -73,8 +73,10 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
 
         var row = HtmlAssert.TableRow(html, "data-standings-team-id", Heights);
         Assert.Contains("data-team-crest", row);
-        Assert.Contains("src=\"https://i0.wp.com/", row);
-        Assert.Contains("ny-white-logo.png?resize=96%2C96&amp;quality=80&amp;ssl=1", row);
+        Assert.Contains("ny-white-logo.png?fit=96%2C96&amp;quality=80&amp;ssl=1", row);
+        // Hotlinking says where their artwork lives; it may not be downgraded to
+        // plaintext on the way, and it may not come from anywhere but the league.
+        Assert.Contains("src=\"https://i0.wp.com/www.womensprobaseballleague.com/", row);
         // The mark is decorative: the team's name is right beside it in every placement,
         // so the row still reads as one team rather than two.
         Assert.Equal(["New York Heights", "1", "2", ".333", "1.5", "0"], HtmlAssert.Cells(row));
@@ -90,6 +92,11 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
         // The mark is inside the heading and hidden from the accessibility tree, so the
         // outline a screen reader or a crawler reads is still the club's name alone.
         Assert.Contains("San Francisco Firebells</h1>", team);
+
+        // Their artwork, hotlinked from their CDN: the club's own page is credited for it
+        // the way a player's portrait credits hers.
+        Assert.Contains("data-team-credit", team);
+        Assert.Contains("https://www.womensprobaseballleague.com/teams/", team);
 
         // Both clubs' sections on the box score, which is where a team name heads a table.
         var boxscore = await site.GetPageAsync($"/games/{SfBosGameId}");
