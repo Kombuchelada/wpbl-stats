@@ -175,6 +175,37 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task APlayerWhoseOnlyLineWasWithheld_IsToldThatOnHerOwnPage()
+    {
+        // The gap #81's per-section design left (#83): a player with no season line has no
+        // table to hang a notice under, so the page told her reader she had no stats while
+        // /quarantine — one click away, and linking her name — said the opposite.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync("boxscore-corrupted-gianelloni-hits.json");
+
+        var html = await site.GetPageAsync($"/players/{GianelloniId}");
+
+        // Her only game at the plate is the withheld one, so the disclosure stands where
+        // the season table would have, and points at the game that explains it.
+        Assert.DoesNotContain("data-season-batting", html);
+        Assert.Contains("data-batting-withheld-only=\"1\"", html);
+        Assert.Contains("her only time at the plate", html);
+        Assert.Contains("so it is withheld", html);
+        Assert.Contains($"/quarantine#{SfBosGameId}", html);
+
+        // And neither half of the old sentence survives: she did appear, and caveat 24
+        // means a withheld line need never come back (#78).
+        Assert.DoesNotContain("appeared only in the field", html);
+        Assert.DoesNotContain("await reconciliation", html);
+
+        // She never pitched. One statement about the family she has something to say
+        // about, and silence about the other — not a disclosure stacked on a denial.
+        Assert.DoesNotContain("data-pitching-withheld-only", html);
+        Assert.DoesNotContain("data-player-no-stats", html);
+    }
+
+    [Fact]
     public async Task TheLeadersStrip_SaysWhenTheTotalsBehindItAreShort()
     {
         await using var site = await StartWithRematchAsync(postgres);
@@ -216,6 +247,12 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
             // "withheld" on every page of the site, and says nothing about this game.
             Assert.DoesNotContain("-withheld", await site.GetPageAsync(path));
         }
+
+        // Nobody in a game still being played has a season line, so every player page is
+        // the empty state — the surface #83 added a disclosure to. The finality gate lives
+        // in WithheldLines, so it holds for the new one without the page knowing.
+        Assert.Contains("data-player-no-stats=\"fielding\"",
+            await site.GetPageAsync($"/players/{GianelloniId}"));
     }
 
     [Fact]

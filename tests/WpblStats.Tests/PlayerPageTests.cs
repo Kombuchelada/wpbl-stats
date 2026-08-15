@@ -13,6 +13,22 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
     private const string GianelloniId = "v3d0akr1chosb9hc";
     private const string WhitmoreId = "5htcb87cbshse09e";
 
+    /// <summary>
+    /// Samantha Gutierrez, a substitute in the SF@BOS final: an official batting line of
+    /// explicit zeros, no plate appearance in any play, and so no line of ours beside it.
+    /// The control case for #83 — nothing was withheld from her, and the sentence the
+    /// page has always shown her is true.
+    /// </summary>
+    private const string GutierrezId = "0unpm1ekzapebqws";
+
+    /// <summary>
+    /// The same final with Gutierrez's <c>hitting</c> block removed, so she is on the card
+    /// and on no stat line at all. The provider does publish players this way — the four
+    /// unidentified names in this very boxscore carry no block either — and it is the one
+    /// state the page can say nothing more about than that there is nothing yet.
+    /// </summary>
+    private const string CardedWithoutALineBoxscore = "boxscore-carded-without-a-line.json";
+
     private static async Task<SiteHarness> StartWithFinalAsync(PostgresFixture postgres)
     {
         var site = await SiteHarness.StartAsync(postgres);
@@ -81,5 +97,48 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
 
         var response = await site.GetAsync("/players/nobody");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>
+    /// The control case the three-way empty state must not blur (#83). She appeared, the
+    /// box score says she did nothing at the plate, and the game reconciled exactly — so
+    /// the sentence about the field is true of her and nothing was held back.
+    /// </summary>
+    [Fact]
+    public async Task APlayerWhoAppearedAndRecordedNothing_IsStillToldSheAppearedOnlyInTheField()
+    {
+        await using var site = await StartWithFinalAsync(postgres);
+
+        var html = await site.GetPageAsync($"/players/{GutierrezId}");
+
+        Assert.Contains("data-player-no-stats=\"fielding\"", html);
+        Assert.Contains("she has appeared only in the field", html);
+        Assert.DoesNotContain("-withheld", html);
+        Assert.DoesNotContain("data-season-batting", html);
+    }
+
+    /// <summary>
+    /// And the case the same sentence was never true of: a player on the card and on no
+    /// stat line at all. There is no fielding to point at and no game to reconcile, so
+    /// the page says the one thing it knows.
+    /// </summary>
+    [Fact]
+    public async Task APlayerOnNoStatLineAtAll_IsToldOnlyThatThereIsNothingYet()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(CardedWithoutALineBoxscore);
+
+        var html = await site.GetPageAsync($"/players/{GutierrezId}");
+
+        Assert.Contains("data-player-no-stats=\"none\"", html);
+        Assert.DoesNotContain("appeared only in the field", html);
+        Assert.DoesNotContain("await reconciliation", html);
+        Assert.DoesNotContain("-withheld", html);
+
+        // The game still reconciles — an all-zero line is worth nothing to a team total —
+        // so this is a page with nothing on it rather than one with something held back,
+        // which is the only reason the two sentences differ.
+        Assert.Contains("data-season-batting", await site.GetPageAsync($"/players/{GianelloniId}"));
     }
 }
