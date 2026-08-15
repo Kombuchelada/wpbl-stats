@@ -120,6 +120,14 @@ public static class Display
         scheduledStart?.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
             ?? "TBD";
 
+    /// <summary>
+    /// A fielding position as a scorecard prints it — "p/cf" reads P/CF. The provider
+    /// sends them lowercase and <see cref="BattingLine.Position"/> keeps that string
+    /// verbatim, so the casing is applied here where it is read rather than where it is
+    /// stored. Invariant: these are abbreviations, not words in anybody's locale.
+    /// </summary>
+    public static string PositionLabel(string position) => position.ToUpperInvariant();
+
     public static string HalfInningLabel(InningHalf half, int inning) =>
         $"{(half == InningHalf.Top ? "Top" : "Bottom")} {Ordinal(inning)}";
 

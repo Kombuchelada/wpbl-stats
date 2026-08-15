@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -18,6 +19,10 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
 
     private const string AwayTeamId = "vhubhz8li07tmgq8"; // San Francisco Firebells
     private const string HomeTeamId = "9f08or2mffx81409"; // Boston Hunters
+
+    // LA@NY the same night, the one archived final in the fixtures with a home run in it.
+    private const string HomeRunGameId = "8alsgvzc90ypwphl";
+    private const string HomeRunBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
 
     [Fact]
     public async Task BoxscorePage_ShowsTheLinescore()
@@ -46,14 +51,27 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync($"/games/{GameId}");
 
-        // Player, position, AB, R, H, RBI, BB, SO. Presto omitted Gianelloni's zero 'bb'
-        // key and Blunt's zero 'so' key; both render as 0.
+        // Player, position, AB, R, H, 2B, 3B, HR, RBI, BB, HBP, SO, SB, CS, SF, SH, GIDP.
+        // Presto omitted Gianelloni's zero 'bb' key and Blunt's zero 'so' key; both
+        // render as 0, as does every category neither of them recorded.
         Assert.Equal(
-            ["Amanda Gianelloni", "2b", "5", "1", "3", "3", "0", "1"],
+            ["Amanda Gianelloni", "2B", "5", "1", "3", "0", "0", "0", "3", "0", "0", "1", "1", "0", "0", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "v3d0akr1chosb9hc")));
         Assert.Equal(
-            ["Kate Blunt", "2b", "3", "0", "0", "0", "1", "0"],
+            ["Kate Blunt", "2B", "3", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0", "0", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "6yezcikkcsqlcbk4")));
+
+        // The categories the page used to drop on the floor: Albayati's double, Leblanc's
+        // hit by pitch, and Whitmore's sacrifice fly and double play.
+        Assert.Equal(
+            ["Jill Albayati", "LF/P", "5", "1", "1", "1", "0", "0", "0", "0", "0", "2", "0", "0", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "bpyqct4a85lh306g")));
+        Assert.Equal(
+            ["Andreanne Leblanc", "1B", "2", "1", "1", "0", "0", "0", "1", "2", "1", "0", "0", "0", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "19hks0fi4jxlzunj")));
+        Assert.Equal(
+            ["Kelsie Whitmore", "P/CF", "3", "0", "0", "0", "0", "0", "1", "1", "0", "0", "0", "0", "1", "0", "1"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "5htcb87cbshse09e")));
 
         // Each team's table lists its batters in lineup order, leadoff hitter first.
         var awayBatters = PlayerIds(Table(html, "batting", AwayTeamId), "batting");
@@ -65,6 +83,25 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task BoxscorePage_CapitalizesPositions()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{GameId}");
+
+        // The feed sends positions lowercase and they are stored that way; the page reads
+        // them as a scorecard prints them, slash and all.
+        Assert.Equal(
+            "2B",
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "v3d0akr1chosb9hc"))[1]);
+        Assert.Equal(
+            "P/CF",
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "5htcb87cbshse09e"))[1]);
+    }
+
+    [Fact]
     public async Task BoxscorePage_ShowsBothTeamsPitchingTables()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
@@ -73,24 +110,61 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync($"/games/{GameId}");
 
-        // Player, IP, H, R, ER, BB, SO.
+        // Player, IP, H, R, ER, BB, SO, HR.
         Assert.Equal(
-            ["Kelsie Whitmore", "3.0", "1", "1", "0", "2", "1"],
+            ["Kelsie Whitmore", "3.0", "1", "1", "0", "2", "1", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-pitching-player-id", "5htcb87cbshse09e")));
         Assert.Equal(
-            ["Raine Padgham", "2.2", "9", "10", "10", "3", "3"],
+            ["Raine Padgham", "2.2", "9", "10", "10", "3", "3", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-pitching-player-id", "0bmjr7fj9cu71yvt")));
 
         // Albayati pitched two perfect innings, so Presto omitted her zero 'h', 'r',
         // 'er', and 'bb' keys entirely; all render as 0.
         Assert.Equal(
-            ["Jill Albayati", "2.0", "0", "0", "0", "0", "1"],
+            ["Jill Albayati", "2.0", "0", "0", "0", "0", "1", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-pitching-player-id", "bpyqct4a85lh306g")));
 
         // Pitchers appear in the order they entered the game.
         Assert.Equal(
             ["5htcb87cbshse09e", "wqe4emzjph7jjxbe", "bpyqct4a85lh306g"], // Whitmore, Eckert, Albayati
             PlayerIds(Table(html, "pitching", AwayTeamId), "pitching"));
+    }
+
+    [Fact]
+    public async Task BoxscorePage_ShowsHomeRuns_InBothFamilies()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(HomeRunBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{HomeRunGameId}");
+
+        // Nobody homered in SF@BOS, so the column above proves only that it renders.
+        // Benites' four-hit night included one, and Fox is the pitcher who gave it up.
+        Assert.Equal(
+            ["Denae Benites", "C", "4", "3", "4", "0", "0", "1", "2", "0", "0", "0", "1", "0", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-batting-player-id", "6fn9036v8jpxmptb")));
+        Assert.Equal(
+            ["Maggie Fox", "2.0", "1", "1", "1", "1", "2", "1"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-pitching-player-id", "v4hgumauqrlhu8cl")));
+    }
+
+    [Fact]
+    public async Task BoxscoreIngest_StoresThePitchingStatsTheTableDoesNotShow()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        // Batters faced and hit batters are on the line but not in the pitching table, so
+        // the stored row is the only place they can be read back from. They are kept
+        // because the provider sends them and a column is cheaper to add than a season of
+        // snapshots is to replay.
+        var padgham = await site.QueryAsync(db => db.PitchingLines
+            .SingleAsync(l => l.Player!.ProviderId == "0bmjr7fj9cu71yvt" && l.Game!.ProviderId == GameId));
+
+        Assert.Equal(22, padgham.BattersFaced);
+        Assert.Equal(2, padgham.HitByPitch);
     }
 
     [Fact]
@@ -130,7 +204,7 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
             HtmlAssert.Cells(HtmlAssert.TableRow(final, "data-linescore-team-id", AwayTeamId)));
         Assert.Single(Regex.Matches(final, "data-batting-player-id=\"v3d0akr1chosb9hc\""));
         Assert.Equal(
-            ["Amanda Gianelloni", "2b", "5", "1", "3", "3", "0", "1"],
+            ["Amanda Gianelloni", "2B", "5", "1", "3", "0", "0", "0", "3", "0", "0", "1", "1", "0", "0", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(final, "data-batting-player-id", "v3d0akr1chosb9hc")));
     }
 

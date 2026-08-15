@@ -328,9 +328,18 @@ public sealed class BoxscoreIngestor(
         line.AtBats = batting.AtBats;
         line.Runs = batting.Runs;
         line.Hits = batting.Hits;
+        line.Doubles = batting.Doubles;
+        line.Triples = batting.Triples;
+        line.HomeRuns = batting.HomeRuns;
         line.RunsBattedIn = batting.RunsBattedIn;
         line.Walks = batting.Walks;
+        line.HitByPitch = batting.HitByPitch;
         line.Strikeouts = batting.Strikeouts;
+        line.StolenBases = batting.StolenBases;
+        line.CaughtStealing = batting.CaughtStealing;
+        line.SacrificeFlies = batting.SacrificeFlies;
+        line.SacrificeHits = batting.SacrificeHits;
+        line.HitIntoDoublePlays = batting.HitIntoDoublePlays;
     }
 
     private async Task UpsertPlaysAsync(Game game, BoxscorePayload payload, CancellationToken cancellationToken)
@@ -507,10 +516,13 @@ public sealed class BoxscoreIngestor(
         line.Team = team;
         line.AppearanceOrder = pitching.AppearanceOrder;
         line.InningsPitched = pitching.InningsPitched;
+        line.BattersFaced = pitching.BattersFaced;
         line.Hits = pitching.Hits;
         line.Runs = pitching.Runs;
         line.EarnedRuns = pitching.EarnedRuns;
         line.Walks = pitching.Walks;
+        line.HitByPitch = pitching.HitByPitch;
         line.Strikeouts = pitching.Strikeouts;
+        line.HomeRuns = pitching.HomeRuns;
     }
 }

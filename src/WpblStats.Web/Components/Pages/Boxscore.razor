@@ -128,9 +128,18 @@ else
                         <th scope="col">AB</th>
                         <th scope="col">R</th>
                         <th scope="col">H</th>
+                        <th scope="col">2B</th>
+                        <th scope="col">3B</th>
+                        <th scope="col">HR</th>
                         <th scope="col">RBI</th>
                         <th scope="col">BB</th>
+                        <th scope="col">HBP</th>
                         <th scope="col">SO</th>
+                        <th scope="col">SB</th>
+                        <th scope="col">CS</th>
+                        <th scope="col">SF</th>
+                        <th scope="col">SH</th>
+                        <th scope="col">GIDP</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -138,13 +147,22 @@ else
                     {
                         <tr data-batting-player-id="@line.Player!.ProviderId">
                             <th scope="row"><a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a></th>
-                            <td class="text">@line.Position</td>
+                            <td class="text">@Display.PositionLabel(line.Position)</td>
                             <td>@line.AtBats</td>
                             <td>@line.Runs</td>
                             <td>@line.Hits</td>
+                            <td>@line.Doubles</td>
+                            <td>@line.Triples</td>
+                            <td>@line.HomeRuns</td>
                             <td>@line.RunsBattedIn</td>
                             <td>@line.Walks</td>
+                            <td>@line.HitByPitch</td>
                             <td>@line.Strikeouts</td>
+                            <td>@line.StolenBases</td>
+                            <td>@line.CaughtStealing</td>
+                            <td>@line.SacrificeFlies</td>
+                            <td>@line.SacrificeHits</td>
+                            <td>@line.HitIntoDoublePlays</td>
                         </tr>
                     }
                 </tbody>
@@ -162,6 +180,7 @@ else
                         <th scope="col">ER</th>
                         <th scope="col">BB</th>
                         <th scope="col">SO</th>
+                        <th scope="col">HR</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -175,6 +194,7 @@ else
                             <td>@line.EarnedRuns</td>
                             <td>@line.Walks</td>
                             <td>@line.Strikeouts</td>
+                            <td>@line.HomeRuns</td>
                         </tr>
                     }
                 </tbody>
@@ -238,7 +258,10 @@ else
     [Parameter] public required string GameId { get; set; }
 
     private static readonly IReadOnlyList<string> LegendKeys =
-        ["AB", "R", "H", "E", "RBI", "BB", "SO", "IP", "ER"];
+    [
+        "AB", "R", "H", "E", "2B", "3B", "HR", "RBI", "BB", "HBP", "SO", "SB", "CS",
+        "SF", "SH", "GIDP", "IP", "ER",
+    ];
 
     private Game? _game;
     private Linescore? _awayLinescore;

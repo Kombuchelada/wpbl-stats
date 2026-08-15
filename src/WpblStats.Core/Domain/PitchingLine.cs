@@ -23,9 +23,12 @@ public class PitchingLine
     /// <summary>Verbatim provider innings-pitched string, e.g. "2.2" (baseball thirds notation).</summary>
     public string InningsPitched { get; set; } = "";
 
+    public int BattersFaced { get; set; }
     public int Hits { get; set; }
     public int Runs { get; set; }
     public int EarnedRuns { get; set; }
     public int Walks { get; set; }
+    public int HitByPitch { get; set; }
     public int Strikeouts { get; set; }
+    public int HomeRuns { get; set; }
 }
