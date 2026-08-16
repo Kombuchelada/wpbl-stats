@@ -43,6 +43,28 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task BoxscorePage_LeadsWithTheScore()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{GameId}");
+
+        // The one fact a reader opens a box score for, said before the linescore that
+        // holds it in an R column: both clubs, both totals, and where the game got to.
+        var scoreboard = Scoreboard(html);
+        Assert.Equal(["San Francisco Firebells", "11"], ScoreboardTeam(scoreboard, AwayTeamId));
+        Assert.Equal(["Boston Hunters", "3"], ScoreboardTeam(scoreboard, HomeTeamId));
+        Assert.Contains("Final", scoreboard);
+
+        // Above the linescore, which is what makes it the page's headline.
+        Assert.True(
+            html.IndexOf("data-scoreboard", StringComparison.Ordinal)
+                < html.IndexOf("data-linescore-team-id", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task BoxscorePage_ShowsBothTeamsBattingTables()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
@@ -251,6 +273,10 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
         Assert.Contains("Los Angeles Queens", html);
         Assert.Contains("Not Started", html);
         Assert.Contains("No box score", html);
+
+        // No linescore, so there is no score to lead with — and the status stays on the
+        // meta line, which is the only place left to say it.
+        Assert.DoesNotContain("data-scoreboard", html);
     }
 
     [Fact]
@@ -262,6 +288,25 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
         var response = await site.GetAsync("/games/nosuchgameid0000");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>The scoreboard block above the linescore.</summary>
+    private static string Scoreboard(string html)
+    {
+        var match = Regex.Match(html, """<div[^>]*data-scoreboard[\s>].*?</div>""", RegexOptions.Singleline);
+        Assert.True(match.Success, "No scoreboard found on the page.");
+        return match.Value;
+    }
+
+    /// <summary>One club's line on the scoreboard: its name, then its run total.</summary>
+    private static List<string> ScoreboardTeam(string scoreboard, string teamId)
+    {
+        var line = Regex.Match(
+            scoreboard, $"""<li[^>]*data-scoreboard-team-id="{teamId}".*?</li>""", RegexOptions.Singleline);
+        Assert.True(line.Success, $"No scoreboard line for team \"{teamId}\".");
+        return Regex.Matches(line.Value, """<(span|strong)>(.*?)</\1>""", RegexOptions.Singleline)
+            .Select(m => WebUtility.HtmlDecode(m.Groups[2].Value).Trim())
+            .ToList();
     }
 
     /// <summary>The markup of the given team's batting or pitching table.</summary>

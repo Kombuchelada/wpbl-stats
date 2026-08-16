@@ -293,6 +293,52 @@
         margin-inline-start: var(--space-xs);
     }
 
+    /* The score, above the box score that explains it. This is the one number on the
+       page a reader may have come for, so it is the only thing on it set at headline
+       size: display face, print numerals, the club's name beside it at the size of
+       running text. Everything below stays agate, which is what makes this loud without
+       any rule or fill around it. */
+    .scoreboard {
+        align-items: baseline;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs) var(--space-lg);
+        margin-block: var(--space-md);
+    }
+
+    .scoreboard ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs) var(--space-lg);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Name and total on one baseline, so the pair reads as one score and not as a
+       caption over a figure. The gap is structural: Razor drops the whitespace between
+       two elements, so without it the total runs into the last letter of the club. */
+    .scoreboard li {
+        align-items: baseline;
+        display: flex;
+        gap: var(--space-sm);
+    }
+
+    .scoreboard strong {
+        font-family: var(--font-display);
+        font-size: var(--text-h1);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+    }
+
+    /* Where the game got to, alongside the score rather than under it — meta about the
+       result, at the weight of the game's other context lines. */
+    .scoreboard p {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin: 0;
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */

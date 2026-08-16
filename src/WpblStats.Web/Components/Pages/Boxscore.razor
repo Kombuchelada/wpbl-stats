@@ -22,7 +22,10 @@
 <h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
 
 <p>
-    <GameTime Start="_game.ScheduledStart" /> — @_game.Status
+    <GameTime Start="_game.ScheduledStart" />@if (!HasScoreboard)
+    {
+        @($" — {_game.Status}")
+    }
 </p>
 
 @* The stadium as the league publishes it, which is the only source that names it the same
@@ -80,6 +83,23 @@
 }
 else
 {
+    @* Who won and by how much, said once and loudly. The linescore below carries the
+       same two numbers, but as the last cells of a wide table read across an inning at
+       a time — which is not where a reader who came for the result looks. The status
+       comes with them and is dropped from the meta line above: with a score on the page
+       it belongs to the score, and saying "Final" twice in three lines says it once. *@
+    <div class="scoreboard" data-scoreboard>
+        <ul>
+            @foreach (var (linescore, team) in new[] { (_awayLinescore, _game.AwayTeam), (_homeLinescore, _game.HomeTeam) })
+            {
+                <li data-scoreboard-team-id="@team?.ProviderId">
+                    <span>@Display.TeamLabel(team)</span><strong>@linescore.Runs</strong>
+                </li>
+            }
+        </ul>
+        <p>@_game.Status</p>
+    </div>
+
     <StatTable Label="Linescore">
         <table>
             <thead>
@@ -269,6 +289,13 @@ else
     private IReadOnlyList<BattingLine> _battingLines = [];
     private IReadOnlyList<PitchingLine> _pitchingLines = [];
     private IReadOnlyList<Play> _plays = [];
+
+    /// <summary>
+    /// Whether the page leads with a score, which is also what decides where the status
+    /// is said. Both linescores are required: one club's runs against a blank beside the
+    /// other's would read worse than no scoreboard at all.
+    /// </summary>
+    private bool HasScoreboard => _awayLinescore is not null && _homeLinescore is not null;
 
     private int InningCount => Math.Max(
         _awayLinescore?.InningRuns.Count ?? 0, _homeLinescore?.InningRuns.Count ?? 0);
