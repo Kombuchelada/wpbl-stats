@@ -19,87 +19,59 @@
               Description="@($"Box score, linescore, and play-by-play for {Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)}, {Display.StartLabel(_game.ScheduledStart)}.")"
               Path="@($"/games/{GameId}")" />
 
-<h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
-
-<p>
-    <GameTime Start="_game.ScheduledStart" />
-    @* The status only when the scoreboard below is not there to carry it — a game with a
-       score on the page says "Final" once, beside the score it is final on. *@
-    @if (Sides is null)
-    {
-        @($" — {_game.Status}")
-    }
-</p>
-
-@* The stadium as the league publishes it, which is the only source that names it the same
-   way twice: the feed's own venue strings are blank on 29 of 33 games and disagree with
-   each other on the rest (api-recon caveat 5, issue #76). A game the league has no record
-   of simply has no line — the feed's strings are not good enough to fall back to. *@
-@if (_game.LeagueVenue is { } venue)
-{
-    <p class="game-venue" data-game-venue>
-        @if (venue.MapUrl.Length > 0)
-        {
-            <a href="@venue.MapUrl" rel="nofollow noopener">@venue.Name</a>
-        }
-        else
-        {
-            @venue.Name
-        }
-        @if (Display.VenueLocation(venue) is { Length: > 0 } location)
-        {
-            @($" · {location}")
-        }
-        @if (venue.Capacity is { } capacity)
-        {
-            @($" · Capacity {capacity.ToString("N0", CultureInfo.InvariantCulture)}")
-        }
-    </p>
-}
-
-@* Tickets and broadcasts, on a game that has not been played. The league leaves
-   ticket_status at on_sale on games that finished weeks ago, so finality decides this
-   here rather than their field: a ticket link on a played game is an invitation to buy
-   nothing. *@
-@if (!GameStatus.IsFinal(_game.Status) &&
-     (TicketsOnSale || _game.WatchEspnPlusUrl.Length > 0 || _game.WatchYouTubeUrl.Length > 0))
-{
-    <p class="game-tickets" data-game-tickets>
-        @if (TicketsOnSale)
-        {
-            <a href="@_game.TicketUrl" rel="nofollow noopener">Tickets</a>
-        }
-        @if (_game.WatchEspnPlusUrl.Length > 0)
-        {
-            <a href="@_game.WatchEspnPlusUrl" rel="nofollow noopener">Watch on ESPN+</a>
-        }
-        @if (_game.WatchYouTubeUrl.Length > 0)
-        {
-            <a href="@_game.WatchYouTubeUrl" rel="nofollow noopener">Watch on YouTube</a>
-        }
-    </p>
-}
+@* Once there is a scoreboard the clubs are named under their marks and totals, so the
+   heading speaks only to screen readers and crawlers rather than saying them twice. *@
+<h1 class="@(Sides is null ? null : "visually-hidden")">@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
 
 @if (Sides is not { } sides)
 {
+    <p>
+        <GameTime Start="_game.ScheduledStart" />
+        @* The status on the meta line only when the scoreboard is not there to carry it —
+           a game with a score on the page says "Final" once, beside the score. *@
+        @($" — {_game.Status}")
+    </p>
+
+    @if (VenueFacts is { } facts)
+    {
+        <p class="game-venue">@facts</p>
+    }
+
+    @TicketFacts
+
     <p>No box score is available for this game yet.</p>
 }
 else
 {
     @* Who won and by how much, said once and loudly. The linescore below carries the
        same two numbers, but as the last cells of a wide table read across an inning at
-       a time — which is not where a reader who came for the result looks. *@
+       a time — which is not where a reader who came for the result looks. Each mark
+       sits on the disc the league itself draws behind it, in the club's published
+       primary (api-recon caveat 35) — set per side as data, never in a stylesheet. *@
     <div class="scoreboard" data-scoreboard>
         <ul>
             @foreach (var (linescore, team) in sides)
             {
-                <li data-scoreboard-team-id="@team?.ProviderId">
+                <li data-scoreboard-team-id="@team?.ProviderId" style="@Display.TeamPlate(team)">
+                    <TeamCrest Team="team" />
                     <strong>@linescore.Runs</strong><span>@Display.TeamLabel(team)</span>
                 </li>
             }
         </ul>
         <p>@_game.Status</p>
     </div>
+
+    @* The game's context gathered onto one quiet line under the band, where the old
+       stack of one-fact paragraphs zigzagged the eye between it and the score. *@
+    <p class="gamehead-meta">
+        <GameTime Start="_game.ScheduledStart" />
+        @if (VenueFacts is { } facts)
+        {
+            @(" · ")@facts
+        }
+    </p>
+
+    @TicketFacts
 
     <StatTable Label="Linescore">
         <table>
@@ -313,6 +285,59 @@ else
     /// </summary>
     private bool TicketsOnSale =>
         _game is { TicketStatus: "on_sale" } && _game.TicketUrl.Length > 0;
+
+    /// <summary>
+    /// The stadium as the league publishes it, which is the only source that names it the
+    /// same way twice: the feed's own venue strings are blank on 29 of 33 games and
+    /// disagree with each other on the rest (api-recon caveat 5, issue #76). Null for a
+    /// game the league has no record of — the feed's strings are not good enough to fall
+    /// back to. One fragment because it renders in two homes: its own line on a game
+    /// with no score yet, and the tail of the meta line under the scoreboard.
+    /// </summary>
+    private RenderFragment? VenueFacts => _game?.LeagueVenue is not { } venue ? null
+        : @<span data-game-venue>
+        @if (venue.MapUrl.Length > 0)
+        {
+            <a href="@venue.MapUrl" rel="nofollow noopener">@venue.Name</a>
+        }
+        else
+        {
+            @venue.Name
+        }
+        @if (Display.VenueLocation(venue) is { Length: > 0 } location)
+        {
+            @($" · {location}")
+        }
+        @if (venue.Capacity is { } capacity)
+        {
+            @($" · Capacity {capacity.ToString("N0", CultureInfo.InvariantCulture)}")
+        }
+    </span>;
+
+    /// <summary>
+    /// Tickets and broadcasts, on a game that has not been played. The league leaves
+    /// ticket_status at on_sale on games that finished weeks ago, so finality decides
+    /// this here rather than their field: a ticket link on a played game is an
+    /// invitation to buy nothing.
+    /// </summary>
+    private RenderFragment? TicketFacts =>
+        _game is null || GameStatus.IsFinal(_game.Status) ||
+        !(TicketsOnSale || _game.WatchEspnPlusUrl.Length > 0 || _game.WatchYouTubeUrl.Length > 0)
+            ? null
+            : @<p class="game-tickets" data-game-tickets>
+        @if (TicketsOnSale)
+        {
+            <a href="@_game.TicketUrl" rel="nofollow noopener">Tickets</a>
+        }
+        @if (_game.WatchEspnPlusUrl.Length > 0)
+        {
+            <a href="@_game.WatchEspnPlusUrl" rel="nofollow noopener">Watch on ESPN+</a>
+        }
+        @if (_game.WatchYouTubeUrl.Length > 0)
+        {
+            <a href="@_game.WatchYouTubeUrl" rel="nofollow noopener">Watch on YouTube</a>
+        }
+    </p>;
 
     protected override async Task OnInitializedAsync()
     {

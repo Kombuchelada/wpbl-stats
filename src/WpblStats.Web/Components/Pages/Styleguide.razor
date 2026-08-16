@@ -313,269 +313,28 @@
 <section data-styleguide-scoreboard>
     <h2>Scoreboard</h2>
     <p>
-        A box score's headline: the result, above the linescore that holds the same two
-        numbers in its R column. The two totals face off at headline size with the clubs
-        named beneath — the only figures on the site set that large, and the one centered
-        element on a left-aligned page, which together are what make it read as the
-        headline. The status sits under the score, at the weight of the game's other
-        context lines.
+        A box score's headline: the result, on a band of raised surface above the
+        linescore that holds the same two numbers in its R column. Each club's mark rides
+        the disc the league itself draws behind it — the plate colour is the club's
+        published primary, set inline per side as data (api-recon caveat 35), with the
+        shared dark plate as the fallback shown here on the away chip. The clubs are
+        named under their totals, so the page's h1 speaks only to screen readers, and the
+        game's context gathers onto one quiet line below the band.
     </p>
     <div class="scoreboard">
         <ul>
-            <li><strong>11</strong><span>San Francisco Firebells</span></li>
-            <li><strong>3</strong><span>Boston Hunters</span></li>
+            <li>
+                <span class="crest crest-empty" aria-hidden="true">SF</span>
+                <strong>11</strong><span>San Francisco Firebells</span>
+            </li>
+            <li style="--team-plate: #00281e">
+                <span class="crest crest-empty" aria-hidden="true">BOS</span>
+                <strong>3</strong><span>Boston Hunters</span>
+            </li>
         </ul>
         <p>Final</p>
     </div>
-</section>
-
-<section data-styleguide-gamehead>
-    <h2>Game header candidates</h2>
-    <p>
-        Candidate compositions of the box score page's top — clubs, start, venue, score,
-        status — while the shipped page still stacks them in source order: left title,
-        two left meta lines, centered scoreboard. Each candidate says every fact once
-        and settles the alignment question differently. The mockups set the title off a
-        class so this page keeps its one h1; on the real page it stays an h1.
-    </p>
-
-    <h3>Marquee</h3>
-    <header class="gamehead-marquee">
-        <p class="gamehead-title">San Francisco Firebells at Boston Hunters</p>
-        <div class="scoreboard">
-            <ul>
-                <li><strong>11</strong><span>San Francisco Firebells</span></li>
-                <li><strong>3</strong><span>Boston Hunters</span></li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Ledger</h3>
-    <header class="gamehead-ledger">
-        <p class="gamehead-title">San Francisco Firebells at Boston Hunters</p>
-        <div class="scoreboard">
-            <ul>
-                <li><strong>11</strong><span>San Francisco Firebells</span></li>
-                <li><strong>3</strong><span>Boston Hunters</span></li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Split</h3>
-    <header class="gamehead-split">
-        <div>
-            <p class="gamehead-title">San Francisco Firebells at Boston Hunters</p>
-            <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-        </div>
-        <div class="scoreboard">
-            <ul>
-                <li><strong>11</strong><span>San Francisco Firebells</span></li>
-                <li><strong>3</strong><span>Boston Hunters</span></li>
-            </ul>
-            <p>Final</p>
-        </div>
-    </header>
-
-    <h3>Band</h3>
-    <header class="gamehead-band">
-        <p class="gamehead-title">San Francisco Firebells at Boston Hunters</p>
-        <div class="scoreboard">
-            <ul>
-                <li><strong>11</strong><span>San Francisco Firebells</span></li>
-                <li><strong>3</strong><span>Boston Hunters</span></li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <p>
-        The three below carry the club marks, hotlinked from the league exactly as the
-        team headings do. The clubs are named under their totals, so the title line goes
-        entirely — on the real page the h1 would keep the fact for screen readers and
-        crawlers from inside <code>.visually-hidden</code>.
-    </p>
-
-    <h3>Marquee, crested</h3>
-    <header class="gamehead-marquee-crested">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>11</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/11/BOS-I-R.webp?fit=96%2C96&quality=80&ssl=1" alt="BOS" aria-hidden="true" width="96" height="96" />
-                    <strong>3</strong><span>Boston Hunters</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Marquee, flanked</h3>
-    <header class="gamehead-marquee-flanked">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>11</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/11/BOS-I-R.webp?fit=96%2C96&quality=80&ssl=1" alt="BOS" aria-hidden="true" width="96" height="96" />
-                    <strong>3</strong><span>Boston Hunters</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Band, crested</h3>
-    <header class="gamehead-band-crested">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>11</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/11/BOS-I-R.webp?fit=96%2C96&quality=80&ssl=1" alt="BOS" aria-hidden="true" width="96" height="96" />
-                    <strong>3</strong><span>Boston Hunters</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <p>
-        The same three again with the plate off — the marks are all transparent files, so
-        they can sit directly on the page. The last pairing is the reason the plate
-        exists: the Heights' and Queens' marks are white ink, and in the light palette
-        they are still there, just invisible. Toggle the theme on this one.
-    </p>
-
-    <h3>Marquee, crested, plateless</h3>
-    <header class="gamehead-marquee-crested gamehead-bare">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>11</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/11/BOS-I-R.webp?fit=96%2C96&quality=80&ssl=1" alt="BOS" aria-hidden="true" width="96" height="96" />
-                    <strong>3</strong><span>Boston Hunters</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Marquee, flanked, plateless</h3>
-    <header class="gamehead-marquee-flanked gamehead-bare">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>11</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/11/BOS-I-R.webp?fit=96%2C96&quality=80&ssl=1" alt="BOS" aria-hidden="true" width="96" height="96" />
-                    <strong>3</strong><span>Boston Hunters</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Band, crested, plateless — and the white-ink problem</h3>
-    <header class="gamehead-band-crested gamehead-bare">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/ny-white-logo.png?fit=96%2C96&quality=80&ssl=1" alt="NY" aria-hidden="true" width="96" height="96" />
-                    <strong>5</strong><span>New York Heights</span>
-                </li>
-                <li>
-                    <img class="crest" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/queens-logo-q.png?fit=96%2C96&quality=80&ssl=1" alt="LA" aria-hidden="true" width="96" height="96" />
-                    <strong>4</strong><span>Los Angeles Queens</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <p>
-        And on the league's own plates: their team records publish each club's colours
-        (api-recon caveat 35), and their site draws every mark on a disc of the club's
-        primary — all four primaries are dark, which is what makes the white-ink marks
-        work in both palettes. The hex arrives per mark as data off the team record,
-        never in a stylesheet.
-    </p>
-
-    <h3>Marquee, crested, team plates</h3>
-    <header class="gamehead-marquee-crested gamehead-teamplate">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" style="--team-plate: #2c1747" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>11</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" style="--team-plate: #00281e" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/11/BOS-I-R.webp?fit=96%2C96&quality=80&ssl=1" alt="BOS" aria-hidden="true" width="96" height="96" />
-                    <strong>3</strong><span>Boston Hunters</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Marquee, flanked, team plates — white ink carried</h3>
-    <header class="gamehead-marquee-flanked gamehead-teamplate">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" style="--team-plate: #091c47" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/ny-white-logo.png?fit=96%2C96&quality=80&ssl=1" alt="NY" aria-hidden="true" width="96" height="96" />
-                    <strong>5</strong><span>New York Heights</span>
-                </li>
-                <li>
-                    <img class="crest" style="--team-plate: #000000" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/queens-logo-q.png?fit=96%2C96&quality=80&ssl=1" alt="LA" aria-hidden="true" width="96" height="96" />
-                    <strong>4</strong><span>Los Angeles Queens</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
-
-    <h3>Band, crested, team plates</h3>
-    <header class="gamehead-band-crested gamehead-teamplate">
-        <div class="scoreboard">
-            <ul>
-                <li>
-                    <img class="crest" style="--team-plate: #2c1747" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2025/12/SF-I-R-1.webp?fit=96%2C96&quality=80&ssl=1" alt="SF" aria-hidden="true" width="96" height="96" />
-                    <strong>2</strong><span>San Francisco Firebells</span>
-                </li>
-                <li>
-                    <img class="crest" style="--team-plate: #091c47" src="https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/2026/07/ny-white-logo.png?fit=96%2C96&quality=80&ssl=1" alt="NY" aria-hidden="true" width="96" height="96" />
-                    <strong>6</strong><span>New York Heights</span>
-                </li>
-            </ul>
-            <p>Final</p>
-        </div>
-        <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA</p>
-    </header>
+    <p class="gamehead-meta">Sat, Aug 2, 2026, 7:05 PM · Pioneer Field · San Francisco, CA · Capacity 4,200</p>
 </section>
 
 <section data-styleguide-game-context>

@@ -65,6 +65,42 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Scoreboard_PlatesEachMarkInTheClubsPublishedColour()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+        await site.IngestLeagueRecordsAsync(
+            "wp-venues-20260807T212528Z.json",
+            "wp-teams-20260807T212528Z.json",
+            "wp-games-20260807T212528Z.json");
+
+        var html = await site.GetPageAsync($"/games/{GameId}");
+        var scoreboard = Scoreboard(html);
+
+        // Each side's plate takes the club's own published primary (api-recon caveat 35),
+        // inline as data — SF aubergine, Boston green — and carries the club's mark.
+        Assert.Contains("--team-plate: #2c1747", scoreboard);
+        Assert.Contains("--team-plate: #00281e", scoreboard);
+        Assert.Contains($"data-team-crest=\"{AwayTeamId}\"", scoreboard);
+        Assert.Contains($"data-team-crest=\"{HomeTeamId}\"", scoreboard);
+    }
+
+    [Fact]
+    public async Task Scoreboard_WithoutTeamRecords_LeavesThePlateToTheSharedFallback()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{GameId}");
+
+        // No league record means no colour and no logo: the style attribute is omitted
+        // entirely (the stylesheet's fallback takes over) rather than emitted empty.
+        Assert.DoesNotContain("--team-plate", Scoreboard(html));
+    }
+
+    [Fact]
     public async Task BoxscorePage_ShowsBothTeamsBattingTables()
     {
         await using var site = await SiteHarness.StartAsync(postgres);

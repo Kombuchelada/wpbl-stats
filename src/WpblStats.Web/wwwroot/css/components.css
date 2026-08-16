@@ -295,13 +295,16 @@
 
     /* The score, above the box score that explains it. This is the one number on the
        page a reader may have come for, so the two totals face off at headline size —
-       display face, print numerals — with the clubs named beneath, the shape a fixture
-       card gives a result. Centered, the one thing on a left-aligned page that is: the
-       deviation is what makes it read as the headline rather than another context
-       line. Everything below stays agate, which is what keeps this loud with no fill
-       around it. */
+       display face, print numerals — with each club's mark above its total and its
+       name beneath, the shape a fixture card gives a result. The band of raised
+       surface is what ends the header: everything on it is the game's headline,
+       everything after it is the record. Centered, the one thing on a left-aligned
+       page that is — the deviation is what makes it read as the headline rather
+       than another context line. */
     .scoreboard {
+        background: var(--surface-alt);
         margin-block: var(--space-md);
+        padding: var(--space-md);
         text-align: center;
     }
 
@@ -314,16 +317,37 @@
         width: fit-content;
     }
 
-    /* Total above name, one grid to a side; the hairline is the seam between the two
-       clubs, not a box around either. */
+    /* Mark, total, name down one centered column a side; the hairline is the seam
+       between the two clubs, not a box around either. */
     .scoreboard li {
         display: grid;
-        gap: var(--space-2xs);
+        gap: var(--space-xs);
+        justify-items: center;
         padding-inline: var(--space-lg);
     }
 
     .scoreboard li + li {
         border-inline-start: 1px solid var(--border);
+    }
+
+    /* The club's mark on the disc the league itself draws behind it: the plate takes
+       the club's published primary (api-recon caveat 35) from a custom property the
+       markup sets per side as data — never a stylesheet value — and every published
+       primary is dark, which is what lets the two white-ink marks read in both
+       palettes. --crest-bg stays in charge for a club with no colour on record. */
+    .scoreboard .crest {
+        background: var(--team-plate, var(--crest-bg));
+        block-size: 3rem;
+        padding: var(--space-xs);
+    }
+
+    .scoreboard img.crest {
+        border-radius: 50%;
+        inline-size: 3rem;
+    }
+
+    .scoreboard .crest-empty {
+        min-inline-size: 3rem;
     }
 
     .scoreboard strong {
@@ -341,187 +365,13 @@
         margin: var(--space-xs) 0 0;
     }
 
-    /* Candidate game-header compositions, on /styleguide while the top of the box
-       score page is under churn. The shipped page stacks title, start, venue, and a
-       centered scoreboard in source order, which zigzags the reader's eye; each
-       candidate reorganizes the same five facts — clubs, start, venue, score,
-       status. Promote one onto the page and delete the rest in the same commit. */
-
-    /* The title and merged meta line the candidates share. On the real page the
-       title is the h1; the mockups set the same scale off a class so the styleguide
-       keeps its one h1. */
-    .gamehead-title {
-        font-family: var(--font-display);
-        font-size: var(--text-h1);
-        line-height: 1.1;
-        margin: 0;
-    }
-
+    /* The game's context gathered onto one quiet line under the scoreboard — the
+       start, the stadium, its capacity — where a stack of one-fact paragraphs above
+       the score zigzagged the eye on its way to the tables. */
     .gamehead-meta {
         color: var(--text-muted);
         font-size: var(--text-sm);
         margin: var(--space-xs) 0 0;
-    }
-
-    /* Marquee: the score is the headline. The clubs are already named under their
-       totals, so the title shrinks to a kicker above the score and the whole header
-       centers as one block, meta line last. */
-    .gamehead-marquee {
-        margin-block: var(--space-md);
-        text-align: center;
-    }
-
-    .gamehead-marquee .gamehead-title {
-        color: var(--text-muted);
-        font-family: var(--font-sans);
-        font-size: var(--text-sm);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .gamehead-marquee .scoreboard {
-        margin-block: var(--space-sm) 0;
-    }
-
-    /* Ledger: nothing centers. The score sits under the title on the page's own
-       left edge, and the context collapses to one muted line beneath it. */
-    .gamehead-ledger {
-        margin-block: var(--space-md);
-    }
-
-    .gamehead-ledger .scoreboard {
-        margin-block: var(--space-sm) 0;
-        text-align: start;
-    }
-
-    .gamehead-ledger .scoreboard ul {
-        margin: 0;
-    }
-
-    .gamehead-ledger .scoreboard li:first-child {
-        padding-inline-start: 0;
-    }
-
-    /* Split: title and context hold the left edge, the score holds the right, and a
-       rule closes the header off from the tables. On a phone it stacks in source
-       order — the query only pulls the score across once there is a row to share. */
-    .gamehead-split {
-        border-block-end: 1px solid var(--border);
-        margin-block: var(--space-md);
-        padding-block-end: var(--space-md);
-    }
-
-    .gamehead-split .scoreboard {
-        margin-block: var(--space-sm) 0;
-    }
-
-    @media (min-width: 40em) {
-        .gamehead-split {
-            align-items: center;
-            display: flex;
-            gap: var(--space-lg);
-            justify-content: space-between;
-        }
-
-        .gamehead-split .scoreboard {
-            margin-block: 0;
-        }
-    }
-
-    /* Band: the score in a strip of raised surface between the title and the
-       tables — the header visibly ends where the band does, and the context line
-       reads as a caption under it. */
-    .gamehead-band {
-        margin-block: var(--space-md);
-    }
-
-    .gamehead-band .scoreboard {
-        background: var(--surface-alt);
-        margin-block: var(--space-sm) 0;
-        padding: var(--space-md);
-    }
-
-    /* The logo-bearing candidates. The clubs are already named under their totals,
-       so the title line goes entirely; on the real page the h1 keeps the fact for
-       screen readers and crawlers from inside .visually-hidden. The marks ride the
-       same dark plate as everywhere else (see .crest above). */
-    .gamehead-marquee-crested,
-    .gamehead-marquee-flanked {
-        margin-block: var(--space-md);
-        text-align: center;
-    }
-
-    /* Crest above total above name, one column a side. */
-    .gamehead-marquee-crested .scoreboard li,
-    .gamehead-band-crested .scoreboard li {
-        gap: var(--space-xs);
-        justify-items: center;
-    }
-
-    .gamehead-marquee-crested .crest,
-    .gamehead-band-crested .crest {
-        block-size: 3rem;
-        inline-size: 3rem;
-    }
-
-    /* Crest and total share the top row, mirrored on the home side so the two
-       marks bookend the score. */
-    .gamehead-marquee-flanked .scoreboard li {
-        align-items: center;
-        gap: var(--space-2xs) var(--space-sm);
-        grid-template-areas: "crest total" "name name";
-        grid-template-columns: auto auto;
-        justify-content: center;
-    }
-
-    .gamehead-marquee-flanked .scoreboard li:last-child {
-        grid-template-areas: "total crest" "name name";
-    }
-
-    .gamehead-marquee-flanked .crest {
-        block-size: 2.25rem;
-        grid-area: crest;
-        inline-size: 2.25rem;
-    }
-
-    .gamehead-marquee-flanked .scoreboard strong {
-        grid-area: total;
-    }
-
-    .gamehead-marquee-flanked .scoreboard li span {
-        grid-area: name;
-    }
-
-    .gamehead-band-crested {
-        margin-block: var(--space-md);
-    }
-
-    .gamehead-band-crested .scoreboard {
-        background: var(--surface-alt);
-        margin-block: var(--space-sm) 0;
-        padding: var(--space-md);
-    }
-
-    /* Plateless modifier for any logo-bearing candidate: the mark sits directly on
-       the page, no plate, no inset. Two of the four club marks are white ink and
-       vanish on the light palette — the styleguide renders that failure with the
-       NY/LA pairing rather than describing it. */
-    .gamehead-bare .crest {
-        background: none;
-        border-radius: 0;
-        padding: 0;
-    }
-
-    /* Team plates: the disc the league itself draws behind a mark. The colour is the
-       club's own published primary (api-recon caveat 35) — data off the team record,
-       not a design token — so it arrives per-mark on a custom property set inline,
-       the way the real page would render it from the row. Every primary is dark,
-       which is what lets the white-ink marks read in both palettes; the shared
-       --crest-bg stays as the fallback for a team with no colour on record. */
-    .gamehead-teamplate .crest {
-        background: var(--team-plate, var(--crest-bg));
-        border-radius: 50%;
-        padding: var(--space-xs);
     }
 
     /* A game's context lines: the stadium the league names, and — before it is played —

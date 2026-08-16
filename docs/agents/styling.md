@@ -275,15 +275,26 @@ league-leader emphasis — and the two **family hues**: clay for batting, sky fo
 (CONTEXT.md, "Family hue"; ADR-0004 records the amendment from the original one-accent
 posture). Family hues orient, never decorate: they land on section rules, the rule under a
 family table's header, and tile labels — and **never on data cells**, which stay neutral.
-No team colours: the feed carries none (`color` is an empty string, see
-`docs/api-recon.md`), so they would be curated data with eight contrast pairs to maintain.
 
-The **one thing on the site that does not follow the theme** is `--crest-bg`, the plate a
-club's mark sits on (#74). It is dark in both palettes and is therefore not reassigned in
+Team colour appears in **exactly one place**: the plate behind a club's mark on the game
+page's scoreboard, whose disc takes the club's league-published primary. The hex is
+**data off the team record** (`wpbl_team`, api-recon caveat 35) — rendered as an inline
+`--team-plate` custom property per mark by `Display.TeamPlate`, never a stylesheet value,
+falling back to `--crest-bg` for a club with no colour on record. Every primary the league
+publishes is dark, which is what lets its two white-ink marks read in both palettes; the
+contrast obligation stays the plate's, not ours. Beyond that plate, no team colour
+anywhere: not on data cells, rules, or text. (ADR-0004's original premise — that the
+*stats feed* carries no colours, so team colour would be curated data — was half right:
+the feed carries none, but the league's own records publish them, which is why this is
+data-driven rather than curated.)
+
+The **one thing on the site that does not follow the theme** is the plate a club's mark
+sits on (#74): `--crest-bg`, or on the scoreboard the club's own published primary via
+`--team-plate` above. It is dark in both palettes and is therefore not reassigned in
 the dark block — two of the four logos the league publishes are white on transparent, and
 every light backing shows them as an empty square (api-recon caveat 35). It is a plate for
-someone else's artwork rather than a surface of ours. This is not a team colour and does
-not reopen ADR-0004: it is one neutral, the same one for every club.
+someone else's artwork rather than a surface of ours, in their colour where they publish
+one and one shared neutral where they don't.
 
 ## Utilities
 
