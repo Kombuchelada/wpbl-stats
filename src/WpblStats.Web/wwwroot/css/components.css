@@ -502,6 +502,16 @@
         padding: var(--space-md);
     }
 
+    /* Plateless modifier for any logo-bearing candidate: the mark sits directly on
+       the page, no plate, no inset. Two of the four club marks are white ink and
+       vanish on the light palette — the styleguide renders that failure with the
+       NY/LA pairing rather than describing it. */
+    .gamehead-bare .crest {
+        background: none;
+        border-radius: 0;
+        padding: 0;
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */
