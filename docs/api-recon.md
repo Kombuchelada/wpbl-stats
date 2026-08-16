@@ -644,7 +644,26 @@ turns up a new one, record it here — code comments cite these items by name.
     `runs_scored: 0` (verified: `Denae Benites homered to center field, RBI` in
     `8alsgvzc90ypwphl`); the field counts *runner* scores, i.e. narrative `X scored`
     clauses, only. Derive runs from the narrative plus the batter's trip on a homer;
-    the derivation validates `runs_scored` against derived runner scores per play.
+    the derivation validates `runs_scored` per play against the derived runs the field
+    counts — which, per the extension below, is not the same set as the derived runs.
+
+    **Extended 2026-08-15: the rule is the verb, so a steal of home is missed too.** The
+    exclusion is not a home-run special case — `runs_scored` counts the narrative's
+    `X scored` clauses literally, and a run whose clause does not contain that word is not
+    counted. `Lexi Hastings stole second; Beth Greenwood stole home.` (`20f8lv4g5kfttfg1`,
+    play 32, bottom 3) carries `runs_scored: 0`, while the same payload gives Boston a run
+    in that inning in `line[]` and Greenwood `r: 1, sb: 1` with no RBI anywhere in the
+    half. The feed is not wrong about the run, only about the field — and it is wrong
+    about it consistently: a run that *does* carry the verb is counted even when it is
+    neither batted in nor earned (`Jua Park stole third, scored on an error by c,
+    unearned.`, `qik38y6p8336rqzc`, caveat 15, counted). So the per-play check in
+    `GameDerivation` must compare against *runs whose clause says `scored`* rather than
+    against runs, which is what the home-run branch already does and what the `stole home`
+    branch did not. First occurrence in the season, and the only one so far: no other
+    final game contains the phrase `stole home`. **`is_scoring_play` is no help here**: it
+    is the same verb rule wearing a boolean — on play 32 it is `false`, and across the
+    whole final snapshot it equals `runs_scored > 0` on every play (12 scoring plays, zero
+    disagreements), so it shares the field's blindness and cannot discriminate.
 15. **Play narratives follow a strict clause grammar.** Clauses are joined with `"; "`;
     the first clause is the batter (or lone runner) clause, ending with a
     `(balls-strikes CODES)` pitch annotation on pitch plays; RBI arrive as `, RBI` or

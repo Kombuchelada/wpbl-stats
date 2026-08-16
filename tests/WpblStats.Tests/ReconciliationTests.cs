@@ -375,6 +375,45 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    [Fact]
+    public void AStealOfHome_ScoresARunTheProvidersRunsScoredNeverCounts()
+    {
+        // 2026-08-15 (20f8lv4g5kfttfg1), play 32, bottom 3: "Lexi Hastings stole second;
+        // Beth Greenwood stole home." The season's first steal of home, and the second
+        // member of caveat 14's family: `runs_scored` counts the narrative's `scored`
+        // clauses literally, so this play carries 0 while the same payload gives Boston a
+        // run in the 3rd and Greenwood `r: 1`. Counted against `runs_scored` the run read
+        // as a miscount and withheld all 29 lines in a game whose every figure was right.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-20f8lv4g5kfttfg1-20260816T021756Z.json")));
+
+        var greenwood = Batting(derived, "Beth Greenwood");
+        Assert.Equal(1, greenwood.Runs);
+        Assert.Equal(1, greenwood.StolenBases);
+        Assert.Equal(0, greenwood.RunsBattedIn); // Nobody bats her in; she takes the plate.
+
+        var hastings = Batting(derived, "Lexi Hastings");
+        Assert.Equal(1, hastings.StolenBases);
+        Assert.Equal(0, hastings.Runs);
+
+        // The run is charged to the pitcher she reached against, and no clause says
+        // unearned — Roche's official line is 3 R, 3 ER.
+        var roche = Pitching(derived, "Michelle Roche");
+        Assert.Equal(3, roche.Runs);
+        Assert.Equal(3, roche.EarnedRuns);
+
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheGameTheStealOfHomeQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-20f8lv4g5kfttfg1-20260816T021756Z.json")));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)

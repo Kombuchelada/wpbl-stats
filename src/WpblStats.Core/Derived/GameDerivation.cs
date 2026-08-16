@@ -13,8 +13,8 @@ namespace WpblStats.Core.Derived;
 /// The narrative grammar is strict on purpose: any clause this parser does not
 /// recognize becomes a problem (and thereby a quarantined game) instead of a silently
 /// wrong number. Internal consistency is checked as it goes — each play's derived out
-/// count is validated against the next play's <c>outs</c> field, and derived runner
-/// scores against <c>runs_scored</c>.
+/// count is validated against the next play's <c>outs</c> field, and the derived runs
+/// that <c>runs_scored</c> counts against <c>runs_scored</c>.
 /// </summary>
 public static class GameDerivation
 {
@@ -86,7 +86,7 @@ public static class GameDerivation
         private (int Inning, InningHalf Half)? _half;
         private int _expectedOuts;
         private int _outsThisPlay;
-        private int _runnerScoresThisPlay;
+        private int _runsCountedInRunsScoredThisPlay;
 
         public DerivedGame Run()
         {
@@ -131,7 +131,7 @@ public static class GameDerivation
         {
             _play = play;
             _outsThisPlay = 0;
-            _runnerScoresThisPlay = 0;
+            _runsCountedInRunsScoredThisPlay = 0;
 
             if (_half != (play.Inning, play.Half))
             {
@@ -254,10 +254,12 @@ public static class GameDerivation
                     break;
             }
 
-            // The provider counts runners batted in, not a home-run batter's own trip
-            // (docs/api-recon.md caveat 14) — compare like with like.
-            if (_runnerScoresThisPlay != play.RunsScored)
-                Problem($"runs_scored says {play.RunsScored} but {_runnerScoresThisPlay} runner scores were derived");
+            // The provider counts the narrative's `scored` clauses literally, so a run
+            // whose clause lacks the verb — a home-run batter's own trip, a bare `stole
+            // home` — is not in the field (docs/api-recon.md caveat 14). Only the runs it
+            // does count are tallied here, so the comparison is like with like.
+            if (_runsCountedInRunsScoredThisPlay != play.RunsScored)
+                Problem($"runs_scored says {play.RunsScored} but {_runsCountedInRunsScoredThisPlay} runs bearing a 'scored' clause were derived");
 
             _expectedOuts += _outsThisPlay;
             if (_expectedOuts > 3)
@@ -287,7 +289,7 @@ public static class GameDerivation
             {
                 Pitcher().HomeRuns++;
                 // The batter's own run; charged to the pitcher who served it.
-                ScoreRun(_play.BatterName, PitcherOnTheMound(), unearned: batterClause.Contains("unearned"), fromRunnerClause: false);
+                ScoreRun(_play.BatterName, PitcherOnTheMound(), unearned: batterClause.Contains("unearned"), countedInRunsScored: false);
             }
             else if (ThrownOutStretchingPattern.IsMatch(batterClause))
             {
@@ -378,8 +380,20 @@ public static class GameDerivation
             {
                 var name = stole.Groups["name"].Value;
                 BattingFor(name).StolenBases++;
-                if (stole.Groups["base"].Value == "home" || StoleAndScoredPattern.IsMatch(segment))
-                    ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), fromRunnerClause: true);
+                // Both shapes score a run; they differ only in whether the provider counts
+                // it, which is the verb and nothing else (caveat 14). The scored-clause
+                // form is tested first so that a clause carrying both words cannot fall to
+                // the bare branch and go uncounted.
+                if (StoleAndScoredPattern.IsMatch(segment))
+                    // "Jua Park stole third, scored on an error by c, unearned" — the
+                    // clause says `scored`, so runs_scored counts the run even though it
+                    // is neither batted in nor earned (caveat 15).
+                    ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), countedInRunsScored: true);
+                else if (stole.Groups["base"].Value == "home")
+                    // "Beth Greenwood stole home." — a run the narrative spells without
+                    // the word `scored`, so runs_scored is 0 on the play that scores it,
+                    // exactly as it is for a home-run batter's own trip (caveat 14).
+                    ScoreRun(name, ResponsiblePitcher(name), unearned: segment.Contains("unearned"), countedInRunsScored: false);
             }
             // Advancements are matched before runs for the same reason steals are:
             // "Jaida Lee advanced to third, scored on an error by lf, unearned" carries
@@ -397,7 +411,7 @@ public static class GameDerivation
             else if (Match(segment, ScoredPattern) is { } scored)
             {
                 var name = scored.Groups["name"].Value;
-                ScoreRun(name, ResponsiblePitcher(name), unearned: scored.Groups["rest"].Value.Contains("unearned"), fromRunnerClause: true);
+                ScoreRun(name, ResponsiblePitcher(name), unearned: scored.Groups["rest"].Value.Contains("unearned"), countedInRunsScored: true);
             }
             else if (Match(segment, CaughtStealingPattern) is { } caught)
             {
@@ -432,12 +446,12 @@ public static class GameDerivation
             }
         }
 
-        private void ScoreRun(string scorer, string? responsiblePitcher, bool unearned, bool fromRunnerClause)
+        private void ScoreRun(string scorer, string? responsiblePitcher, bool unearned, bool countedInRunsScored)
         {
             BattingFor(scorer).Runs++;
             Team().Runs++;
-            if (fromRunnerClause)
-                _runnerScoresThisPlay++;
+            if (countedInRunsScored)
+                _runsCountedInRunsScoredThisPlay++;
 
             if (responsiblePitcher is null or "")
             {
