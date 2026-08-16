@@ -1054,6 +1054,21 @@ turns up a new one, record it here — code comments cite these items by name.
     - Presto's own `static.prestosports.com` logos are **not** usable — the host answers a
       Cloudflare challenge to anything that is not a browser. The league's CDN is the only
       source, which is why these are hotlinked and no copy is held (issue #33's posture).
+    - **The league publishes team colours after all** (found 2026-08-15, game-header
+      churn): `wpbl_team` carries `team_color_primary` and `team_color_secondary` as
+      plain hex in `value`/`simple_value_formatted` — unlike the image fields, no
+      attachment-id indirection. SF `#2c1747`/`#ff2100`, NY `#091c47`/`#4aa6d9`,
+      BOS `#00281e`/`#faf0df`, LA `#000000`/`#af9066`. Their own site draws each mark
+      on a disc of the team's primary (the `--wpbl-game-day-*` variables in their
+      game cards and team pages), which is what makes the two white-ink marks work:
+      every primary is dark. This falsifies the premise recorded in
+      docs/agents/styling.md and ADR-0004 that team colour would be *curated* data —
+      it is league-published and sits on the record the ingest already reads for
+      `team_logo`. The two zips in their media library (`League-Logos.zip`,
+      `WPBL-City-Logos.zip`) also carry AI/EPS vector originals and @4x transparent
+      PNGs of the league marks and per-city crest colourways; using those would mean
+      self-hosting copies, which issues #33/#74 deliberately avoid — a decision to
+      reopen on its own terms, not casually.
 36. **A player's `position` is lower case, and a two-way player's is two positions joined
     by a slash.** Found 2026-08-15 while widening the box score (issue #137). Every
     `players[].position` in the archive is lower case — `rf`, `2b`, `ph` — and a player

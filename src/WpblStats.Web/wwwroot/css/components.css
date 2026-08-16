@@ -512,6 +512,18 @@
         padding: 0;
     }
 
+    /* Team plates: the disc the league itself draws behind a mark. The colour is the
+       club's own published primary (api-recon caveat 35) — data off the team record,
+       not a design token — so it arrives per-mark on a custom property set inline,
+       the way the real page would render it from the row. Every primary is dark,
+       which is what lets the white-ink marks read in both palettes; the shared
+       --crest-bg stays as the fallback for a team with no colour on record. */
+    .gamehead-teamplate .crest {
+        background: var(--team-plate, var(--crest-bg));
+        border-radius: 50%;
+        padding: var(--space-xs);
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */
