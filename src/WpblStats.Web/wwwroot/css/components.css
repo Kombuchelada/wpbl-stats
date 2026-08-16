@@ -341,6 +341,106 @@
         margin: var(--space-xs) 0 0;
     }
 
+    /* Candidate game-header compositions, on /styleguide while the top of the box
+       score page is under churn. The shipped page stacks title, start, venue, and a
+       centered scoreboard in source order, which zigzags the reader's eye; each
+       candidate reorganizes the same five facts — clubs, start, venue, score,
+       status. Promote one onto the page and delete the rest in the same commit. */
+
+    /* The title and merged meta line the candidates share. On the real page the
+       title is the h1; the mockups set the same scale off a class so the styleguide
+       keeps its one h1. */
+    .gamehead-title {
+        font-family: var(--font-display);
+        font-size: var(--text-h1);
+        line-height: 1.1;
+        margin: 0;
+    }
+
+    .gamehead-meta {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin: var(--space-xs) 0 0;
+    }
+
+    /* Marquee: the score is the headline. The clubs are already named under their
+       totals, so the title shrinks to a kicker above the score and the whole header
+       centers as one block, meta line last. */
+    .gamehead-marquee {
+        margin-block: var(--space-md);
+        text-align: center;
+    }
+
+    .gamehead-marquee .gamehead-title {
+        color: var(--text-muted);
+        font-family: var(--font-sans);
+        font-size: var(--text-sm);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .gamehead-marquee .scoreboard {
+        margin-block: var(--space-sm) 0;
+    }
+
+    /* Ledger: nothing centers. The score sits under the title on the page's own
+       left edge, and the context collapses to one muted line beneath it. */
+    .gamehead-ledger {
+        margin-block: var(--space-md);
+    }
+
+    .gamehead-ledger .scoreboard {
+        margin-block: var(--space-sm) 0;
+        text-align: start;
+    }
+
+    .gamehead-ledger .scoreboard ul {
+        margin: 0;
+    }
+
+    .gamehead-ledger .scoreboard li:first-child {
+        padding-inline-start: 0;
+    }
+
+    /* Split: title and context hold the left edge, the score holds the right, and a
+       rule closes the header off from the tables. On a phone it stacks in source
+       order — the query only pulls the score across once there is a row to share. */
+    .gamehead-split {
+        border-block-end: 1px solid var(--border);
+        margin-block: var(--space-md);
+        padding-block-end: var(--space-md);
+    }
+
+    .gamehead-split .scoreboard {
+        margin-block: var(--space-sm) 0;
+    }
+
+    @media (min-width: 40em) {
+        .gamehead-split {
+            align-items: center;
+            display: flex;
+            gap: var(--space-lg);
+            justify-content: space-between;
+        }
+
+        .gamehead-split .scoreboard {
+            margin-block: 0;
+        }
+    }
+
+    /* Band: the score in a strip of raised surface between the title and the
+       tables — the header visibly ends where the band does, and the context line
+       reads as a caption under it. */
+    .gamehead-band {
+        margin-block: var(--space-md);
+    }
+
+    .gamehead-band .scoreboard {
+        background: var(--surface-alt);
+        margin-block: var(--space-sm) 0;
+        padding: var(--space-md);
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */
