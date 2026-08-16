@@ -1054,6 +1054,15 @@ turns up a new one, record it here — code comments cite these items by name.
     - Presto's own `static.prestosports.com` logos are **not** usable — the host answers a
       Cloudflare challenge to anything that is not a browser. The league's CDN is the only
       source, which is why these are hotlinked and no copy is held (issue #33's posture).
+36. **A player's `position` is lower case, and a two-way player's is two positions joined
+    by a slash.** Found 2026-08-15 while widening the box score (issue #137). Every
+    `players[].position` in the archive is lower case — `rf`, `2b`, `ph` — and a player
+    who filled more than one slot carries them as one string in the order she held them:
+    `p/cf`, `lf/p`, `1b/p`. There is no separate list and no casing anywhere in the feed
+    to prefer, so the string is stored exactly as sent and upper-cased where it is
+    rendered (`Display.PositionLabel`). Two consequences: the field is not a code from a
+    closed set and must not be parsed as one, and anything matching on it — a filter, a
+    lookup of pitchers — has to allow for the slash rather than compare the whole string.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

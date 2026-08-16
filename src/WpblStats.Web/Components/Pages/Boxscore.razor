@@ -22,7 +22,10 @@
 <h1>@Display.TeamLabel(_game.AwayTeam) at @Display.TeamLabel(_game.HomeTeam)</h1>
 
 <p>
-    <GameTime Start="_game.ScheduledStart" />@if (!HasScoreboard)
+    <GameTime Start="_game.ScheduledStart" />
+    @* The status only when the scoreboard below is not there to carry it — a game with a
+       score on the page says "Final" once, beside the score it is final on. *@
+    @if (Sides is null)
     {
         @($" — {_game.Status}")
     }
@@ -77,7 +80,7 @@
     </p>
 }
 
-@if (_awayLinescore is null || _homeLinescore is null)
+@if (Sides is not { } sides)
 {
     <p>No box score is available for this game yet.</p>
 }
@@ -85,12 +88,10 @@ else
 {
     @* Who won and by how much, said once and loudly. The linescore below carries the
        same two numbers, but as the last cells of a wide table read across an inning at
-       a time — which is not where a reader who came for the result looks. The status
-       comes with them and is dropped from the meta line above: with a score on the page
-       it belongs to the score, and saying "Final" twice in three lines says it once. *@
+       a time — which is not where a reader who came for the result looks. *@
     <div class="scoreboard" data-scoreboard>
         <ul>
-            @foreach (var (linescore, team) in new[] { (_awayLinescore, _game.AwayTeam), (_homeLinescore, _game.HomeTeam) })
+            @foreach (var (linescore, team) in sides)
             {
                 <li data-scoreboard-team-id="@team?.ProviderId">
                     <span>@Display.TeamLabel(team)</span><strong>@linescore.Runs</strong>
@@ -115,7 +116,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var (linescore, team) in new[] { (_awayLinescore, _game.AwayTeam), (_homeLinescore, _game.HomeTeam) })
+                @foreach (var (linescore, team) in sides)
                 {
                     <tr data-linescore-team-id="@team?.ProviderId">
                         <th scope="row">@Display.TeamLabel(team)</th>
@@ -291,11 +292,15 @@ else
     private IReadOnlyList<Play> _plays = [];
 
     /// <summary>
-    /// Whether the page leads with a score, which is also what decides where the status
-    /// is said. Both linescores are required: one club's runs against a blank beside the
-    /// other's would read worse than no scoreboard at all.
+    /// Both clubs against their linescores, away first — the order a scoreboard and a
+    /// linescore are both read in. Null unless both sides have one: half a scoreboard
+    /// reads worse than none, and the same absence is what moves the status back onto
+    /// the meta line. One property so the two cannot drift apart.
     /// </summary>
-    private bool HasScoreboard => _awayLinescore is not null && _homeLinescore is not null;
+    private (Linescore Linescore, Team? Team)[]? Sides =>
+        _awayLinescore is null || _homeLinescore is null
+            ? null
+            : [(_awayLinescore, _game!.AwayTeam), (_homeLinescore, _game.HomeTeam)];
 
     private int InningCount => Math.Max(
         _awayLinescore?.InningRuns.Count ?? 0, _homeLinescore?.InningRuns.Count ?? 0);
