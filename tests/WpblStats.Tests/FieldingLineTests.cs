@@ -27,9 +27,16 @@ public sealed class FieldingLineTests(PostgresFixture postgres)
     // cannot be proved and her line is withheld. Her fielding is untouched by that.
     private const string CorruptedBoxscore = "boxscore-corrupted-gianelloni-hits.json";
 
+    // The same SF@BOS final replayed a week later under a synthetic game id. Its tampered
+    // stat is Whitmore's pitching, which fielding neither reads nor is withheld by — so
+    // for this suite it is simply a second game, and the only way to reach the summation.
+    private const string RematchSnapshot = "games-index-rematch.json";
+    private const string RematchBoxscore = "boxscore-corrupted-whitmore-rematch.json";
+
     private const string GianelloniId = "v3d0akr1chosb9hc";
     private const string WhitmoreId = "5htcb87cbshse09e";
     private const string LeblancId = "19hks0fi4jxlzunj";
+    private const string LeguizamonId = "nkyvasxbczf0o2br";
 
     [Fact]
     public async Task Parse_ReadsTheFieldingSubObject()
@@ -160,7 +167,8 @@ public sealed class FieldingLineTests(PostgresFixture postgres)
         await site.IngestGamesIndexAsync(InProgressGamesSnapshot);
         await site.IngestBoxscoreAsync(SfBosInProgress);
 
-        // The per-game rows are there — they are what the box score page renders.
+        // The per-game rows are there — ingest stores them from the first snapshot, and it
+        // is only the season total that waits for the game to end.
         Assert.NotEqual(0, await site.QueryAsync(db => db.FieldingLines.CountAsync()));
         Assert.Equal(0, await site.QueryAsync(db => db.SeasonFieldingLines.CountAsync()));
 
@@ -193,6 +201,60 @@ public sealed class FieldingLineTests(PostgresFixture postgres)
         // Cased where it is read, not where it is stored — a scorecard prints P/CF.
         Assert.Contains("P/CF", HtmlAssert.Cells(
             HtmlAssert.Table(await site.GetPageAsync($"/players/{WhitmoreId}"), "data-season-fielding")));
+    }
+
+    /// <summary>
+    /// Two games, which is where a season line stops being a copy of a game line. The
+    /// counting stats add, and the percentage is recomputed over the summed chances rather
+    /// than averaged from the two games' own — Leguizamon's 6 PO and 4 A over 14 chances
+    /// is .714 because 10/14 is, not because .714 and .714 average to it.
+    /// </summary>
+    [Fact]
+    public async Task ASeasonFieldingLine_SumsHerGames()
+    {
+        await using var site = await StartWithTwoFinalsAsync(postgres);
+
+        // Pos G TC PO A E DP FLD% SBA CSB PB
+        Assert.Equal(
+            ["2B", "2", "8", "0", "8", "0", "0", "1.000", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(
+                await site.GetPageAsync($"/players/{GianelloniId}"), "data-season-fielding")));
+
+        Assert.Equal(
+            ["SS", "2", "14", "6", "4", "4", "0", ".714", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(
+                await site.GetPageAsync($"/players/{LeguizamonId}"), "data-season-fielding")));
+
+        // And the log under it has a row per game, on its own hook.
+        var html = await site.GetPageAsync($"/players/{GianelloniId}");
+        Assert.Equal(2, System.Text.RegularExpressions.Regex
+            .Matches(html, "data-fielding-log-game-id=").Count);
+    }
+
+    /// <summary>
+    /// A player who held two positions in each of two games keeps both, still in the order
+    /// she held them: four appearances, two of each, and the tie broken by which she was
+    /// at first rather than by the alphabet — which would have printed "cf/p".
+    /// </summary>
+    [Fact]
+    public async Task PositionsPlayed_BreakTiesByWhenSheFirstPlayedThere()
+    {
+        await using var site = await StartWithTwoFinalsAsync(postgres);
+
+        var season = await site.QueryAsync(db => db.SeasonFieldingLines
+            .Include(l => l.Player)
+            .SingleAsync(l => l.Player!.ProviderId == WhitmoreId));
+
+        Assert.Equal(2, season.Games);
+        Assert.Equal("p/cf", season.Positions);
+    }
+
+    private static async Task<SiteHarness> StartWithTwoFinalsAsync(PostgresFixture postgres)
+    {
+        var site = await StartWithFinalAsync(postgres);
+        await site.IngestGamesIndexAsync(RematchSnapshot);
+        await site.IngestBoxscoreAsync(RematchBoxscore);
+        return site;
     }
 
     private static async Task<SiteHarness> StartWithFinalAsync(PostgresFixture postgres)

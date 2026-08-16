@@ -370,17 +370,24 @@
     /// and a legend defining columns no table here shows is how the two would be read as
     /// one vocabulary. "G" leads because every family's table opens with it.
     /// </summary>
-    private IReadOnlyList<string> LegendKeys =>
-        ((List<string>)
-        [
-            "G",
-            .. _seasonBatting is not null ? BattingLegendKeys : [],
-            .. _seasonPitching is not null ? PitchingLegendKeys : [],
-            .. _seasonFielding is not null ? FieldingLegendKeys : [],
-        ])
-        // H, R, BB and SO are a batting column and a pitching column both; the two-way
-        // player is the reason this is deduplicated rather than partitioned.
-        .Distinct().ToList();
+    private IReadOnlyList<string> LegendKeys => KeysOfTablesShown().Distinct().ToList();
+
+    private IEnumerable<string> KeysOfTablesShown()
+    {
+        yield return "G"; // Every family's table opens with it.
+
+        if (_seasonBatting is not null)
+            foreach (var key in BattingLegendKeys) yield return key;
+
+        if (_seasonPitching is not null)
+            foreach (var key in PitchingLegendKeys) yield return key;
+
+        if (_seasonFielding is not null)
+            foreach (var key in FieldingLegendKeys) yield return key;
+
+        // Deduplicated by the caller rather than partitioned here: H, R, BB and SO are a
+        // batting column and a pitching column both, and the two-way player shows both.
+    }
 
     /// <summary>
     /// Whether anything on this page is bolded for a league lead. Fielding is not ranked —
@@ -494,19 +501,18 @@
 
         // The official lines, and every one of them: unlike the two logs above there is no
         // withheld counterpart to interleave, because none of this was derived.
-        _fieldingLog = await Db.FieldingLines.AsNoTracking()
+        var fieldingLog = await Db.FieldingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
-            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId
-                && l.Game!.CountsInStandings)
+            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
-        // The season total is built only from final games (SeasonAggregator), so the log
-        // under it has to agree — an official fielding row exists from a game's first
-        // in-progress snapshot, and a log row the total does not count would read as an
-        // arithmetic error.
-        _fieldingLog = _fieldingLog.Where(l => GameStatus.IsFinal(l.Game!.Status)).ToList();
+        // Filtered here rather than in the query because a status is a prefix of a string
+        // the provider writes, not something the database can be asked about — and on
+        // Game's own predicate rather than a copy of it, so this log and the season total
+        // it sits under count the same games by construction rather than by comment.
+        _fieldingLog = fieldingLog.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
 
         // A player whose every appearance in a family was withheld has no season line to
         // take the season from — and she is exactly the player this has to answer for

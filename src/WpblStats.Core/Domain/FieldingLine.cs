@@ -65,9 +65,8 @@ public class FieldingLine
     public int CatcherInterference { get; set; }
 
     /// <summary>Total chances — the denominator of <see cref="FieldingPercentage"/>.</summary>
-    public int TotalChances => Putouts + Assists + Errors;
+    public int TotalChances => FieldingChances.Total(Putouts, Assists, Errors);
 
     /// <summary>Null when she had no chance at all — rendered as "—" rather than a perfect 1.000.</summary>
-    public double? FieldingPercentage =>
-        TotalChances == 0 ? null : (double)(Putouts + Assists) / TotalChances;
+    public double? FieldingPercentage => FieldingChances.Percentage(Putouts, Assists, Errors);
 }

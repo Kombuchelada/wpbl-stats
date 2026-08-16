@@ -23,6 +23,20 @@ public class Game
     public bool CountsInStandings { get; set; }
 
     /// <summary>
+    /// Whether a season total may count this game: the provider counts it toward the
+    /// standings, and it is over. Named and shared because two places have to agree about
+    /// it by construction — <c>SeasonAggregator</c>, which sums the official fielding
+    /// lines, and the fielding game log under the total it produces. A log row the total
+    /// did not count reads as an arithmetic error, and a comment asking two call sites to
+    /// stay in step is weaker than one property they both read.
+    /// <para>
+    /// The derived aggregates do not use it and do not need to: their lines exist only for
+    /// a final game, so the second half is already true wherever they look.
+    /// </para>
+    /// </summary>
+    public bool CountsTowardSeasonTotals => CountsInStandings && GameStatus.IsFinal(Status);
+
+    /// <summary>
     /// When the game starts — the provider's <c>scheduled_start</c> corrected at ingest,
     /// because the feed renders it through the entry's own time zone and most entries
     /// carry a default zone the game is not played in, putting the start an hour early

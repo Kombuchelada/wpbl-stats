@@ -50,8 +50,9 @@ public sealed class SeasonAggregator(WpblDbContext db)
             .ToListAsync(cancellationToken);
 
         // In memory: a status is a prefix of a string the provider writes, not something
-        // the database can be asked about.
-        var lines = loaded.Where(l => GameStatus.IsFinal(l.Game!.Status)).ToList();
+        // the database can be asked about. The predicate is Game's own, so the fielding
+        // game log on the player page cannot drift from the total it sits under.
+        var lines = loaded.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
 
         var existing = await db.SeasonFieldingLines
             .ToDictionaryAsync(l => (l.SeasonId, l.PlayerId), cancellationToken);

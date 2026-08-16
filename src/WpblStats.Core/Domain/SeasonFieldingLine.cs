@@ -44,9 +44,12 @@ public class SeasonFieldingLine
     public int PassedBalls { get; set; }
     public int CatcherInterference { get; set; }
 
-    public int TotalChances => Putouts + Assists + Errors;
+    public int TotalChances => FieldingChances.Total(Putouts, Assists, Errors);
 
-    /// <summary>Null when she had no chance all season — rendered as "—", sorted last.</summary>
-    public double? FieldingPercentage =>
-        TotalChances == 0 ? null : (double)(Putouts + Assists) / TotalChances;
+    /// <summary>
+    /// Null when she had no chance all season — rendered as "—", sorted last. Computed
+    /// over the summed chances rather than averaged from the games': two .500 games over
+    /// two and ten chances is .667, and averaging them would say .500.
+    /// </summary>
+    public double? FieldingPercentage => FieldingChances.Percentage(Putouts, Assists, Errors);
 }

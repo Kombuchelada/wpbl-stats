@@ -253,6 +253,18 @@ Reading notes, all verified against both games' lists:
   `"Foxx, Maggie"` to the boxscore's `"Maggie Fox"` (caveat 17), which is a guess. The rows
   are archived and ingested either way.
 - `strike_zone_decision`, which the JS renderer declares, has not appeared.
+- **There is no fielding in the tracking feed, and no way to join one to it.** Checked
+  2026-08-16 against the full archived 384-activity list while adding fielding to the
+  player pages (issue #127), because the ticket asked whether the two tracked games might
+  carry richer fielding than their box scores. They do not: all 34 keys are pitch or
+  batted-ball measurement plus pitcher and batter identity. No activity names a fielder,
+  carries a position, or holds a key that would reach one — `play_id` is a TrackMan uuid
+  that joins to nothing in `plays[]` (above). The nearest thing to defence here is
+  `hit_type` with `distance`/`horizontal_angle_deg`, which locates roughly where a ball
+  went and never who fielded it. **The official box score's `fielding` sub-object is the
+  only fielding the provider publishes anywhere** — see caveats 37 and 38 for its shape.
+  Worth recording as a negative result: the question is a natural one and answering it
+  again costs a full pass over both games' lists.
 
 **The 200 cap is a property of the boxscore embed, not of the data.**
 
