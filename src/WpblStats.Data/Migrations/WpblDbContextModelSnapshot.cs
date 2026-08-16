@@ -34,13 +34,28 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("AtBats")
                         .HasColumnType("integer");
 
+                    b.Property<int>("CaughtStealing")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Doubles")
+                        .HasColumnType("integer");
+
                     b.Property<int>("EntryOrder")
                         .HasColumnType("integer");
 
                     b.Property<int>("GameId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("HitByPitch")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HitIntoDoublePlays")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Hits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HomeRuns")
                         .HasColumnType("integer");
 
                     b.Property<int>("LineupSpot")
@@ -59,10 +74,22 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("RunsBattedIn")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SacrificeFlies")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SacrificeHits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StolenBases")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Strikeouts")
                         .HasColumnType("integer");
 
                     b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Triples")
                         .HasColumnType("integer");
 
                     b.Property<int>("Walks")
@@ -479,13 +506,22 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("AppearanceOrder")
                         .HasColumnType("integer");
 
+                    b.Property<int>("BattersFaced")
+                        .HasColumnType("integer");
+
                     b.Property<int>("EarnedRuns")
                         .HasColumnType("integer");
 
                     b.Property<int>("GameId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("HitByPitch")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Hits")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HomeRuns")
                         .HasColumnType("integer");
 
                     b.Property<string>("InningsPitched")

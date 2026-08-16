@@ -54,6 +54,19 @@ public static class Display
     /// </summary>
     public const int CrestPixels = 96;
 
+    /// <summary>
+    /// The scoreboard plate's inline style: the club's league-published primary colour
+    /// (api-recon caveat 35) as a custom property, which is data off the team record and
+    /// not a stylesheet value. Only a strict <c>#rrggbb</c> is let into a style attribute
+    /// — the field is the league's and open — and null (no attribute at all) leaves the
+    /// shared <c>--crest-bg</c> fallback in charge.
+    /// </summary>
+    public static string? TeamPlate(Team? team) =>
+        team is { PrimaryColor: { Length: 7 } color } && color[0] == '#'
+            && color.Skip(1).All(Uri.IsHexDigit)
+            ? $"--team-plate: {color}"
+            : null;
+
     // Every player name the site renders comes through here — headings, tables, page titles
     // and OG tags alike — which is what makes both naming authorities below total.
     //
@@ -119,6 +132,14 @@ public static class Display
     public static string StartLabel(DateTimeOffset? scheduledStart) =>
         scheduledStart?.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
             ?? "TBD";
+
+    /// <summary>
+    /// A fielding position as a scorecard prints it — "p/cf" reads P/CF. The provider
+    /// sends them lowercase and <see cref="BattingLine.Position"/> keeps that string
+    /// verbatim, so the casing is applied here where it is read rather than where it is
+    /// stored. Invariant: these are abbreviations, not words in anybody's locale.
+    /// </summary>
+    public static string PositionLabel(string position) => position.ToUpperInvariant();
 
     public static string HalfInningLabel(InningHalf half, int inning) =>
         $"{(half == InningHalf.Top ? "Top" : "Bottom")} {Ordinal(inning)}";

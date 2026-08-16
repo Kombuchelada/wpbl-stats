@@ -17,11 +17,12 @@ public class IngestedSnapshot
     /// cheaper to re-derive in place than to replay a season of objects for.
     /// </summary>
     /// <remarks>
-    /// 2 — the league's team records grew a logo (issue #74). Their snapshots are
-    /// already ledgered and the league republishes that collection rarely, so without the
-    /// bump the new column would stay empty until they next touched a team.
+    /// 3 — a boxscore line grew the categories the parser already read and the domain
+    /// dropped: batting 2B/3B/HR/HBP/SB/CS/SF/SH/GIDP, pitching BF/HBP/HR (issue #137).
+    /// Every game of the season is already ledgered, so without the bump the new columns
+    /// would read 0 on every game played so far and fill in only from the next snapshot.
     /// </remarks>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int Id { get; set; }
 

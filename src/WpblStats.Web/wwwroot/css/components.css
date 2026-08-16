@@ -293,6 +293,87 @@
         margin-inline-start: var(--space-xs);
     }
 
+    /* The score, above the box score that explains it. This is the one number on the
+       page a reader may have come for, so the two totals face off at headline size —
+       display face, print numerals — with each club's mark above its total and its
+       name beneath, the shape a fixture card gives a result. The band of raised
+       surface is what ends the header: everything on it is the game's headline,
+       everything after it is the record. Centered, the one thing on a left-aligned
+       page that is — the deviation is what makes it read as the headline rather
+       than another context line. */
+    .scoreboard {
+        background: var(--surface-alt);
+        margin-block: var(--space-md);
+        padding: var(--space-md);
+        text-align: center;
+    }
+
+    .scoreboard ul {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        list-style: none;
+        margin: 0 auto;
+        padding: 0;
+        width: fit-content;
+    }
+
+    /* Mark, total, name down one centered column a side; the hairline is the seam
+       between the two clubs, not a box around either. */
+    .scoreboard li {
+        display: grid;
+        gap: var(--space-xs);
+        justify-items: center;
+        padding-inline: var(--space-lg);
+    }
+
+    .scoreboard li + li {
+        border-inline-start: 1px solid var(--border);
+    }
+
+    /* The club's mark on the disc the league itself draws behind it: the plate takes
+       the club's published primary (api-recon caveat 35) from a custom property the
+       markup sets per side as data — never a stylesheet value — and every published
+       primary is dark, which is what lets the two white-ink marks read in both
+       palettes. --crest-bg stays in charge for a club with no colour on record. */
+    .scoreboard .crest {
+        background: var(--team-plate, var(--crest-bg));
+        block-size: 3rem;
+        padding: var(--space-xs);
+    }
+
+    .scoreboard img.crest {
+        border-radius: 50%;
+        inline-size: 3rem;
+    }
+
+    .scoreboard .crest-empty {
+        min-inline-size: 3rem;
+    }
+
+    .scoreboard strong {
+        font-family: var(--font-display);
+        font-size: var(--text-h1);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+    }
+
+    /* Where the game got to, under the score — meta about the result, at the weight
+       of the game's other context lines. */
+    .scoreboard p {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin: var(--space-xs) 0 0;
+    }
+
+    /* The game's context gathered onto one quiet line under the scoreboard — the
+       start, the stadium, its capacity — where a stack of one-fact paragraphs above
+       the score zigzagged the eye on its way to the tables. */
+    .gamehead-meta {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin: var(--space-xs) 0 0;
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */
