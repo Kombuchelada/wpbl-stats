@@ -114,10 +114,7 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
             ["2026-08-02 23:30 UTC", "at Boston Hunters", "2B", "4", "0", "4", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.Table(html, "data-fielding-log")));
 
-        // The provenance note the table points at, and the legend entry that keeps the
-        // fielding SBA from being read as batting's SB.
-        Assert.Contains("data-season-fielding-source", html);
-        Assert.Contains("taken from the official box score", html);
+        // The legend entry that keeps the fielding SBA from being read as batting's SB.
         Assert.Contains("Stolen bases allowed while she was in the battery", html);
     }
 

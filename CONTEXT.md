@@ -119,8 +119,7 @@ rather than rebuilt (see **Standings**). Everything else about it follows from t
 There is nothing for **Reconciliation** to prove, so no fielding line is ever a **Withheld
 line**; a **Quarantine** does not reach it, because what quarantine doubts is our own
 reconstruction and this is not one; and it is not a **Stat family**, so it has no
-leaderboard and no **Family hue**. The site says so under the table rather than leaving a
-reader to notice that her fielding counts a game her batting does not.
+leaderboard and no **Family hue**.
 _Avoid_: defence, defensive stats, third family, derived fielding
 
 **Qualified player**:

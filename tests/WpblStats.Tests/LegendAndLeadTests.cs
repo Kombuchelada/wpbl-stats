@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -44,6 +45,34 @@ public sealed class LegendAndLeadTests(PostgresFixture postgres)
             var html = await site.GetPageAsync(path);
             Assert.Contains("data-stat-legend", html);
             Assert.Contains(definition, html);
+        }
+    }
+
+    /// <summary>
+    /// The player-page legend is built from the tables the page actually shows (#127), so
+    /// this holds the other direction of that bargain: every abbreviation those tables
+    /// put in a column header is defined below them. Checked on a fielder's page and a
+    /// pitcher's, whose tables differ. Date and Opponent are the game logs' two
+    /// plain-word columns — not abbreviations, so not the legend's to define.
+    /// </summary>
+    [Fact]
+    public async Task PlayerPageLegend_DefinesEveryColumnItsTablesShow()
+    {
+        await using var site = await StartWithBothFinalsAsync(postgres);
+
+        foreach (var playerId in new[] { BenitesId, WhitmoreId })
+        {
+            var html = await site.GetPageAsync($"/players/{playerId}");
+            var defined = Regex.Matches(html, """<dt>(?:<strong>)?([^<]+)""")
+                .Select(m => m.Groups[1].Value)
+                .ToHashSet();
+            var headers = Regex.Matches(html, """<th scope="col"[^>]*>([^<]+)</th>""")
+                .Select(m => m.Groups[1].Value)
+                .Where(h => h is not ("Date" or "Opponent"))
+                .Distinct();
+
+            Assert.All(headers, h =>
+                Assert.True(defined.Contains(h), $"/players/{playerId}: '{h}' has no legend entry"));
         }
     }
 
