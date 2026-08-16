@@ -339,6 +339,86 @@
         margin: 0;
     }
 
+    /* Candidate scoreboard treatments, rendered beside the shipped inline form on
+       /styleguide while the headline's shape is under churn. Promote the winner onto
+       the box score page and delete the losers in the same commit. */
+
+    /* Stacked: one club a row, totals down a right-hand column the way every score
+       app sets them — the eye compares two figures in a column, not across a line. */
+    .scoreboard-stacked {
+        margin-block: var(--space-md);
+        width: fit-content;
+    }
+
+    .scoreboard-stacked ul {
+        display: grid;
+        gap: var(--space-2xs) var(--space-lg);
+        grid-template-columns: auto max-content;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* The list item dissolves into the grid so name and total land in their own
+       columns; the pair stays one item to a screen reader either way. */
+    .scoreboard-stacked li {
+        display: contents;
+    }
+
+    .scoreboard-stacked strong {
+        font-family: var(--font-display);
+        font-size: var(--text-h2);
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+        text-align: end;
+    }
+
+    .scoreboard-stacked p {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin: var(--space-2xs) 0 0;
+    }
+
+    /* Matchup: the two totals face off at headline size with the clubs named
+       beneath, the shape a fixture card gives a result. Centered, unlike everything
+       else on the page — that is the deviation to judge it on. */
+    .scoreboard-matchup {
+        margin-block: var(--space-md);
+        text-align: center;
+    }
+
+    .scoreboard-matchup ul {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        list-style: none;
+        margin: 0 auto;
+        padding: 0;
+        width: fit-content;
+    }
+
+    .scoreboard-matchup li {
+        display: grid;
+        gap: var(--space-2xs);
+        padding-inline: var(--space-lg);
+    }
+
+    .scoreboard-matchup li + li {
+        border-inline-start: 1px solid var(--border);
+    }
+
+    .scoreboard-matchup strong {
+        font-family: var(--font-display);
+        font-size: var(--text-h1);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+    }
+
+    .scoreboard-matchup p {
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        margin: var(--space-xs) 0 0;
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */
