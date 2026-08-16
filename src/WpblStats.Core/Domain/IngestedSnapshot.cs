@@ -21,8 +21,14 @@ public class IngestedSnapshot
     /// dropped: batting 2B/3B/HR/HBP/SB/CS/SF/SH/GIDP, pitching BF/HBP/HR (issue #137).
     /// Every game of the season is already ledgered, so without the bump the new columns
     /// would read 0 on every game played so far and fill in only from the next snapshot.
+    /// <para>
+    /// 4 — fielding lines, which the parser did not read at all: the boxscore's
+    /// <c>fielding</c> sub-object was dropped at the wire type (issue #127). Unlike 3 this
+    /// is a whole table rather than columns on one, so without the bump every game played
+    /// so far would have no fielding row at all rather than a zeroed one.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public int Id { get; set; }
 

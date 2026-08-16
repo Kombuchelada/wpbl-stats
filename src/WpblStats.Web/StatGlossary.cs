@@ -36,6 +36,18 @@ public static class StatGlossary
         ["ERA"] = "Earned run average, per nine innings",
         ["WHIP"] = "Walks plus hits per inning pitched",
         ["K/BB"] = "Strikeout-to-walk ratio",
+        ["Pos"] = "Fielding position; on a season line, every position played, most games first",
+        ["TC"] = "Total chances (putouts plus assists plus errors)",
+        ["PO"] = "Putouts",
+        ["A"] = "Assists",
+        ["DP"] = "Double plays she took part in",
+        ["FLD%"] = "Fielding percentage — putouts plus assists, over total chances",
+        // Deliberately not "SB"/"CS": those are the batting pair, and on a player page
+        // both legends are read side by side. The provider charges each of these to the
+        // catcher and the pitcher alike, so neither is a statement about the catcher.
+        ["SBA"] = "Stolen bases allowed while she was in the battery",
+        ["CSB"] = "Runners caught stealing while she was in the battery",
+        ["PB"] = "Passed balls",
     };
 
     public static string Define(string abbreviation) =>

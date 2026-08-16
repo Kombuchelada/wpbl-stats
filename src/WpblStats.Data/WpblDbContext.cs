@@ -13,6 +13,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<Linescore> Linescores => Set<Linescore>();
     public DbSet<BattingLine> BattingLines => Set<BattingLine>();
     public DbSet<PitchingLine> PitchingLines => Set<PitchingLine>();
+    public DbSet<FieldingLine> FieldingLines => Set<FieldingLine>();
     public DbSet<Play> Plays => Set<Play>();
     public DbSet<Pitch> Pitches => Set<Pitch>();
     public DbSet<TrackingActivity> TrackingActivities => Set<TrackingActivity>();
@@ -20,6 +21,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<DerivedPitchingLine> DerivedPitchingLines => Set<DerivedPitchingLine>();
     public DbSet<SeasonBattingLine> SeasonBattingLines => Set<SeasonBattingLine>();
     public DbSet<SeasonPitchingLine> SeasonPitchingLines => Set<SeasonPitchingLine>();
+    public DbSet<SeasonFieldingLine> SeasonFieldingLines => Set<SeasonFieldingLine>();
     public DbSet<StandingsRow> StandingsRows => Set<StandingsRow>();
     public DbSet<DataVersion> DataVersions => Set<DataVersion>();
     public DbSet<IngestedSnapshot> IngestedSnapshots => Set<IngestedSnapshot>();
@@ -91,6 +93,15 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
             line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
         });
 
+        modelBuilder.Entity<FieldingLine>(line =>
+        {
+            line.HasIndex(l => new { l.GameId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
         modelBuilder.Entity<Play>(play =>
         {
             play.HasIndex(p => new { p.GameId, p.Sequence }).IsUnique();
@@ -128,6 +139,15 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
         });
 
         modelBuilder.Entity<SeasonPitchingLine>(line =>
+        {
+            line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<SeasonFieldingLine>(line =>
         {
             line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
             line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);

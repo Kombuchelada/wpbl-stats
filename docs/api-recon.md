@@ -77,10 +77,13 @@ is Presto's, `fetched_at` is the proxy's. Both matter for reconciliation.
 - **`totals`** — `runs`, `hits`, `errors`, `left_on_base`, plus three stat groups:
   - `batting`: `ab bb cs double triple hr rbi sb sh sf so kl gdp hbp ibb hitdp hittp fly ground picked r h`
   - `pitching`: `ip bf pitches strikes er r h bb so kl hr double triple bk wp hbp ibb sfa sha fly ground gdp picked`
-  - `fielding`: `po a e pb sba ci indp`
+  - `fielding`: `po a e pb sba ci indp` — **the totals set, which is not the player set**;
+    a player's carries `csb` and never `ci`. See caveat 37.
 - **`players[]`** — `id`, `name`, `short_name`, `uniform`, `position`, `spot` (lineup slot),
   `bats`, `throws`, and `hitting` / `pitching` / `fielding` sub-objects. Rate stats
   (`obp`, `slg`, `ops`) arrive **precomputed as strings**; all counting stats are strings too.
+  The `fielding` sub-object is `po a e` always plus `indp sba csb pb` when non-zero, and
+  three of those seven do not sum to the team total — caveats 37 and 38.
 - **`plays[]`** — 108 for the sample game. Each: `inning`, `half`, `team_id`, `sequence`,
   `batter_name`, `pitcher_name`, `outs`, base state, `narrative`, `event_type`, `is_hit`,
   `is_scoring_play`, `runs_scored`, `pitch_sequence` (e.g. `"FP"`), `pitch_events[]`,
@@ -1097,6 +1100,45 @@ turns up a new one, record it here — code comments cite these items by name.
     rendered (`Display.PositionLabel`). Two consequences: the field is not a code from a
     closed set and must not be parsed as one, and anything matching on it — a filter, a
     lookup of pitchers — has to allow for the slash rather than compare the whole string.
+
+37. **The per-player `fielding` group omits zeros for four of its keys but not the other
+    three, and its key set is not the one the team totals use.** Found 2026-08-16 while
+    adding fielding to the player pages (issue #127). `po`, `a` and `e` are present on
+    every one of the 532 carded players in the archive, zero or not — unlike `hitting`
+    and `pitching`, which drop a zero like everything else in this payload (caveat 8).
+    The other four (`indp`, `sba`, `csb`, `pb`) appear **only when non-zero**, so their
+    absence is a zero and never a "not applicable". Two further asymmetries:
+
+    - **`csb` is a player key and `ci` is a totals key.** This document's own list at
+      § "Boxscore payload" is the *totals* set — `po a e pb sba ci indp` — and it is not
+      the player set. `csb` (runners caught stealing) appears on players and was missing
+      from that list; `ci` (catcher's interference) is declared on all 44 team totals in
+      the archive and has never once been non-zero, or even present, on a player. Both
+      are stored; only `ci` is rendered nowhere.
+    - **Every carded player gets a block, a designated hitter included** — hers is
+      `{"a":"0","e":"0","po":"0"}`. The entries with no block at all are the id-less
+      bench names, which carry no `hitting` or `pitching` either and are dropped before
+      this is read (caveat 9). So an absent block has never yet meant "she did not take
+      the field"; it means the provider said nothing about a player it did not identify.
+
+38. **Three fielding stats are charged to every player involved, so they do not sum to
+    the team total.** Same pass as 37, and the one that will bite whoever writes a team
+    fielding line. `po`, `a`, `e` and `pb` add up exactly — verified across all 44
+    team-games in the archive, zero drift. `indp`, `sba` and `csb` do not, and they are
+    not meant to:
+
+    - `indp` is *participation* in a double play. In `qk2oug9ikob2a1hl` one double play is
+      charged to all three fielders who touched the ball (2b, ss, 1b at 1 each) against a
+      team total of `1`. Across the archive the players' sums exceed the totals by 55.
+    - `sba` is charged to the catcher **and** the pitcher of record for the same steal, so
+      it is not a statement about the catcher. The same game shows four team-total steals
+      against eight on the players' lines; the archive-wide drift is +71. `csb` behaves
+      identically (+5).
+
+    A player's own season sums correctly for all seven — she is charged once per event she
+    was in. It is only the sum *across a team's players within a game* that double-counts,
+    which is why `SeasonAggregator` sums them per player and nothing anywhere sums them per
+    team.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

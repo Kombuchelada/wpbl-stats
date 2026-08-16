@@ -82,9 +82,14 @@
    like every other disclosure on this page, and the other two are one sentence about the
    whole page which only renders when nothing was withheld: a reader never meets a
    disclosure and a denial of it stacked. *@
-@if (_seasonBatting is null && _seasonPitching is null
+@if (_seasonBatting is null && _seasonPitching is null && _seasonFielding is null
      && _battingWithheld.Count == 0 && _pitchingWithheld.Count == 0)
 {
+    @* The fielding half of this sentence is now nearly always a table instead (#127):
+       a player who only took the field has a season fielding line, so the gate above
+       passes her over. What is left for it is the player whose appearances are all in
+       games the season does not count yet — one still being played, one the provider has
+       not called final. That is still "appeared", and still not something to show. *@
     <p data-player-no-stats="@(_appeared ? "fielding" : "none")">
         @(_appeared
             ? "No stats yet — she has appeared only in the field, or her games await reconciliation."
@@ -267,26 +272,136 @@
     </StatTable>
 }
 
-@if (_seasonBatting is not null || _seasonPitching is not null)
+@* Fielding sits outside the batting/pitching axis rather than beside it as a third stat
+   family (CONTEXT.md, "Fielding line"). It carries no family hue — ADR-0004 reserves that
+   as a deliberate act, not a drift — so the heading and the table are bare elements and
+   take the house style, which is what element-first is for. It has no withheld note
+   either: nothing here was ever ours to prove. *@
+@if (_seasonFielding is { } fielding)
 {
-    <StatLegend Keys="LegendKeys" ShowLeagueLead="true" />
+    <h2>Season fielding</h2>
+    <StatTable Label="Season fielding">
+        <table data-season-fielding aria-describedby="season-fielding-source">
+            <thead>
+                <tr>
+                    <th scope="col" class="text">Pos</th><th scope="col">G</th><th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th>
+                    <th scope="col">DP</th><th scope="col">FLD%</th><th scope="col">SBA</th><th scope="col">CSB</th><th scope="col">PB</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="text">@Display.PositionLabel(fielding.Positions)</td>
+                    <td>@fielding.Games</td>
+                    <td>@fielding.TotalChances</td>
+                    <td>@fielding.Putouts</td>
+                    <td>@fielding.Assists</td>
+                    <td>@fielding.Errors</td>
+                    <td>@fielding.DoublePlays</td>
+                    <td>@Display.Rate3(fielding.FieldingPercentage)</td>
+                    <td>@fielding.StolenBasesAllowed</td>
+                    <td>@fielding.CaughtStealingBy</td>
+                    <td>@fielding.PassedBalls</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    @* Always, not only when something was withheld. It is a provenance statement first —
+       this is the one season line on the page the site did not rebuild — and it happens
+       to answer the reader who noticed that the games here outnumber the games above. *@
+    <p id="season-fielding-source" class="table-note" data-season-fielding-source>
+        The league's own fielding figures, taken from the official box score rather than
+        rebuilt from the play-by-play, so no game is withheld from them.
+    </p>
+
+    <h2>Fielding game log</h2>
+    <StatTable Label="Fielding game log">
+        <table data-fielding-log>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col" class="text">Pos</th>
+                    <th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th><th scope="col">DP</th>
+                </tr>
+            </thead>
+            <tbody>
+                @* Its own row hook, not the two logs' shared data-log-game-id. That one has
+                   always meant "a game she has a line of ours for", and tests lean on its
+                   absence to prove a game was withheld — a fielding row is present in
+                   exactly the games those rows are missing from, so sharing the hook would
+                   quietly retire the assertion rather than answer it. *@
+                @foreach (var line in _fieldingLog)
+                {
+                    <tr data-fielding-log-game-id="@line.Game!.ProviderId">
+                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
+                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td class="text">@Display.PositionLabel(line.Position)</td>
+                        <td>@line.TotalChances</td>
+                        <td>@line.Putouts</td>
+                        <td>@line.Assists</td>
+                        <td>@line.Errors</td>
+                        <td>@line.DoublePlays</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
+}
+
+@if (_seasonBatting is not null || _seasonPitching is not null || _seasonFielding is not null)
+{
+    <StatLegend Keys="LegendKeys" ShowLeagueLead="ShowsLeagueLead" />
 }
 
 @code {
     [Parameter] public required string PlayerId { get; set; }
 
-    private static readonly IReadOnlyList<string> LegendKeys =
-    [
-        "G", "PA", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB", "CS",
-        "AVG", "OBP", "SLG", "OPS", "IP", "ER", "ERA", "WHIP",
-    ];
+    private static readonly IReadOnlyList<string> BattingLegendKeys =
+        ["PA", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB", "CS", "AVG", "OBP", "SLG", "OPS"];
+
+    private static readonly IReadOnlyList<string> PitchingLegendKeys =
+        ["IP", "H", "R", "ER", "BB", "SO", "ERA", "WHIP"];
+
+    private static readonly IReadOnlyList<string> FieldingLegendKeys =
+        ["Pos", "TC", "PO", "A", "E", "DP", "FLD%", "SBA", "CSB", "PB"];
+
+    /// <summary>
+    /// The abbreviations this page actually used, in table order. Built per render rather
+    /// than fixed: fielding brought a second meaning for a stolen base to the same page,
+    /// and a legend defining columns no table here shows is how the two would be read as
+    /// one vocabulary. "G" leads because every family's table opens with it.
+    /// </summary>
+    private IReadOnlyList<string> LegendKeys =>
+        ((List<string>)
+        [
+            "G",
+            .. _seasonBatting is not null ? BattingLegendKeys : [],
+            .. _seasonPitching is not null ? PitchingLegendKeys : [],
+            .. _seasonFielding is not null ? FieldingLegendKeys : [],
+        ])
+        // H, R, BB and SO are a batting column and a pitching column both; the two-way
+        // player is the reason this is deduplicated rather than partitioned.
+        .Distinct().ToList();
+
+    /// <summary>
+    /// Whether anything on this page is bolded for a league lead. Fielding is not ranked —
+    /// it has no leaderboard (CONTEXT.md, "Fielding line") — so a page showing only her
+    /// fielding must not promise a convention it never applies.
+    /// </summary>
+    private bool ShowsLeagueLead => _seasonBatting is not null || _seasonPitching is not null;
 
     private Player? _player;
     private SeasonBattingLine? _seasonBatting;
     private SeasonPitchingLine? _seasonPitching;
+    private SeasonFieldingLine? _seasonFielding;
     private LeagueLeads? _leads;
     private IReadOnlyList<DerivedBattingLine> _battingLog = [];
     private IReadOnlyList<DerivedPitchingLine> _pitchingLog = [];
+
+    /// <summary>
+    /// The official per-game fielding lines, not derived ones — there are none, and there
+    /// is no reconciliation to interleave a withheld row into (see <c>FieldingLine</c>).
+    /// </summary>
+    private IReadOnlyList<FieldingLine> _fieldingLog = [];
 
     /// <summary>
     /// The games each season line is short — she has an official line for them and we
@@ -347,12 +462,21 @@
             .Include(l => l.Team)
             .Where(l => l.PlayerId == _player.Id)
             .ToListAsync();
+        var fieldingLines = await Db.SeasonFieldingLines.AsNoTracking()
+            .Include(l => l.Team)
+            .Where(l => l.PlayerId == _player.Id)
+            .ToListAsync();
+        // Fielding counts toward which season is "hers" like the other two: a player who
+        // only ever took the field has no other line to date the page from, and leaving
+        // her out here would find her season 0 and show her nothing.
         var latestSeasonId = battingLines.Select(l => l.SeasonId)
             .Concat(pitchingLines.Select(l => l.SeasonId))
+            .Concat(fieldingLines.Select(l => l.SeasonId))
             .DefaultIfEmpty(0)
             .Max();
         _seasonBatting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _seasonPitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
+        _seasonFielding = fieldingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId);
 
         _battingLog = await Db.DerivedBattingLines.AsNoTracking()
@@ -367,6 +491,22 @@
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
+
+        // The official lines, and every one of them: unlike the two logs above there is no
+        // withheld counterpart to interleave, because none of this was derived.
+        _fieldingLog = await Db.FieldingLines.AsNoTracking()
+            .Include(l => l.Game!.HomeTeam)
+            .Include(l => l.Game!.AwayTeam)
+            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId
+                && l.Game!.CountsInStandings)
+            .OrderBy(l => l.Game!.ScheduledStart)
+            .ToListAsync();
+
+        // The season total is built only from final games (SeasonAggregator), so the log
+        // under it has to agree — an official fielding row exists from a game's first
+        // in-progress snapshot, and a log row the total does not count would read as an
+        // arithmetic error.
+        _fieldingLog = _fieldingLog.Where(l => GameStatus.IsFinal(l.Game!.Status)).ToList();
 
         // A player whose every appearance in a family was withheld has no season line to
         // take the season from — and she is exactly the player this has to answer for
@@ -405,17 +545,24 @@
     private readonly record struct Appearance(int SeasonId, bool Counted);
 
     /// <summary>
-    /// Every game she is on an official box-score line of either kind in. Official lines
+    /// Every game she is on an official box-score line of any kind in. Official lines
     /// rather than derived ones on purpose: the player this answers for is the one whose
     /// derived line was withheld, so asking what we rebuilt would say no every time it
     /// mattered. <c>Counted</c> is <see cref="WithheldLines"/>' own predicate, evaluated
     /// here because a status is a string the provider writes and not a database concept.
+    /// <para>
+    /// A fielding line counts as an appearance too. It is only reached when nothing
+    /// rendered, which for a fielder means her games are not final yet — and telling a
+    /// woman who has taken the field that she is on no line the site holds would be a
+    /// plain untruth about a row the site is holding.
+    /// </para>
     /// </summary>
     private async Task<IReadOnlyList<Appearance>> AppearancesAsync(int playerId)
     {
         var games = await Db.Games.AsNoTracking()
             .Where(g => Db.BattingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
-                || Db.PitchingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id))
+                || Db.PitchingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
+                || Db.FieldingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id))
             .Select(g => new { g.SeasonId, g.Status, g.CountsInStandings })
             .ToListAsync();
 

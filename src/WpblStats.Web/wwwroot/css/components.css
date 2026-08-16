@@ -252,8 +252,14 @@
     /* What a table is short, said under the table it is short on (CONTEXT.md,
        "Withheld line"). Meta about the numbers rather than one of them, so it reads
        at the credit line's weight — the data above stays the loudest thing on the
-       page even when it is incomplete. */
-    .withheld-note {
+       page even when it is incomplete.
+
+       .table-note is the same treatment for a note under a table that is *not* about
+       a withheld line — the season fielding table saying whose figures those are
+       (CONTEXT.md, "Fielding line"). Two names because they are two claims; one rule
+       because they sit in the same place and carry the same weight. */
+    .withheld-note,
+    .table-note {
         color: var(--text-muted);
         font-size: var(--text-sm);
         margin-block-start: calc(var(--space-xs) * -1);

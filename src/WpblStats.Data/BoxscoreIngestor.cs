@@ -76,9 +76,11 @@ public sealed class BoxscoreIngestor(
             .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
         var pitchingLines = await db.PitchingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
             .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
+        var fieldingLines = await db.FieldingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
+            .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
 
-        UpsertTeam(game, ResolveTeam(game, payload.AwayTeam.TeamId, "Boxscore team"), payload.AwayTeam, players, linescores, battingLines, pitchingLines);
-        UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines);
+        UpsertTeam(game, ResolveTeam(game, payload.AwayTeam.TeamId, "Boxscore team"), payload.AwayTeam, players, linescores, battingLines, pitchingLines, fieldingLines);
+        UpsertTeam(game, ResolveTeam(game, payload.HomeTeam.TeamId, "Boxscore team"), payload.HomeTeam, players, linescores, battingLines, pitchingLines, fieldingLines);
         await UpsertPlaysAsync(game, payload, cancellationToken);
         await UpsertTrackingActivitiesAsync(
             game, payload.TrackingActivities, snapshotKey, cancellationToken);
@@ -87,6 +89,7 @@ public sealed class BoxscoreIngestor(
         // Lines the newest snapshot no longer contains are stale corrections.
         db.BattingLines.RemoveRange(battingLines.Values);
         db.PitchingLines.RemoveRange(pitchingLines.Values);
+        db.FieldingLines.RemoveRange(fieldingLines.Values);
 
         game.BoxscoreUpdatedAt = payload.SourceUpdatedAt ?? game.BoxscoreUpdatedAt;
 
@@ -258,7 +261,8 @@ public sealed class BoxscoreIngestor(
         Dictionary<string, Player> players,
         Dictionary<int, Linescore> linescores,
         Dictionary<string, BattingLine> battingLines,
-        Dictionary<string, PitchingLine> pitchingLines)
+        Dictionary<string, PitchingLine> pitchingLines,
+        Dictionary<string, FieldingLine> fieldingLines)
     {
         // Boxscores carry real franchise names more reliably than the games index does.
         if (TeamNames.ShouldReplace(team.Name, entry.Name))
@@ -271,6 +275,7 @@ public sealed class BoxscoreIngestor(
             var player = UpsertPlayer(players, entryPlayer);
             UpsertBattingLine(game, team, player, entryPlayer, battingLines);
             UpsertPitchingLine(game, team, player, entryPlayer, pitchingLines);
+            UpsertFieldingLine(game, team, player, entryPlayer, fieldingLines);
         }
     }
 
@@ -340,6 +345,39 @@ public sealed class BoxscoreIngestor(
         line.SacrificeFlies = batting.SacrificeFlies;
         line.SacrificeHits = batting.SacrificeHits;
         line.HitIntoDoublePlays = batting.HitIntoDoublePlays;
+    }
+
+    /// <summary>
+    /// The official fielding line, stored as it arrives. There is no derived counterpart
+    /// to reconcile it against and no quarantine to hold it back — see
+    /// <see cref="FieldingLine"/> for why fielding is taken rather than rebuilt.
+    /// </summary>
+    private void UpsertFieldingLine(
+        Game game, Team team, Player player, BoxscorePlayer entry, Dictionary<string, FieldingLine> existing)
+    {
+        // No fielding block at all, which the provider has not yet sent for a carded
+        // player — a designated hitter gets a zeroed one. Distinct from that zeroed line
+        // on purpose: absent is "the provider said nothing", zeroed is "she was out there
+        // and had no chance", and only the second is a fact worth a row.
+        if (entry.Fielding is not { } fielding)
+            return;
+
+        if (!existing.Remove(entry.PlayerId, out var line))
+        {
+            line = new FieldingLine { Game = game, Player = player };
+            db.FieldingLines.Add(line);
+        }
+
+        line.Team = team;
+        line.Position = entry.Position;
+        line.Putouts = fielding.Putouts;
+        line.Assists = fielding.Assists;
+        line.Errors = fielding.Errors;
+        line.DoublePlays = fielding.DoublePlays;
+        line.StolenBasesAllowed = fielding.StolenBasesAllowed;
+        line.CaughtStealingBy = fielding.CaughtStealingBy;
+        line.PassedBalls = fielding.PassedBalls;
+        line.CatcherInterference = fielding.CatcherInterference;
     }
 
     private async Task UpsertPlaysAsync(Game game, BoxscorePayload payload, CancellationToken cancellationToken)
