@@ -441,6 +441,67 @@
         padding: var(--space-md);
     }
 
+    /* The logo-bearing candidates. The clubs are already named under their totals,
+       so the title line goes entirely; on the real page the h1 keeps the fact for
+       screen readers and crawlers from inside .visually-hidden. The marks ride the
+       same dark plate as everywhere else (see .crest above). */
+    .gamehead-marquee-crested,
+    .gamehead-marquee-flanked {
+        margin-block: var(--space-md);
+        text-align: center;
+    }
+
+    /* Crest above total above name, one column a side. */
+    .gamehead-marquee-crested .scoreboard li,
+    .gamehead-band-crested .scoreboard li {
+        gap: var(--space-xs);
+        justify-items: center;
+    }
+
+    .gamehead-marquee-crested .crest,
+    .gamehead-band-crested .crest {
+        block-size: 3rem;
+        inline-size: 3rem;
+    }
+
+    /* Crest and total share the top row, mirrored on the home side so the two
+       marks bookend the score. */
+    .gamehead-marquee-flanked .scoreboard li {
+        align-items: center;
+        gap: var(--space-2xs) var(--space-sm);
+        grid-template-areas: "crest total" "name name";
+        grid-template-columns: auto auto;
+        justify-content: center;
+    }
+
+    .gamehead-marquee-flanked .scoreboard li:last-child {
+        grid-template-areas: "total crest" "name name";
+    }
+
+    .gamehead-marquee-flanked .crest {
+        block-size: 2.25rem;
+        grid-area: crest;
+        inline-size: 2.25rem;
+    }
+
+    .gamehead-marquee-flanked .scoreboard strong {
+        grid-area: total;
+    }
+
+    .gamehead-marquee-flanked .scoreboard li span {
+        grid-area: name;
+    }
+
+    .gamehead-band-crested {
+        margin-block: var(--space-md);
+    }
+
+    .gamehead-band-crested .scoreboard {
+        background: var(--surface-alt);
+        margin-block: var(--space-sm) 0;
+        padding: var(--space-md);
+    }
+
     /* A game's context lines: the stadium the league names, and — before it is played —
        where to buy a ticket or watch. Both are meta about the game rather than part of
        it, so they read at the weight of the status line above them, not the data below. */
