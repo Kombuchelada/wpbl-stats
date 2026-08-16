@@ -320,5 +320,15 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
         Assert.DoesNotContain("data-season-batting", html);
         Assert.DoesNotContain($"data-log-game-id=\"{SfBosGameId}\"", html);
         Assert.Contains($"data-quarantined-game-id=\"{SfBosGameId}\"", await site.GetPageAsync("/quarantine"));
+
+        // Her fielding is not withheld with the rest, and this is the deliberate edge of
+        // the property above (#127). Quarantine doubts our reconstruction of the game; the
+        // fielding line is the provider's own figure, which the box score for this very
+        // game still serves. There is no derivation to have failed and so nothing to hold
+        // back — the same reason /quarantine can print the official numbers it disagrees
+        // with. If this ever needs to become "withhold everything", it is a decision about
+        // taken data, not a bug in this one.
+        Assert.Contains($"data-fielding-log-game-id=\"{SfBosGameId}\"", html);
+        Assert.Contains("data-season-fielding", html);
     }
 }

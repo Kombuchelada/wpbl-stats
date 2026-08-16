@@ -102,9 +102,25 @@ heading and the data is the description, so an entity page carries no orientatio
 _Avoid_: detail page, profile page
 
 **Stat family**:
-One of the two halves every stat on the site belongs to — batting or pitching. The axis
-is permanent: two leaderboards, two kinds of season line, two halves of a player page.
+One of the two halves every *derived* stat on the site belongs to — batting or pitching.
+The axis is permanent: two leaderboards, two kinds of derived line, two family hues, and
+the atom a **Withheld line** is measured in. It is not a shelf for every kind of statistic:
+a **Fielding line** is a third kind of stat and deliberately not a third family, because
+every one of those five things is a consequence of deriving a number, and fielding is
+taken. A page may therefore show three sections while the axis still has two ends.
 _Avoid_: category, side
+
+**Fielding line**:
+One player's fielding in one game, as the official box score reports it — putouts,
+assists, errors, and the four the provider sends only when they happen. It is **taken, not
+derived**: the play narratives name a fielder loosely and often not at all, so a putout
+cannot be rebuilt from them, which makes it the second thing on the site that is taken
+rather than rebuilt (see **Standings**). Everything else about it follows from that.
+There is nothing for **Reconciliation** to prove, so no fielding line is ever a **Withheld
+line**; a **Quarantine** does not reach it, because what quarantine doubts is our own
+reconstruction and this is not one; and it is not a **Stat family**, so it has no
+leaderboard and no **Family hue**.
+_Avoid_: defence, defensive stats, third family, derived fielding
 
 **Qualified player**:
 A player with enough playing time to be ranked on a rate-stat leaderboard — 3.1 plate

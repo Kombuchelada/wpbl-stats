@@ -16,16 +16,30 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
     /// <summary>
     /// Samantha Gutierrez, a substitute in the SF@BOS final: an official batting line of
     /// explicit zeros, no plate appearance in any play, and so no line of ours beside it.
-    /// The control case for #83 — nothing was withheld from her, and the sentence the
-    /// page has always shown her is true.
+    /// She did take the field at third, which since #127 is a table rather than a sentence.
     /// </summary>
     private const string GutierrezId = "0unpm1ekzapebqws";
 
     /// <summary>
-    /// The same final with Gutierrez's <c>hitting</c> block removed, so she is on the card
-    /// and on no stat line at all. The provider does publish players this way — the four
-    /// unidentified names in this very boxscore carry no block either — and it is the one
-    /// state the page can say nothing more about than that there is nothing yet.
+    /// Joely Leguizamon, the SF shortstop: three putouts, two assists and two errors, the
+    /// only line in this final that does not field a perfect 1.000.
+    /// </summary>
+    private const string LeguizamonId = "nkyvasxbczf0o2br";
+
+    /// <summary>
+    /// Beth Greenwood, the BOS catcher: three bases stolen with her behind the plate, and
+    /// the reason the fielding table names them SBA rather than reusing batting's SB.
+    /// </summary>
+    private const string GreenwoodId = "ivkfx1lpe1vhbuq0";
+
+    /// <summary>
+    /// The same final with Gutierrez's <c>hitting</c> <em>and</em> <c>fielding</c> blocks
+    /// removed, so she is on the card and on no stat line at all. The provider does
+    /// publish players this way — the four unidentified names in this very boxscore carry
+    /// no block either — and it is the one state the page can say nothing more about than
+    /// that there is nothing yet. The fielding block went with the hitting one when #127
+    /// taught the parser to read it: a player carrying one is on a line the site holds,
+    /// which is precisely what this fixture exists to be the absence of.
     /// </summary>
     private const string CardedWithoutALineBoxscore = "boxscore-carded-without-a-line.json";
 
@@ -77,6 +91,68 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
         Assert.Contains("data-pitching-log", html);
     }
 
+    /// <summary>
+    /// The fielding half of a player page (#127): a season line and a game log, from the
+    /// official box score rather than from anything the site derived. Gianelloni turned
+    /// four assists at second and touched nothing else, so her chances are all assists and
+    /// she fields a clean 1.000.
+    /// </summary>
+    [Fact]
+    public async Task PlayerPage_ShowsSeasonFieldingAndAFieldingGameLog()
+    {
+        await using var site = await StartWithFinalAsync(postgres);
+
+        var html = await site.GetPageAsync($"/players/{GianelloniId}");
+
+        // Pos G TC PO A E DP FLD% SBA CSB PB
+        Assert.Equal(
+            ["2B", "1", "4", "0", "4", "0", "0", "1.000", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-fielding")));
+
+        // Date Opponent Pos TC PO A E DP
+        Assert.Equal(
+            ["2026-08-02 23:30 UTC", "at Boston Hunters", "2B", "4", "0", "4", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-fielding-log")));
+
+        // The legend entry that keeps the fielding SBA from being read as batting's SB.
+        Assert.Contains("Stolen bases allowed while she was in the battery", html);
+    }
+
+    /// <summary>
+    /// An error costs the percentage, and an empty chance column does not. Leguizamon's
+    /// 3 PO + 2 A over 7 chances is .714 — the one line in this final that is not perfect,
+    /// and the check that the denominator counts errors rather than dropping them.
+    /// </summary>
+    [Fact]
+    public async Task FieldingPercentage_CountsErrorsInTheDenominator()
+    {
+        await using var site = await StartWithFinalAsync(postgres);
+
+        var html = await site.GetPageAsync($"/players/{LeguizamonId}");
+
+        Assert.Equal(
+            ["SS", "1", "7", "3", "2", "2", "0", ".714", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-fielding")));
+    }
+
+    /// <summary>
+    /// The catcher's columns, which are the only reason SBA/CSB/PB are on the table at
+    /// all. Greenwood was behind the plate for three steals; her batting SB on the same
+    /// page is a different number about a different thing, which is why they are not
+    /// spelled the same.
+    /// </summary>
+    [Fact]
+    public async Task ACatchersFieldingLine_CarriesTheBasesStolenOnHer()
+    {
+        await using var site = await StartWithFinalAsync(postgres);
+
+        var html = await site.GetPageAsync($"/players/{GreenwoodId}");
+
+        Assert.Equal(
+            ["C", "1", "4", "4", "0", "0", "0", "1.000", "3", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-fielding")));
+    }
+
     [Fact]
     public async Task LeaderboardAndBoxscore_LinkToPlayerPages()
     {
@@ -100,21 +176,28 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// The control case the three-way empty state must not blur (#83). She appeared, the
-    /// box score says she did nothing at the plate, and the game reconciled exactly — so
-    /// the sentence about the field is true of her and nothing was held back.
+    /// What #83's sentence about the field was standing in for, now that the page can show
+    /// it (#127). She appeared, the box score says she did nothing at the plate, and she
+    /// played third — so instead of being told she fielded, she is shown her fielding: one
+    /// game at 3B with no chance at all, and a fielding percentage of "—" rather than a
+    /// flattering 1.000 over an empty denominator.
     /// </summary>
     [Fact]
-    public async Task APlayerWhoAppearedAndRecordedNothing_IsStillToldSheAppearedOnlyInTheField()
+    public async Task APlayerWhoOnlyTookTheField_IsShownHerFieldingRatherThanToldAboutIt()
     {
         await using var site = await StartWithFinalAsync(postgres);
 
         var html = await site.GetPageAsync($"/players/{GutierrezId}");
 
-        Assert.Contains("data-player-no-stats=\"fielding\"", html);
-        Assert.Contains("she has appeared only in the field", html);
+        Assert.DoesNotContain("data-player-no-stats", html);
+        Assert.DoesNotContain("she has appeared only in the field", html);
         Assert.DoesNotContain("-withheld", html);
         Assert.DoesNotContain("data-season-batting", html);
+
+        // Pos G TC PO A E DP FLD% SBA CSB PB
+        Assert.Equal(
+            ["3B", "1", "0", "0", "0", "0", "0", "—", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-fielding")));
     }
 
     /// <summary>
@@ -135,6 +218,7 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
         Assert.DoesNotContain("appeared only in the field", html);
         Assert.DoesNotContain("await reconciliation", html);
         Assert.DoesNotContain("-withheld", html);
+        Assert.DoesNotContain("data-season-fielding", html);
 
         // The game still reconciles — an all-zero line is worth nothing to a team total —
         // so this is a page with nothing on it rather than one with something held back,

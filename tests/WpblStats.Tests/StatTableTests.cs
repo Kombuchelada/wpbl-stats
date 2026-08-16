@@ -18,7 +18,7 @@ public sealed class StatTableTests(PostgresFixture postgres)
         ("/leaders/batting", 1),
         ("/leaders/pitching", 1),
         ($"/games/{SampleSite.GameId}", 5),      // linescore + batting/pitching per team
-        ($"/players/{SampleSite.GianelloniId}", 2),  // season batting + game log
+        ($"/players/{SampleSite.GianelloniId}", 4),  // season batting + log, season fielding + log
         ($"/teams/{SampleSite.SfTeamId}", 4),    // batting, pitching, roster, schedule
         ("/styleguide", 1),                  // the sample stat table
     ];

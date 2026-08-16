@@ -192,7 +192,8 @@ public sealed class BoxscorePayload
             // block every later snapshot of the game — so it is carried through as a
             // reconciliation problem, and the game quarantines until the id arrives.
             UnidentifiedPlayers = (team.Players ?? [])
-                .Where(p => string.IsNullOrEmpty(p.Id) && (p.Hitting is not null || p.Pitching is not null))
+                .Where(p => string.IsNullOrEmpty(p.Id)
+                    && (p.Hitting is not null || p.Pitching is not null || p.Fielding is not null))
                 .Select(p => p.Name ?? "")
                 .ToList(),
         };
@@ -243,6 +244,20 @@ public sealed class BoxscorePayload
                 BattersFaced = Int(wire.Pitching, "bf"),
                 HitByPitch = Int(wire.Pitching, "hbp"),
                 HomeRuns = Int(wire.Pitching, "hr"),
+            },
+            // Present on most players and absent on the rest, which is the substantive
+            // difference from the two groups above: a null here means she never took the
+            // field, where a zeroed po/a/e means she took it and had no chance.
+            Fielding = wire.Fielding is null ? null : new BoxscoreFieldingLine
+            {
+                Putouts = Int(wire.Fielding, "po"),
+                Assists = Int(wire.Fielding, "a"),
+                Errors = Int(wire.Fielding, "e"),
+                DoublePlays = Int(wire.Fielding, "indp"),
+                StolenBasesAllowed = Int(wire.Fielding, "sba"),
+                CaughtStealingBy = Int(wire.Fielding, "csb"),
+                PassedBalls = Int(wire.Fielding, "pb"),
+                CatcherInterference = Int(wire.Fielding, "ci"),
             },
         };
     }
@@ -374,6 +389,7 @@ public sealed class BoxscorePayload
         [JsonPropertyName("throws")] public string? Throws { get; set; }
         [JsonPropertyName("hitting")] public Dictionary<string, string?>? Hitting { get; set; }
         [JsonPropertyName("pitching")] public Dictionary<string, string?>? Pitching { get; set; }
+        [JsonPropertyName("fielding")] public Dictionary<string, string?>? Fielding { get; set; }
     }
 }
 
@@ -418,6 +434,15 @@ public sealed class BoxscorePlayer
 
     public required BoxscoreBattingLine? Batting { get; init; }
     public required BoxscorePitchingLine? Pitching { get; init; }
+
+    /// <summary>
+    /// Null where the provider sent no <c>fielding</c> block. Every carded player in the
+    /// archive to date has one — a designated hitter included, as all-zero — and the
+    /// entries without are the id-less bench names this type never reaches (api-recon
+    /// caveat 37). Modelled as nullable because the provider may yet omit one, and an
+    /// absent block is not the same claim as a zeroed one.
+    /// </summary>
+    public required BoxscoreFieldingLine? Fielding { get; init; }
 }
 
 /// <summary>
@@ -522,6 +547,32 @@ public sealed class BoxscoreBattingLine
     public required int SacrificeFlies { get; init; }
     public required int SacrificeHits { get; init; }
     public required int HitIntoDoublePlays { get; init; }
+}
+
+/// <summary>
+/// One player's fielding from the boxscore's <c>fielding</c> sub-object. The provider
+/// sends <c>po</c>/<c>a</c>/<c>e</c> always and the rest only when non-zero, so an absent
+/// key is a zero here like everywhere else in this payload.
+/// </summary>
+public sealed class BoxscoreFieldingLine
+{
+    public required int Putouts { get; init; }
+    public required int Assists { get; init; }
+    public required int Errors { get; init; }
+
+    /// <summary>The provider's <c>indp</c> — double plays she took part in.</summary>
+    public required int DoublePlays { get; init; }
+
+    /// <summary>The provider's <c>sba</c> — bases stolen with her in the battery.</summary>
+    public required int StolenBasesAllowed { get; init; }
+
+    /// <summary>The provider's <c>csb</c> — runners caught stealing with her in the battery.</summary>
+    public required int CaughtStealingBy { get; init; }
+
+    public required int PassedBalls { get; init; }
+
+    /// <summary>The provider's <c>ci</c>, which no archived player line has ever carried.</summary>
+    public required int CatcherInterference { get; init; }
 }
 
 public sealed class BoxscorePitchingLine
