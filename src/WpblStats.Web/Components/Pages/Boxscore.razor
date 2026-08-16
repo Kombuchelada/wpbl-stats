@@ -94,7 +94,7 @@ else
             @foreach (var (linescore, team) in sides)
             {
                 <li data-scoreboard-team-id="@team?.ProviderId">
-                    <span>@Display.TeamLabel(team)</span><strong>@linescore.Runs</strong>
+                    <strong>@linescore.Runs</strong><span>@Display.TeamLabel(team)</span>
                 </li>
             }
         </ul>

@@ -54,8 +54,8 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
         // The one fact a reader opens a box score for, said before the linescore that
         // holds it in an R column: both clubs, both totals, and where the game got to.
         var scoreboard = Scoreboard(html);
-        Assert.Equal(["San Francisco Firebells", "11"], ScoreboardTeam(scoreboard, AwayTeamId));
-        Assert.Equal(["Boston Hunters", "3"], ScoreboardTeam(scoreboard, HomeTeamId));
+        Assert.Equal(["11", "San Francisco Firebells"], ScoreboardTeam(scoreboard, AwayTeamId));
+        Assert.Equal(["3", "Boston Hunters"], ScoreboardTeam(scoreboard, HomeTeamId));
         Assert.Contains("Final", scoreboard);
 
         // Above the linescore, which is what makes it the page's headline.
@@ -298,7 +298,7 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
         return match.Value;
     }
 
-    /// <summary>One club's line on the scoreboard: its name, then its run total.</summary>
+    /// <summary>One club's side of the scoreboard: its run total, then its name.</summary>
     private static List<string> ScoreboardTeam(string scoreboard, string teamId)
     {
         var line = Regex.Match(
