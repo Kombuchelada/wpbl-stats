@@ -131,7 +131,34 @@ https://wpblstats.com {
 	# https://wpblstats.com URLs while speaking plain HTTP over the compose network — see
 	# UseForwardedHeaders in the web host. Caddy overwrites both headers rather than
 	# trusting whatever arrived, which is what makes trusting them downstream safe.
-	reverse_proxy web:8080
+	#
+	# Every deploy recreates the one web container, so from the moment the old one stops
+	# until the new one listens there is nothing on the far side of this proxy and every
+	# visitor gets an instant 502. The retry below turns that gap into latency instead:
+	# Caddy keeps redialling the upstream for up to a minute, and the request is served
+	# by the new container the moment it comes up. A backend that is genuinely dead still
+	# errors, once the window closes.
+	#
+	# Not on the deploy that introduces it, though: deploy.sh brings the stack up before
+	# it reloads Caddy, so a deploy carrying a Caddyfile change swaps web while the *old*
+	# config is still serving. The first deploy after this one is the first quiet one.
+	#
+	# 60s because that is what the web healthcheck already allows for boot plus startup
+	# migrations (start_period in the compose file), and because it stays well inside
+	# Cloudflare's ~100s edge timeout — the origin decides the failure mode, not the edge,
+	# which would otherwise answer 524 with nothing we can see. 250ms is Caddy's own
+	# default, written out so the choice is visible rather than inherited.
+	#
+	# THIS LEANS ON MIGRATIONS RUNNING BEFORE THE SERVER LISTENS. Caddy only retries a
+	# request it could not deliver to any upstream — a failed dial — which is what makes
+	# holding POSTs safe here with no retry_match: nothing was sent anywhere, so nothing
+	# can arrive twice. Move migrations after the listen and the gap becomes a live socket
+	# answering slowly or erroring, the retry silently stops covering it, and the 502s
+	# come back without this file changing a line.
+	reverse_proxy web:8080 {
+		lb_try_duration 60s
+		lb_try_interval 250ms
+	}
 }
 
 # www is a canonical redirect, not a second copy of the site: one set of URLs in search

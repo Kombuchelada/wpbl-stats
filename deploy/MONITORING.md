@@ -541,6 +541,12 @@ was restarted at 05:58:10 and the monitor logged **up at 06:03:00 with `200 OK`*
 later. **Both emails arrived.** Both halves matter: an alert that never clears is one
 people learn to ignore.
 
+Expect a different *string* if this drill is re-run: since #139, Caddy holds a request
+whose upstream refuses the dial for up to 60s before giving up (deploy/Caddyfile, the
+apex `reverse_proxy`), which is longer than UptimeRobot's own request timeout. A stopped
+web container should therefore log down as a timeout rather than `502 Bad Gateway`. The
+detection is unchanged and so is the latency above; only the recorded reason moves.
+
 Delivery is the half only an inbox can confirm, and it is worth confirming rather than
 inferring, because the API is misleading here: the alert contact reports `status: 1`,
 which in UptimeRobot's own documentation for alert contacts means *paused*. It is not —
