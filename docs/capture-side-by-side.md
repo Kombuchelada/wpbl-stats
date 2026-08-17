@@ -207,10 +207,16 @@ four `boxscore_updated` (08-05, 08-06, 08-08) and one `status_changed` (08-09), 
 `8alsgvzc90ypwphl`, all inside the five-day-window gap described above.
 
 Five frames that exist in exactly one place, and that place is a laptop with an encrypted
-home directory, is the shape this whole project exists to avoid. Folding them into the
-Archive is [#123](https://github.com/Kombuchelada/wpbl-stats/issues/123) — a separate
-decision, because hand-writing keys into the canonical bucket
-is not a thing to do in passing.
+home directory, is the shape this whole project exists to avoid. The decision on what to do
+about it — [#123](https://github.com/Kombuchelada/wpbl-stats/issues/123) — was made on
+2026-08-17: **record and leave**, not fold in. The five carry nothing downstream needs (the
+corrected body reaches the Archive by REST regardless), and hand-writing keys into the
+canonical bucket would spend a larger property — "the Archive is what Capture wrote" — than
+five frames are worth. They are declared a known, dated gap in
+[ADR-0008](adr/0008-a-recorded-gap-beats-hand-writing-the-archive.md) and are discoverable
+from the game itself in `docs/api-recon.md` caveat 32. The consequence for this directory is
+the one already stated above with new weight: it is **frozen and not to be deleted**, because
+it is now the sole witness to those five frames.
 
 ### Where the run deviated from what #52 asked for
 
