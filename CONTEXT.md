@@ -231,6 +231,25 @@ incident.
 _Avoid_: backup (for anything to do with the Archive), snapshot (that is one captured
 response)
 
+**Homelab-only**:
+Of data, that its only durable home is Homelab — the site's traffic history once the
+origin rolls it off, the frozen working copy that witnesses the Archive's one recorded
+gap. The category is a place rather than a list: one directory on Homelab is the
+contract, and whether a thing is covered by the Vault is answered by looking in it.
+The corollary is deliberate — durable data kept anywhere else on Homelab has been
+*decided* mortal, not left mortal by default.
+_Avoid_: local-only, stranded, unbacked-up
+
+**Vault**:
+The copy of everything Homelab-only that survives Homelab: encrypted before any byte
+leaves the machine, held somewhere Homelab can add to but never destroy, and readable
+only with a key that does not live on Homelab. It is the third kind of copy and shares
+a name with neither — the Second copy is the Archive's and this is not the Archive,
+and the Dump keeps its exclusive claim to "backup". What the Vault holds is exactly
+what the Archive must never hold, which is why it is encrypted rather than public.
+_Avoid_: backup (that is the Dump), second copy (that is the Archive's), off-site
+archive
+
 **Sync**:
 Copying a working copy's objects into the Archive, key for key. Sync moves bytes and
 changes none of them — it is not Ingest, which derives something new, and it is never the
