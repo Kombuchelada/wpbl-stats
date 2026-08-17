@@ -1041,6 +1041,16 @@ turns up a new one, record it here — code comments cite these items by name.
     frame plus a later REST body — so a recorder not subscribed at that moment keeps the
     corrected *body* on its next poll and loses the *announcement* permanently. That is the
     asymmetry the Archive is built around, and it is worth knowing it has been exercised.
+    **Where the announcement went.** For this game the port was that unsubscribed recorder —
+    its reconciliation watch had let `8alsgvzc90ypwphl` go at the five-day bound (1324cf8,
+    since widened to twelve in 34ede7a), so this `status_changed` frame and its trailing
+    `boxscore_updated`, plus three earlier `boxscore_updated` on 08-05/06/08, exist in exactly
+    one place: Homelab's frozen `./archive` working copy, and nowhere in the Archive. They are
+    a **known, dated, accepted gap** — declared and reasoned in
+    [ADR-0008](adr/0008-a-recorded-gap-beats-hand-writing-the-archive.md) (#123): five frames
+    that carry nothing downstream needs (the corrected body is here in REST), left as a
+    recorded hole rather than hand-written into the canonical bucket. Homelab's copy is the
+    sole witness and is not to be deleted.
 33. **`/v1/games/<id>/activity`'s `count` cannot be told from the page length, so nothing
     reads it.** The envelope is `{"activity": [...], "count": N}`, and in every response
     archived so far — 15 objects on 2026-08-10, 384 and 382 activities on the two tracked
