@@ -331,22 +331,28 @@ Proved on 2026-08-15, on Homelab, against the real healthchecks.io account:
   the hook never ran — which is what the exclusion of `idle_prompt` rests on.
 - **The trust dialog is not covered by any of that**, which is why it is a precondition —
   see above. That finding came out of this drill rather than out of the design.
+- **The push notification reaches the phone, and the session it opens can be steered
+  (#134).** Proved not by the drill but by the real thing: the quarantine of 2026-08-15
+  opened a session unattended — `scripts/quarantine-watch.sh`, Remote Control connecting on
+  its own, nobody at the terminal — and its `PushNotification` arrived on the phone; tapping
+  the notification opened the session and it took steering. This was the poller's own launch
+  path end to end, not a synthetic prompt, so it retires the "watcher nobody has seen fire"
+  standard the capture switch and the uptime monitor were held to. Transcript:
+  `~/.local/state/wpbl-stats/quarantine-sessions/quarantine-20f8lv4g5kfttfg1.log`.
+- **A whole investigation, start to finish (#133).** The same 2026-08-15 session, read end
+  to end afterward, did the whole path with no prompt anywhere in it: it listed
+  `archive/rest/boxscore` and read the game's snapshots with Read and Grep — the shell has
+  no file readers on its allowlist by design — reached a real finding, and filed it as #140,
+  the steal-of-home scoring bug that became spec #141 and the fix that followed. The one
+  tool it lacked, `gh issue comment`, it handled the designed way: it wrote the addition
+  into its verdict rather than stalling on a prompt for it.
 
-Still believed rather than seen, and needing a person:
-
-1. **A whole investigation, start to finish (#133).** The two halves above were proved with
-   synthetic prompts. Nobody has yet watched a real quarantine open a session that reads the
-   snapshots, files the issue and notifies, without a prompt anywhere in it — and the first
-   real one is the drill. Its transcript is under
-   `~/.local/state/wpbl-stats/quarantine-sessions/`, and anything it had to ask for belongs
-   in the settings file rather than in an answer.
-2. **The push notification itself (#134).** That `PushNotification` reaches the phone from a
-   session launched this way — Remote Control connected, nobody watching the session — is
-   verified against the documentation and not yet against a phone. Until somebody has seen
-   it buzz, this is a watcher nobody has seen fire, which is the standard the capture switch
-   and the uptime monitor were both held to above. #134 carries the drill, and it is
-   unblocked now that the tool is on the allowlist and a session that cannot reach it says
-   so rather than waiting.
+Nothing on this watcher is believed-rather-than-seen any longer: both halves that once
+were — a real quarantine investigated start to finish, and its notification reaching a
+phone that could then steer the session — fired on the 2026-08-15 quarantine, whose
+transcript is the one named above. What still wants a person is only the standing habit of
+reading each real investigation's transcript, so anything it had to ask for lands in the
+settings file rather than in an answer.
 
 ## The reconciliation sweep has something to say too
 
