@@ -1196,10 +1196,14 @@ turns up a new one, record it here — code comments cite these items by name.
     that guard yet — all six padded cells across the ten finals are `0` — which is the
     point of it being there.
 
-    The status string is the same defect's other face and is **not** fixed: `Final - 8
-    innings` still renders on those three games, on the boxscore and on both schedules.
-    Fixing it needs the played-inning count stored on the game rather than derived at
-    render time, because a schedule page has no plays loaded — issue #145.
+    The status string is the same defect's other face, and the schedules answer it by not
+    repeating the provider at all: `Display.ScheduleStatus` drops any `- N innings` suffix,
+    including from the games that genuinely went to extras. A schedule has no play-by-play
+    to tell a rolled clock from a real 8th and no room to explain the difference, and the
+    provider will not hold even a true label still — so the column says the part that is
+    always true. `- Weather Delay` is untouched: that one is the league telling a reader
+    something. The boxscore still renders the suffix verbatim, which leaves it wrong on
+    those three games — issue #145, and it wants the played-inning count stored at ingest.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

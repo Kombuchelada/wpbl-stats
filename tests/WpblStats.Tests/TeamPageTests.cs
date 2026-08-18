@@ -10,6 +10,11 @@ public sealed class TeamPageTests(PostgresFixture postgres)
     private const string SfBosGameId = "qk2oug9ikob2a1hl";
 
     private const string SfTeamId = "vhubhz8li07tmgq8";
+
+    // A later games index, and the club that played both of the games the provider ever
+    // labelled "Final - 8 innings" — one real, one a rolled clock (api-recon caveat 39).
+    private const string EightInningsSnapshot = "games-index-20260814T161403Z.json";
+    private const string BostonTeamId = "9f08or2mffx81409";
     private const string GianelloniId = "v3d0akr1chosb9hc";
 
     private static async Task<SiteHarness> StartWithFinalAsync(PostgresFixture postgres)
@@ -51,6 +56,26 @@ public sealed class TeamPageTests(PostgresFixture postgres)
         Assert.Equal(
             ["2026-08-02 11:30 PM UTC", "at Boston Hunters", "W 11–3", "Final"],
             HtmlAssert.Cells(played));
+    }
+
+    [Fact]
+    public async Task TeamSchedule_SaysFinalWithoutCountingTheInnings()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EightInningsSnapshot);
+
+        var html = await site.GetPageAsync($"/teams/{BostonTeamId}");
+
+        // Boston played both: the game that really went to extras and the one whose clock
+        // was rolled past the last out. The column reads "Final" for each, the same as the
+        // home page's does (SchedulePageTests) — a schedule cannot tell them apart and does
+        // not try, and the result beside it still says who won.
+        foreach (var gameId in new[] { "uqnlzivjhyjg4cj9", "oxmfgfm084vlisfi" })
+        {
+            var row = HtmlAssert.TableRow(html, "data-schedule-game-id", gameId);
+            Assert.Contains("Final", row);
+            Assert.DoesNotContain("innings", row);
+        }
     }
 
     [Fact]

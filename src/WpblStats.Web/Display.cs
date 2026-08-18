@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using WpblStats.Core.Curation;
 using WpblStats.Core.Derived;
@@ -8,7 +9,7 @@ using WpblStats.Core.Domain;
 namespace WpblStats.Web;
 
 /// <summary>Display-text fallbacks shared by the reference pages.</summary>
-public static class Display
+public static partial class Display
 {
     /// <summary>Conventional three-decimal rate stat: .300, 1.000; "—" when undefined.</summary>
     public static string Rate3(double? value) =>
@@ -169,6 +170,27 @@ public static class Display
     /// reads as a fragment of the sentence before it.
     /// </summary>
     public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
+
+    /// <summary>
+    /// A game's status the way a schedule says it: the provider's own string, with any
+    /// "- N innings" suffix taken off it.
+    /// </summary>
+    /// <remarks>
+    /// That suffix is not a fact about the game. Going final rolls the provider's clock one
+    /// inning past the last out (api-recon caveat 39), so three of this season's games read
+    /// "Final - 8 innings" having played seven — and the provider cannot hold even the true
+    /// ones still, alternating the label with a bare "Final" across successive snapshots of
+    /// the same finished game. A schedule has no play-by-play to check it against and no
+    /// room to explain it, so it says the part that is always true and lets the boxscore
+    /// carry the count where it means something: a linescore eight columns wide.
+    ///
+    /// Only the innings suffix goes. "Final - Weather Delay" is the league telling a reader
+    /// something about the game, and it stays.
+    /// </remarks>
+    public static string ScheduleStatus(string status) => InningsSuffix().Replace(status, "");
+
+    [GeneratedRegex(@"\s*-\s*\d+\s+innings?$", RegexOptions.IgnoreCase)]
+    private static partial Regex InningsSuffix();
 
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>

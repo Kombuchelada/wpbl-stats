@@ -11,6 +11,11 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
     private const string EarlySnapshot = "games-index-20260803T004813Z.json";
     private const string LateSnapshot = "games-index-20260803T031324Z.json";
 
+    // A later one, holding the only two games the provider ever labelled "Final - 8
+    // innings": uqnlzivjhyjg4cj9, which really did go to extras, and oxmfgfm084vlisfi,
+    // which played seven and had the clock rolled past the last out (api-recon caveat 39).
+    private const string EightInningsSnapshot = "games-index-20260814T161403Z.json";
+
     /// <summary>
     /// Fixtures in the snapshot, which is not the same as entries in it: two of the 32 are
     /// ones the provider abandoned at first pitch and replaced with a new id, and the site
@@ -107,6 +112,27 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
 
         Assert.Equal(beforeReplay, afterReplay);
         Assert.Contains("11&#x2013;3", GameRow(afterReplay, "qk2oug9ikob2a1hl"));
+    }
+
+    [Fact]
+    public async Task HomePage_SaysFinalWithoutCountingTheInnings()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EightInningsSnapshot);
+
+        var html = await site.GetHomePageAsync();
+
+        // Neither row says how many innings, and that is deliberate on both: the count is
+        // simply wrong on one of them, and on the other the provider will not hold the
+        // label still — it alternates with a bare "Final" from snapshot to snapshot. A
+        // schedule has no play-by-play to tell those apart, so it says the part that is
+        // always true and leaves the count to the boxscore's linescore.
+        foreach (var gameId in new[] { "uqnlzivjhyjg4cj9", "oxmfgfm084vlisfi" })
+        {
+            var row = GameRow(html, gameId);
+            Assert.Contains("Final", row);
+            Assert.DoesNotContain("innings", row);
+        }
     }
 
     private static int GameRowCount(string html) =>
