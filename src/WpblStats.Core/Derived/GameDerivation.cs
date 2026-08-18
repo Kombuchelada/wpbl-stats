@@ -671,9 +671,17 @@ public static class GameDerivation
                 _problems.Add($"Play-by-play name '{name}' matches no rostered player");
         }
 
+        /// <summary>
+        /// The number is the feed's own <c>sequence</c> for the play, not its position in the
+        /// half-inning or on a box-score page — so it says "seq" out loud. A reason reading
+        /// "Play 71 (top 5)" was followed positionally, landed on a different play, and made
+        /// the site and the report look like they contradicted each other (issue #153,
+        /// api-recon.md caveat 40): match one of these by sequence or by the quoted clause,
+        /// never by counting plays down the page.
+        /// </summary>
         private void Problem(string message) =>
             _problems.Add(
-                $"Play {_play.Sequence} ({(_play.Half == InningHalf.Top ? "top" : "bottom")} {_play.Inning}): {message}");
+                $"Play seq {_play.Sequence} ({(_play.Half == InningHalf.Top ? "top" : "bottom")} {_play.Inning}): {message}");
 
         private static Match? Match(string input, Regex pattern)
         {

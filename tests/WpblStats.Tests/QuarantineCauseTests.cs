@@ -39,7 +39,7 @@ public sealed class QuarantineCauseTests
         // name *and* the clause it was read from — because the classifier matches on these
         // strings and the fragment it keys on has to survive the evidence being added.
         var cause = QuarantineCauses.Explain("some-game", [
-            "Play 71 (top 5): 'Raine Padgham advanced to third, out at home c' was announced "
+            "Play seq 71 (top 5): 'Raine Padgham advanced to third, out at home c' was announced "
                 + "as pitcher but is on neither roster — read from the play description "
                 + "'Raine Padgham advanced to third, out at home c to p'",
         ]);
