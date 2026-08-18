@@ -759,8 +759,9 @@ public static class GameDerivation
         /// It opens with the shared <see cref="Name"/> guard for the same reason every
         /// runner pattern does, and it is the one pattern #79 left without one: a name that
         /// spans <c>advanced to</c> or <c>out at</c> is not a name, wherever it is read.
-        /// That is the structural backstop behind <see cref="IsRosterMovePlay"/> rather than
-        /// a substitute for it — the guard says where a name ends, never whose clause it is.
+        /// That is the structural backstop behind the whole-narrative test in
+        /// <see cref="RosterMove"/> rather than a substitute for it — the guard says where a
+        /// name ends, never whose clause it is.
         /// </summary>
         private static readonly Regex RosterMovePattern = new(
             @"^" + Name + @" to (?<position>p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
