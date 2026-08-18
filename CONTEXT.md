@@ -83,10 +83,23 @@ A player the derivation invented by reading a narrative clause wrong — "Jaida 
 to third," credited with a run. It happens when a name group spans the **action phrase**
 in front of it: one of the verbs a real name never contains (`stole`, `advanced to`,
 `out at`, `picked off`, `caught stealing`, `scored`). The parser now forbids that
-structurally, and the phrase is worth keeping because the failure is quiet — the phantom
-absorbs the stat, so the real player is short one and the resulting disagreement names a
-stat rather than the clause that caused it.
+structurally, and the phrase is worth keeping because the failure is usually quiet — the
+phantom absorbs the stat, so the real player is short one and the resulting disagreement
+names a stat rather than the clause that caused it. A phantom read out of a *substitution*
+clause is the loud exception: nobody may take the mound who is on no roster, so she is
+refused there and named outright (#147).
 _Avoid_: bad name, bogus player, parse error
+
+**Roster move**:
+A play that announces who is taking a position — `Jacqui Reynolds to p for Rakyung Kim.`,
+`Katherine Murphy to lf.` It carries no stats and is the only record of a pitching change,
+which is why the parser reads it at all. It is always a play's *whole* narrative and never
+a trailing clause of a batter's play; that is not a stylistic observation but the only
+thing that tells it apart from a fielding credit, whose last token comes from the same
+vocabulary of positions (`… out at home c to p`). Read off a clause instead, one becomes a
+**phantom name** taking the mound.
+_Avoid_: substitution (that is one kind of it — a pitching change), lineup move, roster
+change
 
 ### The site
 

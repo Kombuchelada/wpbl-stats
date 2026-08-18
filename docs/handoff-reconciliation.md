@@ -450,6 +450,23 @@ All three reconcile clean, so CI covers the fix on fixtures alone. `boxscore-cor
 is excluded from the gate by its `corrupted-` prefix — the corruption is the provider's,
 not ours.
 
+**One fixture is hand-touched, and its name says so.**
+`boxscore-ppkwakaltuvio20t-as-the-site-read-it.json` (#147) is that game's last archived
+snapshot with one narrative put back to the version the site ingested and still renders:
+`… Raine Padgham advanced to third, out at home c to p; …`. The provider settled eight of
+the game's plays after it went final (caveat 30), this among them, so the Archive's own last
+word is the corrected `out at third lf to 3b to c` and reconciles even against the parser
+that quarantined the game — there was no unedited snapshot to check in. Every other byte is
+the provider's, and the swap moves no figure: both tellings derive the same hit, the same
+out and the same run. It stays inside the archive-wide gate rather than behind the
+`corrupted-` prefix because nothing about it is corrupt.
+
+Worth knowing on its own account: **the Archive could not reproduce this defect.** The
+payload production ingested is not in the bucket — 77 of the game's 85 rendered plays match
+the final snapshot and 8 do not — so a quarantine investigation working from the mirror
+alone will find a game that reconciles and no sign of what went wrong. Read the site's own
+rendering of the play-by-play (`/games/<id>`) alongside it.
+
 ### See production state
 
 ```sh

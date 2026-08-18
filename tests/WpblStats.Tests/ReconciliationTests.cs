@@ -414,6 +414,52 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    /// <summary>
+    /// The one hand-touched fixture in this file, and it says so in its name. It is the last
+    /// archived snapshot of `ppkwakaltuvio20t` with a single narrative put back to the
+    /// version the site ingested and still renders — the text quoted in #147. The provider
+    /// settled eight of that game's plays after it went final (caveat 30), this among them,
+    /// so the Archive's own last word reads `Raine Padgham out at third lf to 3b to c` and
+    /// reconciles even against the parser that quarantined the game. Every other byte is the
+    /// provider's, and the swap moves no figure: both tellings derive the same hit, the same
+    /// out and the same run. Kept in the archive-wide sweep rather than behind the
+    /// `corrupted-` prefix because nothing here is corrupt — the clause is a real provider
+    /// clause, and it is the only copy of it anybody has.
+    /// </summary>
+    private const string TheGameAsTheSiteReadIt = "boxscore-ppkwakaltuvio20t-as-the-site-read-it.json";
+
+    [Fact]
+    public void AFieldingCreditEndingAtThePitcher_IsNotAPitchingChange()
+    {
+        // 2026-08-16 (ppkwakaltuvio20t): "Suzuka Yamamoto singled to shortstop, advanced to
+        // second, RBI (1-0 B); Maïka Dumais advanced to third; Raine Padgham advanced to
+        // third, out at home c to p; Ticara Geldenhuis scored." The third clause is the
+        // advanced-then-out shape of `uqnlzivjhyjg4cj9` with the throw going catcher to
+        // pitcher, so it ends `to p` — character for character the tail of caveat 1's
+        // roster-move form. The substitution matcher took the whole clause in front of it
+        // for an incoming pitcher's name and announced a pitching change for a woman called
+        // "Raine Padgham advanced to third, out at home c", quarantining all 25 lines in the
+        // game (#147, api-recon caveat 15).
+        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(FixturePath(TheGameAsTheSiteReadIt)));
+
+        Assert.DoesNotContain(derived.Pitching, p => p.PlayerName.Contains("out at"));
+        Assert.Empty(derived.Problems);
+
+        // The real pitching changes in the same half-inning still land: the matcher is doing
+        // necessary work and closing it off must not cost a genuine move. London Studer
+        // relieves Gigi Schiano in the top of the 5th, one play before the clause above.
+        Assert.Contains(derived.Pitching, p => p.PlayerName == "London Studer");
+        Assert.Contains(derived.Pitching, p => p.PlayerName == "Gigi Schiano");
+    }
+
+    [Fact]
+    public void TheGameTheFieldingCreditToThePitcherQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(ArchiveBoxscores.Load(FixturePath(TheGameAsTheSiteReadIt)));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)
@@ -431,6 +477,26 @@ public sealed class ReconciliationTests
             foreach (var verb in GameDerivation.ActionPhrases)
                 Assert.False(name.Contains(verb, StringComparison.Ordinal),
                     $"{Path.GetFileName(path)}: derived line '{name}' contains the action phrase '{verb}'");
+    }
+
+    [Theory]
+    [MemberData(nameof(FinalSnapshots))]
+    public void NoPlayerAnnouncedIntoAPosition_EverCarriesAnActionPhraseInHerName(string path)
+    {
+        // The half of the property above that #79 did not reach, and the hole #147 fell
+        // through. A woman announced into a position is named long before she has a stat to
+        // her name — and if she is a phantom she never gets one, because the roster refuses
+        // her at the mound — so no assertion about *derived lines* can see her. Asked of the
+        // parser's own reading of each play instead, which is where the name is decided.
+        var payload = ArchiveBoxscores.Load(path);
+
+        foreach (var play in payload.Plays)
+            if (GameDerivation.RosterMove(play) is { } move)
+                foreach (var verb in GameDerivation.ActionPhrases)
+                    Assert.False(move.Name.Contains(verb, StringComparison.Ordinal),
+                        $"{Path.GetFileName(path)}: play {play.Sequence} announces "
+                        + $"'{move.Name}' to {move.Position}, and that name contains the "
+                        + $"action phrase '{verb}'");
     }
 
     [Fact]
