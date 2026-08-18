@@ -144,7 +144,7 @@
                        a game the league has no record of: the feed's own venue strings are
                        not good enough to fall back on (api-recon caveat 5). *@
                     <td class="text">@(game.LeagueVenue?.Name ?? "")</td>
-                    <td class="text">@game.Status</td>
+                    <td class="text">@Display.ScheduleStatus(game.Status)</td>
                 </tr>
             }
         </tbody>

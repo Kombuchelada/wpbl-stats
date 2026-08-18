@@ -24,6 +24,30 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
     private const string HomeRunGameId = "8alsgvzc90ypwphl";
     private const string HomeRunBoxscore = "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json";
 
+    // Real archived GET /v1/games taken 2026-08-14, by when all three of the games the
+    // linescore-shape tests below use had gone final.
+    private const string LateGamesSnapshot = "games-index-20260814T161403Z.json";
+
+    // BOS@NY 2026-08-13, won 6-1 in seven. On the final out the provider rolled its clock
+    // into an 8th inning nobody batted and grew line[] to match (api-recon caveat 39).
+    private const string RolledClockGameId = "oxmfgfm084vlisfi";
+    private const string RolledClockBoxscore = "boxscore-oxmfgfm084vlisfi-20260814T024123Z.json";
+    private const string RolledClockAwayTeamId = "9f08or2mffx81409"; // Boston Hunters
+    private const string RolledClockHomeTeamId = "fttth861nft1j2s7"; // New York Heights
+
+    // SF@LA 2026-08-07, won 12-3 by the home side, which therefore never came out for the
+    // bottom of the 7th — and has a 0 in line[] for it anyway.
+    private const string HomeWinGameId = "qik38y6p8336rqzc";
+    private const string HomeWinBoxscore = "boxscore-qik38y6p8336rqzc-20260810T132354Z.json";
+    private const string HomeWinAwayTeamId = "vhubhz8li07tmgq8"; // San Francisco Firebells
+    private const string HomeWinHomeTeamId = "v4gisr4rbgmn67b0"; // Los Angeles Queens
+
+    // NY@BOS 2026-08-09, the one archived game that genuinely went past seven.
+    private const string ExtraInningsGameId = "uqnlzivjhyjg4cj9";
+    private const string ExtraInningsBoxscore = "boxscore-uqnlzivjhyjg4cj9-20260810T132354Z.json";
+    private const string ExtraInningsAwayTeamId = "fttth861nft1j2s7"; // New York Heights
+    private const string ExtraInningsHomeTeamId = "9f08or2mffx81409"; // Boston Hunters
+
     [Fact]
     public async Task BoxscorePage_ShowsTheLinescore()
     {
@@ -39,6 +63,88 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", AwayTeamId)));
         Assert.Equal(
             ["Boston Hunters", "0", "1", "0", "2", "0", "0", "0", "3", "2", "0"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", HomeTeamId)));
+    }
+
+    [Fact]
+    public async Task Linescore_LeavesOutTheInningTheProviderRolledIntoOnTheFinalOut()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(LateGamesSnapshot);
+        await site.IngestBoxscoreAsync(RolledClockBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{RolledClockGameId}");
+
+        // Seven columns and no eighth: the game's last play is in the bottom of the 7th
+        // and both staffs are charged 7.0 innings, so the 8th the provider appended to
+        // line[] as it went final is a clock reading, not an inning (caveat 39).
+        Assert.Equal(
+            ["Boston Hunters", "2", "0", "0", "1", "3", "0", "0", "6", "11", "0"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", RolledClockAwayTeamId)));
+        Assert.Equal(
+            ["New York Heights", "0", "0", "0", "1", "0", "0", "0", "1", "8", "2"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", RolledClockHomeTeamId)));
+    }
+
+    [Fact]
+    public async Task Linescore_LeavesTheBottomHalfEmptyWhenTheHomeTeamNeverBatted()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(LateGamesSnapshot);
+        await site.IngestBoxscoreAsync(HomeWinBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{HomeWinGameId}");
+
+        // LA led 12-3 after the top of the 7th, so there was no bottom of the 7th to
+        // play. The provider files a 0 for it; a 0 claims three outs were made, and the
+        // cell is left blank instead — the last column keeps its number for SF, who did
+        // bat, and the two rows still line up.
+        Assert.Equal(
+            ["San Francisco Firebells", "0", "0", "1", "0", "0", "2", "0", "3", "7", "2"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", HomeWinAwayTeamId)));
+        Assert.Equal(
+            ["Los Angeles Queens", "0", "3", "4", "1", "1", "3", "", "12", "13", "1"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", HomeWinHomeTeamId)));
+    }
+
+    [Fact]
+    public async Task Linescore_KeepsAnEighthInningThatWasActuallyBatted()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(LateGamesSnapshot);
+        await site.IngestBoxscoreAsync(ExtraInningsBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{ExtraInningsGameId}");
+
+        // The other side of the same trim, and why it cannot key on the score alone: this
+        // game is labelled "Final - 8 innings" exactly like the rolled-clock one above,
+        // and here the 8th is real — both clubs batted it and both scored.
+        Assert.Equal(
+            ["New York Heights", "1", "0", "2", "2", "0", "0", "0", "2", "7", "12", "4"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", ExtraInningsAwayTeamId)));
+        Assert.Equal(
+            ["Boston Hunters", "1", "0", "0", "1", "3", "0", "0", "1", "6", "9", "3"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", ExtraInningsHomeTeamId)));
+    }
+
+    [Fact]
+    public async Task Linescore_MidGame_LeavesTheHalfStillToBeBattedEmpty()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(EarlyBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{GameId}");
+
+        // Snapshot taken in the top of the 3rd: SF are batting it, Boston have not come
+        // out for the bottom yet. The provider opens the inning with a 0 on both lines,
+        // and the one that has not been played reads as a scoreless inning already in the
+        // book — the same padding as the rolled clock, one inning short of final.
+        Assert.Equal(
+            ["San Francisco Firebells", "1", "2", "6", "9", "9", "1"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", AwayTeamId)));
+        Assert.Equal(
+            ["Boston Hunters", "0", "1", "", "1", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-linescore-team-id", HomeTeamId)));
     }
 

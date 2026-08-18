@@ -11,6 +11,11 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
     private const string EarlySnapshot = "games-index-20260803T004813Z.json";
     private const string LateSnapshot = "games-index-20260803T031324Z.json";
 
+    // A later one, holding the only two games the provider ever labelled "Final - 8
+    // innings": uqnlzivjhyjg4cj9, which really did go to extras, and oxmfgfm084vlisfi,
+    // which played seven and had the clock rolled past the last out (api-recon caveat 39).
+    private const string EightInningsSnapshot = "games-index-20260814T161403Z.json";
+
     /// <summary>
     /// Fixtures in the snapshot, which is not the same as entries in it: two of the 32 are
     /// ones the provider abandoned at first pitch and replaced with a new id, and the site
@@ -33,7 +38,12 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         Assert.Contains("Los Angeles Queens", finalRow);
         Assert.Contains("New York Heights", finalRow);
         Assert.Contains("10&#x2013;8", finalRow); // away–home score
-        Assert.Contains("Final - Weather Delay", finalRow);
+
+        // "Final", though the provider says "Final - Weather Delay" in this snapshot and
+        // plain "Final" in one taken six days later (api-recon caveat 32) — see
+        // HomePage_SaysFinalAndNothingElse below.
+        Assert.Contains("Final", finalRow);
+        Assert.DoesNotContain("Weather Delay", finalRow);
 
         // The in-progress game shows its live status.
         Assert.Contains("In Progress - Top of 3rd", GameRow(html, "qk2oug9ikob2a1hl"));
@@ -107,6 +117,45 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
 
         Assert.Equal(beforeReplay, afterReplay);
         Assert.Contains("11&#x2013;3", GameRow(afterReplay, "qk2oug9ikob2a1hl"));
+    }
+
+    [Fact]
+    public async Task HomePage_SaysFinalAndNothingElse()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EightInningsSnapshot);
+
+        var html = await site.GetHomePageAsync();
+
+        // Neither row says how many innings, and that is deliberate on both: the count is
+        // simply wrong on one of them, and on the other the provider will not hold the
+        // label still — it alternates with a bare "Final" from snapshot to snapshot. A
+        // schedule has no play-by-play to tell those apart, so it says the part that is
+        // always true and leaves the count to the boxscore's linescore.
+        foreach (var gameId in new[] { "uqnlzivjhyjg4cj9", "oxmfgfm084vlisfi" })
+        {
+            var row = GameRow(html, gameId);
+            Assert.Contains("Final", row);
+            Assert.DoesNotContain("innings", row);
+        }
+
+        // The whole suffix goes, not a list of known ones: nine of the ten finals in this
+        // snapshot arrive as a bare "Final" already, and what the provider hangs off the
+        // other one is its own working note, revised on its own schedule.
+        Assert.Equal(10, Regex.Matches(html, ">Final<").Count);
+    }
+
+    [Fact]
+    public async Task HomePage_StillSaysWhereALiveGameHasGotTo()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EarlySnapshot);
+
+        var html = await site.GetHomePageAsync();
+
+        // Only a finished game is flattened. A live game's half-inning is the reason the
+        // column is worth reading at all, and it survives intact.
+        Assert.Contains("In Progress - Top of 3rd", GameRow(html, "qk2oug9ikob2a1hl"));
     }
 
     private static int GameRowCount(string html) =>

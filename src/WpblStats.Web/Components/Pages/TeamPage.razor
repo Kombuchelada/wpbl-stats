@@ -151,7 +151,7 @@
                     <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
                     <td class="text">@Display.OpponentLabel(game, _team!.Id)</td>
                     <td class="text">@ResultLabel(game)</td>
-                    <td class="text">@game.Status</td>
+                    <td class="text">@Display.ScheduleStatus(game.Status)</td>
                 </tr>
             }
         </tbody>

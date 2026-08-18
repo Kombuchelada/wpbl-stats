@@ -170,6 +170,30 @@ public static class Display
     /// </summary>
     public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
 
+    /// <summary>
+    /// A game's status the way a schedule says it. A finished game is "Final", full stop —
+    /// whatever the provider hung off the end of it. Anything else is their string as it
+    /// arrived, because a live game's "In Progress - Top of 3rd" is the whole point of the
+    /// column.
+    /// </summary>
+    /// <remarks>
+    /// The suffixes are the provider's own working notes, and it revises them. Going final
+    /// rolls its clock one inning past the last out, so three of this season's games read
+    /// "Final - 8 innings" having played seven (api-recon caveat 39) — and it will not hold
+    /// even the true ones still, alternating that label with a bare "Final" from snapshot to
+    /// snapshot. "Final - Weather Delay" does the same over a longer span: game
+    /// 8alsgvzc90ypwphl carried it for six days and was then corrected to plain "Final"
+    /// (caveat 32). So what a suffix says is partly a function of when the column was
+    /// rendered, which is not a thing to put in front of a reader scanning thirty rows.
+    ///
+    /// A schedule is also the wrong place to adjudicate: it has no play-by-play loaded, and
+    /// the rolled-clock game and the one that genuinely went to extras arrive as identical
+    /// strings. So the column says the part that is always true, and the boxscore carries
+    /// how long the game went where it can be checked — a linescore eight columns wide.
+    /// </remarks>
+    public static string ScheduleStatus(string status) =>
+        GameStatus.IsFinal(status) ? "Final" : status;
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId
