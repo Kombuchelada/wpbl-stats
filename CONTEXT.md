@@ -90,6 +90,17 @@ clause is the loud exception: nobody may take the mound who is on no roster, so 
 refused there and named outright (#147).
 _Avoid_: bad name, bogus player, parse error
 
+**Roster move**:
+A play that announces who is taking a position — `Jacqui Reynolds to p for Rakyung Kim.`,
+`Katherine Murphy to lf.` It carries no stats and is the only record of a pitching change,
+which is why the parser reads it at all. It is always a play's *whole* narrative and never
+a trailing clause of a batter's play; that is not a stylistic observation but the only
+thing that tells it apart from a fielding credit, whose last token comes from the same
+vocabulary of positions (`… out at home c to p`). Read off a clause instead, one becomes a
+**phantom name** taking the mound.
+_Avoid_: substitution (that is one kind of it — a pitching change), lineup move, roster
+change
+
 ### The site
 
 **Reference page**:

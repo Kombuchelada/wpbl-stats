@@ -7,8 +7,8 @@ namespace WpblStats.Core.Curation;
 ///
 /// Both layers are needed because roughly half the shapes carry their cause and the rest
 /// do not: <c>matches no rostered player</c> and <c>is on neither roster</c> are the two
-/// wordings of this site's parser failing, <c>carries a stat line but no id</c> is the feed's, but a bare <c>derived 9, boxscore 6</c> is
-/// structurally ambiguous. Classification alone would print "we have not established why"
+/// wordings of this site's parser failing, <c>carries a stat line but no id</c> is the
+/// feed's, but a bare <c>derived 9, boxscore 6</c> is structurally ambiguous. Classification alone would print "we have not established why"
 /// wherever a cause has been worked out by hand and the shapes cannot show it.
 ///
 /// A note **explains, it never corrects** (ADR-0005): nothing here changes a number, and a

@@ -26,6 +26,16 @@ public static class GameDerivation
     public static readonly string[] ActionPhrases =
         ["stole", "advanced to", "out at", "picked off", "caught stealing", "scored"];
 
+    /// <summary>
+    /// The roster move a play announces — who is taking which position — or null when the
+    /// play announces none. Public so the property test asserting that no announced name
+    /// carries an action phrase can ask the parser itself, rather than inferring it from
+    /// lines and problems: a woman announced into a position is named long before she has a
+    /// stat to her name, and that gap is the hole #147 fell through.
+    /// </summary>
+    public static (string Name, string Position)? RosterMove(BoxscorePlay play) =>
+        Deriver.RosterMove(play);
+
     public static DerivedGame Derive(BoxscorePayload payload)
     {
         if (payload.IsEmptyShell)
@@ -269,7 +279,7 @@ public static class GameDerivation
             // nothing on this play depends on the order; what does depend on it is that the
             // change takes effect from the next play, which is how the feed's own
             // pitcher_name reads it (it turns over on the row after the change).
-            ApplySubstitutions(segments);
+            ApplyRosterMove();
         }
 
         private void Hit(int bases, string batterClause)
@@ -435,11 +445,15 @@ public static class GameDerivation
             }
             else if (FailedPickoffPattern.IsMatch(segment)
                 || PinchHitPattern.IsMatch(segment)
-                || IsRosterMove(segment)
-                || MalformedSubstitutionPattern.IsMatch(segment))
+                || RosterMove(_play) is not null
+                || MalformedRosterMovePattern.IsMatch(segment))
             {
-                // Lineup moves carry no stats. The malformed "/  for X." form is the
+                // Roster moves carry no stats. The malformed "/  for X." form is the
                 // provider's, not ours (caveat 1). Advancements are handled above.
+                //
+                // The roster move is recognized off the play rather than off this clause,
+                // and the two are the same string: a play that announces one has only ever
+                // the one clause, which is what makes it a roster move at all (#147).
             }
             else
             {
@@ -485,85 +499,80 @@ public static class GameDerivation
         }
 
         /// <summary>
-        /// Whether this clause is a roster move — which is a question about the play it sits
-        /// in as much as about the clause itself.
-        ///
-        /// The clause alone cannot answer it. A fielding credit's last token is drawn from
-        /// the same position vocabulary a roster move ends on, so `… out at home c to p` is
-        /// character for character the tail of `Katherine Murphy to lf` (api-recon caveat
-        /// 15, #147). Read as the latter it announced a pitching change for a woman called
-        /// "Raine Padgham advanced to third, out at home c" and quarantined every line in
-        /// `ppkwakaltuvio20t`.
+        /// The roster move a play announces, or null when it announces none. See
+        /// <see cref="GameDerivation.RosterMove"/>, which is this and is what a caller
+        /// outside the parse should ask.
         /// </summary>
-        private bool IsRosterMove(string segment) =>
-            IsRosterMovePlay() && SubstitutionPattern.IsMatch(segment);
+        public static (string Name, string Position)? RosterMove(BoxscorePlay play)
+        {
+            // Asked of the play and not of a clause, which is the whole of #147. A fielding
+            // credit's last token is drawn from the same position vocabulary a roster move
+            // ends on, so `… out at home c to p` is character for character the tail of
+            // `Katherine Murphy to lf` and no clause can tell the two apart. The play can:
+            // caveat 1 has roster moves as plays of their own — event_type unknown, one
+            // clause, no pitch annotation — and never as a trailing clause of a batter's
+            // play, which holds for all 127 of them in the Archive (checked 2026-08-18).
+            // It is #101's positional discriminator a level up: the clause says what shape
+            // it is, and the play says whose.
+            if (play.EventType != "unknown"
+                || play.Narrative.Contains("; ", StringComparison.Ordinal)
+                || PitchAnnotationPattern.IsMatch(play.Narrative))
+                return null;
+
+            // TrimEnd('.') for the same reason SplitSegments does it: the final period is
+            // presentation, and this is asked of the narrative rather than of the clause
+            // list precisely because a roster move has only ever the one clause.
+            var match = RosterMovePattern.Match(play.Narrative.TrimEnd('.'));
+            return match.Success
+                ? (match.Groups["name"].Value, match.Groups["position"].Value)
+                : null;
+        }
 
         /// <summary>
-        /// Whether this play is a roster move and nothing else. Caveat 1 has them as plays
-        /// of their own — <c>event_type: unknown</c>, a single clause, no pitch annotation —
-        /// and never as a trailing clause of a batter's play; that holds for all 127 of them
-        /// in the Archive (checked 2026-08-18). It is the positional discriminator of #101
-        /// applied a level up: the clause says what shape it is, and the play says whose.
-        /// </summary>
-        private bool IsRosterMovePlay() =>
-            _play.EventType == "unknown"
-            && !_play.Narrative.Contains("; ", StringComparison.Ordinal)
-            && !PitchAnnotationPattern.IsMatch(_play.Narrative);
-
-        /// <summary>
-        /// Reads every substitution clause on the play for what it does to the mound.
+        /// Reads the play's roster move, if it has one, for what it does to the mound.
         /// Two forms matter. <c>"X to p"</c> (with or without <c>" for Y"</c>) names the
         /// incoming pitcher outright. <c>"X to cf"</c> vacates the mound when X is the one
         /// standing on it — a pitcher cannot move to centre field and keep pitching — and
         /// leaves nobody named, which is the shape a substitution row published with an
-        /// empty narrative leaves behind. Everything else is a lineup move with no
+        /// empty narrative leaves behind. Everything else is a roster move with no
         /// bearing on who is pitching: <c>"Jordan Eyster to lf for Rosi del Castillo"</c>
         /// takes del Castillo out of left field, not off the mound.
-        ///
-        /// Nothing is read at all off a play that is not a roster move outright — see
-        /// <see cref="IsRosterMovePlay"/> for why the clause cannot be trusted on its own.
         /// </summary>
-        private void ApplySubstitutions(IEnumerable<string> segments)
+        private void ApplyRosterMove()
         {
-            if (!IsRosterMovePlay())
+            if (RosterMove(_play) is not { } move)
                 return;
 
-            foreach (var segment in segments)
+            var (name, position) = move;
+            if (position != "p")
             {
-                if (Match(segment, SubstitutionPattern) is not { } substitution)
-                    continue;
-
-                var name = substitution.Groups["name"].Value;
-                if (substitution.Groups["position"].Value != "p")
-                {
-                    // Whose mound this is needs no roster: the clause matters only if it
-                    // names the woman already tracked as pitching, and that is a string
-                    // comparison against the same string she is tracked under. Going
-                    // through the roster instead would let a name the feed has corrupted
-                    // (caveat 7) fail to vacate silently.
-                    foreach (var vacated in _mounds.Values.Where(m => m.Pitcher == name))
-                        vacated.Vacated = true;
-                    continue;
-                }
-
-                // An incoming pitcher is nobody yet, so this one does need the roster —
-                // and it needs it because the announcement can come while her own team is
-                // batting, which makes the clause decide the team rather than the play.
-                if (!_teamOfPlayer.TryGetValue(name, out var teamId))
-                {
-                    Problem($"'{name}' was announced as pitcher but is on neither roster");
-                    continue;
-                }
-
-                // Assigning unconditionally is what makes the feed's habit of repeating a
-                // change harmless ("Rosi del Castillo to p." on the row after "Rosi del
-                // Castillo to p for Niki Eckert."): the second row names the pitcher
-                // already on the mound, and reading it as a new arrival would ask the
-                // appearance order for a successor nobody sent for.
-                var mound = _mounds[teamId];
-                mound.Pitcher = name;
-                mound.Vacated = false;
+                // Whose mound this is needs no roster: the clause matters only if it
+                // names the woman already tracked as pitching, and that is a string
+                // comparison against the same string she is tracked under. Going
+                // through the roster instead would let a name the feed has corrupted
+                // (caveat 7) fail to vacate silently.
+                foreach (var vacated in _mounds.Values.Where(m => m.Pitcher == name))
+                    vacated.Vacated = true;
+                return;
             }
+
+            // An incoming pitcher is nobody yet, so this one does need the roster —
+            // and it needs it because the announcement can come while her own team is
+            // batting, which makes the clause decide the team rather than the play.
+            if (!_teamOfPlayer.TryGetValue(name, out var teamId))
+            {
+                Problem($"'{name}' was announced as pitcher but is on neither roster");
+                return;
+            }
+
+            // Assigning unconditionally is what makes the feed's habit of repeating a
+            // change harmless ("Rosi del Castillo to p." on the row after "Rosi del
+            // Castillo to p for Niki Eckert."): the second row names the pitcher
+            // already on the mound, and reading it as a new arrival would ask the
+            // appearance order for a successor nobody sent for.
+            var mound = _mounds[teamId];
+            mound.Pitcher = name;
+            mound.Vacated = false;
         }
 
         /// <summary>
@@ -743,9 +752,9 @@ public static class GameDerivation
         private static readonly Regex PinchHitPattern = new(@"^.+? pinch hit for .+$", RegexOptions.Compiled);
         private static readonly Regex FailedPickoffPattern = new(@"Failed pickoff attempt$", RegexOptions.Compiled);
         /// <summary>
-        /// A lineup move: who is taking which position, and whom from. It carries no
+        /// A roster move: who is taking which position, and whom from. It carries no
         /// stats, but it is the only record of a pitching change — see
-        /// <see cref="ApplySubstitutions"/> for the two forms that move the mound.
+        /// <see cref="ApplyRosterMove"/> for the two forms that move the mound.
         ///
         /// It opens with the shared <see cref="Name"/> guard for the same reason every
         /// runner pattern does, and it is the one pattern #79 left without one: a name that
@@ -753,10 +762,10 @@ public static class GameDerivation
         /// That is the structural backstop behind <see cref="IsRosterMovePlay"/> rather than
         /// a substitute for it — the guard says where a name ends, never whose clause it is.
         /// </summary>
-        private static readonly Regex SubstitutionPattern = new(
+        private static readonly Regex RosterMovePattern = new(
             @"^" + Name + @" to (?<position>p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
 
-        private static readonly Regex MalformedSubstitutionPattern = new(@"^/\s+for .+$", RegexOptions.Compiled);
+        private static readonly Regex MalformedRosterMovePattern = new(@"^/\s+for .+$", RegexOptions.Compiled);
     }
 
     /// <summary>

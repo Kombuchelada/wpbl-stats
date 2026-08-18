@@ -414,6 +414,20 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    /// <summary>
+    /// The one hand-touched fixture in this file, and it says so in its name. It is the last
+    /// archived snapshot of `ppkwakaltuvio20t` with a single narrative put back to the
+    /// version the site ingested and still renders — the text quoted in #147. The provider
+    /// settled eight of that game's plays after it went final (caveat 30), this among them,
+    /// so the Archive's own last word reads `Raine Padgham out at third lf to 3b to c` and
+    /// reconciles even against the parser that quarantined the game. Every other byte is the
+    /// provider's, and the swap moves no figure: both tellings derive the same hit, the same
+    /// out and the same run. Kept in the archive-wide sweep rather than behind the
+    /// `corrupted-` prefix because nothing here is corrupt — the clause is a real provider
+    /// clause, and it is the only copy of it anybody has.
+    /// </summary>
+    private const string TheGameAsTheSiteReadIt = "boxscore-ppkwakaltuvio20t-as-the-site-read-it.json";
+
     [Fact]
     public void AFieldingCreditEndingAtThePitcher_IsNotAPitchingChange()
     {
@@ -426,10 +440,9 @@ public sealed class ReconciliationTests
         // for an incoming pitcher's name and announced a pitching change for a woman called
         // "Raine Padgham advanced to third, out at home c", quarantining all 25 lines in the
         // game (#147, api-recon caveat 15).
-        var derived = GameDerivation.Derive(
-            ArchiveBoxscores.Load(FixturePath("boxscore-ppkwakaltuvio20t-fielding-credit-to-p.json")));
+        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(FixturePath(TheGameAsTheSiteReadIt)));
 
-        Assert.DoesNotContain(derived.Problems, p => p.Contains("announced as pitcher"));
+        Assert.DoesNotContain(derived.Pitching, p => p.PlayerName.Contains("out at"));
         Assert.Empty(derived.Problems);
 
         // The real pitching changes in the same half-inning still land: the matcher is doing
@@ -442,8 +455,7 @@ public sealed class ReconciliationTests
     [Fact]
     public void TheGameTheFieldingCreditToThePitcherQuarantined_NowReconciles()
     {
-        var report = Reconciliation.Reconcile(
-            ArchiveBoxscores.Load(FixturePath("boxscore-ppkwakaltuvio20t-fielding-credit-to-p.json")));
+        var report = Reconciliation.Reconcile(ArchiveBoxscores.Load(FixturePath(TheGameAsTheSiteReadIt)));
 
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
@@ -469,23 +481,22 @@ public sealed class ReconciliationTests
 
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
-    public void NoPlayerTheParserNamesInAProblem_EverCarriesAnActionPhrase(string path)
+    public void NoPlayerAnnouncedIntoAPosition_EverCarriesAnActionPhraseInHerName(string path)
     {
         // The half of the property above that #79 did not reach, and the hole #147 fell
-        // through. A phantom announced as a pitcher never becomes a derived line — the
-        // roster refuses her at the mound — so she shows up only in a problem, which the
-        // line-name property cannot see. The same invariant, asserted where the parser
-        // *names* somebody rather than where it credits her.
-        //
-        // One problem is exempt and has to be: "unrecognized narrative clause '…'" quotes
-        // the clause verbatim, which is the whole point of it.
-        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(path));
+        // through. A woman announced into a position is named long before she has a stat to
+        // her name — and if she is a phantom she never gets one, because the roster refuses
+        // her at the mound — so no assertion about *derived lines* can see her. Asked of the
+        // parser's own reading of each play instead, which is where the name is decided.
+        var payload = ArchiveBoxscores.Load(path);
 
-        foreach (var problem in derived.Problems.Where(p => !p.Contains("unrecognized narrative clause")))
-            foreach (var verb in GameDerivation.ActionPhrases)
-                Assert.False(problem.Contains(verb, StringComparison.Ordinal),
-                    $"{Path.GetFileName(path)}: problem '{problem}' names somebody whose name "
-                    + $"contains the action phrase '{verb}'");
+        foreach (var play in payload.Plays)
+            if (GameDerivation.RosterMove(play) is { } move)
+                foreach (var verb in GameDerivation.ActionPhrases)
+                    Assert.False(move.Name.Contains(verb, StringComparison.Ordinal),
+                        $"{Path.GetFileName(path)}: play {play.Sequence} announces "
+                        + $"'{move.Name}' to {move.Position}, and that name contains the "
+                        + $"action phrase '{verb}'");
     }
 
     [Fact]
