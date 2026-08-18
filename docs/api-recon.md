@@ -1161,6 +1161,45 @@ turns up a new one, record it here — code comments cite these items by name.
     was in. It is only the sum *across a team's players within a game* that double-counts,
     which is why `SeasonAggregator` sums them per player and nothing anywhere sums them per
     team.
+39. **`line[]` has an entry for the half-inning being played, not only for halves that
+    were played — including the one the clock rolls into on the final out.** Found
+    2026-08-18 from a reader's report of eighth innings on seven-inning games. The
+    provider's runs-per-inning array is a scoreboard reading, not a record: it opens an
+    inning with a `0` on *both* lines the moment the inning starts, and it never takes one
+    back. Two things fall out of that, and both put a number on the page for something
+    nobody batted:
+
+    - **A home side that never came out to bat still gets a `0`.** Leading after the top
+      of the 7th, it has no bottom of the 7th to play; a scoreboard writes `X` there and
+      the feed writes `0`. Four of the ten finals in this copy of the Archive
+      (`8m8qyyfytlcngh7s`, `qik38y6p8336rqzc`, `rr37bu1ieptkbzhp`, `v7zr9elz0xc5lqbw`).
+      The same thing shows mid-game one inning lower: a snapshot taken in the top of the
+      3rd already carries a third entry on the home line.
+    - **Going final rolls the clock one inning past the last out.** `oxmfgfm084vlisfi`
+      (2026-08-13, 6-1) is seven innings of play — last play in the bottom of the 7th,
+      `ip` of `7.0` charged to both staffs — and `line[]` grows from 7 entries to 8 in the
+      same snapshot that turns the status `Final`. The status agrees with the padding and
+      says `Final - 8 innings`, and then cannot hold still: across the 16 final snapshots
+      of that game it alternates `Final - 8 innings` → `Final` → `Final - 8 innings` →
+      `Final`. On prod this hit 3 of the 15 games played. In two of them
+      (`kije6tnlnl71eocg`, `ppkwakaltuvio20t`) the rolled-into half also carries a single
+      play — a defensive substitution filed after the last out, typed `unknown` like every
+      other roster move (caveat 1) — which is what the roll appears to be recording.
+
+    So `line[]`'s **length cannot be trusted for a game's shape**, only its values for a
+    half's runs. The play-by-play is what says an inning happened: a half-inning with a
+    typed batting event in it was batted, and one holding only `unknown` entries, or
+    nothing, was not. `LinescoreShape` (`WpblStats.Core.Domain`) is that reading, and it
+    is display-only — reconciliation never looks at `line[]`, so no published number moves.
+    It will not trim a half whose runs are non-zero even if the plays are silent about it:
+    hiding a run would be a worse failure than the padding. Nothing in the Archive needs
+    that guard yet — all six padded cells across the ten finals are `0` — which is the
+    point of it being there.
+
+    The status string is the same defect's other face and is **not** fixed: `Final - 8
+    innings` still renders on those three games, on the boxscore and on both schedules.
+    Fixing it needs the played-inning count stored on the game rather than derived at
+    render time, because a schedule page has no plays loaded — issue #145.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

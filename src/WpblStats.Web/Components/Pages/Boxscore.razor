@@ -50,7 +50,7 @@ else
        primary (api-recon caveat 35) — set per side as data, never in a stylesheet. *@
     <div class="scoreboard" data-scoreboard>
         <ul>
-            @foreach (var (linescore, team) in sides)
+            @foreach (var (linescore, team, _) in sides)
             {
                 <li data-scoreboard-team-id="@team?.ProviderId" style="@Display.TeamPlate(team)">
                     <TeamCrest Team="team" />
@@ -78,7 +78,7 @@ else
             <thead>
                 <tr>
                     <th scope="col"></th>
-                    @for (var inning = 1; inning <= InningCount; inning++)
+                    @for (var inning = 1; inning <= _shape!.InningCount; inning++)
                     {
                         <th scope="col">@inning</th>
                     }
@@ -88,13 +88,16 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var (linescore, team) in sides)
+                @foreach (var (linescore, team, half) in sides)
                 {
                     <tr data-linescore-team-id="@team?.ProviderId">
                         <th scope="row">@Display.TeamLabel(team)</th>
-                        @for (var inning = 0; inning < InningCount; inning++)
+                        @for (var inning = 1; inning <= _shape.InningCount; inning++)
                         {
-                            <td>@(inning < linescore.InningRuns.Count ? linescore.InningRuns[inning].ToString() : "")</td>
+                            @* Empty for a half nobody batted — the bottom of the last
+                               inning of a game the home side had already won, and the
+                               inning the provider rolls into on the final out. *@
+                            <td>@_shape.Runs(inning, half)</td>
                         }
                         <td>@linescore.Runs</td>
                         <td>@linescore.Hits</td>
@@ -262,20 +265,20 @@ else
     private IReadOnlyList<BattingLine> _battingLines = [];
     private IReadOnlyList<PitchingLine> _pitchingLines = [];
     private IReadOnlyList<Play> _plays = [];
+    private LinescoreShape? _shape;
 
     /// <summary>
     /// Both clubs against their linescores, away first — the order a scoreboard and a
     /// linescore are both read in. Null unless both sides have one: half a scoreboard
     /// reads worse than none, and the same absence is what moves the status back onto
-    /// the meta line. One property so the two cannot drift apart.
+    /// the meta line. One property so the two cannot drift apart. The half each side
+    /// bats in rides along, because it is what reads a cell out of <see cref="_shape"/>.
     /// </summary>
-    private (Linescore Linescore, Team? Team)[]? Sides =>
+    private (Linescore Linescore, Team? Team, InningHalf Half)[]? Sides =>
         _awayLinescore is null || _homeLinescore is null
             ? null
-            : [(_awayLinescore, _game!.AwayTeam), (_homeLinescore, _game.HomeTeam)];
-
-    private int InningCount => Math.Max(
-        _awayLinescore?.InningRuns.Count ?? 0, _homeLinescore?.InningRuns.Count ?? 0);
+            : [(_awayLinescore, _game!.AwayTeam, InningHalf.Top),
+               (_homeLinescore, _game.HomeTeam, InningHalf.Bottom)];
 
     /// <summary>
     /// Whether to offer a ticket. The league's own word decides it, not merely the
@@ -377,5 +380,10 @@ else
             .Where(p => p.GameId == _game.Id)
             .OrderBy(p => p.Sequence)
             .ToListAsync();
+
+        // Built once, here, because it reads every play: a property would rebuild it for
+        // the header row and again for each of a hundred-odd cells.
+        if (_awayLinescore is not null && _homeLinescore is not null)
+            _shape = LinescoreShape.Of(_awayLinescore, _homeLinescore, _plays);
     }
 }
