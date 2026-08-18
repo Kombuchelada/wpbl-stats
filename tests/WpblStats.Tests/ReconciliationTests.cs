@@ -414,6 +414,40 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    [Fact]
+    public void AFieldingCreditEndingAtThePitcher_IsNotAPitchingChange()
+    {
+        // 2026-08-16 (ppkwakaltuvio20t): "Suzuka Yamamoto singled to shortstop, advanced to
+        // second, RBI (1-0 B); Maïka Dumais advanced to third; Raine Padgham advanced to
+        // third, out at home c to p; Ticara Geldenhuis scored." The third clause is the
+        // advanced-then-out shape of `uqnlzivjhyjg4cj9` with the throw going catcher to
+        // pitcher, so it ends `to p` — character for character the tail of caveat 1's
+        // roster-move form. The substitution matcher took the whole clause in front of it
+        // for an incoming pitcher's name and announced a pitching change for a woman called
+        // "Raine Padgham advanced to third, out at home c", quarantining all 25 lines in the
+        // game (#147, api-recon caveat 15).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-ppkwakaltuvio20t-fielding-credit-to-p.json")));
+
+        Assert.DoesNotContain(derived.Problems, p => p.Contains("announced as pitcher"));
+        Assert.Empty(derived.Problems);
+
+        // The real pitching changes in the same half-inning still land: the matcher is doing
+        // necessary work and closing it off must not cost a genuine move. London Studer
+        // relieves Gigi Schiano in the top of the 5th, one play before the clause above.
+        Assert.Contains(derived.Pitching, p => p.PlayerName == "London Studer");
+        Assert.Contains(derived.Pitching, p => p.PlayerName == "Gigi Schiano");
+    }
+
+    [Fact]
+    public void TheGameTheFieldingCreditToThePitcherQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-ppkwakaltuvio20t-fielding-credit-to-p.json")));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)
@@ -431,6 +465,27 @@ public sealed class ReconciliationTests
             foreach (var verb in GameDerivation.ActionPhrases)
                 Assert.False(name.Contains(verb, StringComparison.Ordinal),
                     $"{Path.GetFileName(path)}: derived line '{name}' contains the action phrase '{verb}'");
+    }
+
+    [Theory]
+    [MemberData(nameof(FinalSnapshots))]
+    public void NoPlayerTheParserNamesInAProblem_EverCarriesAnActionPhrase(string path)
+    {
+        // The half of the property above that #79 did not reach, and the hole #147 fell
+        // through. A phantom announced as a pitcher never becomes a derived line — the
+        // roster refuses her at the mound — so she shows up only in a problem, which the
+        // line-name property cannot see. The same invariant, asserted where the parser
+        // *names* somebody rather than where it credits her.
+        //
+        // One problem is exempt and has to be: "unrecognized narrative clause '…'" quotes
+        // the clause verbatim, which is the whole point of it.
+        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(path));
+
+        foreach (var problem in derived.Problems.Where(p => !p.Contains("unrecognized narrative clause")))
+            foreach (var verb in GameDerivation.ActionPhrases)
+                Assert.False(problem.Contains(verb, StringComparison.Ordinal),
+                    $"{Path.GetFileName(path)}: problem '{problem}' names somebody whose name "
+                    + $"contains the action phrase '{verb}'");
     }
 
     [Fact]

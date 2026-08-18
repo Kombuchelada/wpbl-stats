@@ -748,6 +748,37 @@ turns up a new one, record it here — code comments cite these items by name.
     choice; Jill Albayati out at third p to ss to 3b.`, same game). Expect the shape on
     most game days — it is unremarkable baseball and had simply not been archived before.
 
+    **A fielding credit can end in `to p`, which is also how a pitching change ends.** First
+    seen 2026-08-16 (`ppkwakaltuvio20t`, play 71, top 5): `Suzuka Yamamoto singled to
+    shortstop, advanced to second, RBI (1-0 B); Maïka Dumais advanced to third; Raine
+    Padgham advanced to third, out at home c to p; Ticara Geldenhuis scored.` The third
+    clause is the advanced-then-out shape of `uqnlzivjhyjg4cj9` above, with the throw going
+    catcher to pitcher, so it ends `… out at home c to p` — character for character the tail
+    of the roster-move form in caveat 1 (`Jacqui Reynolds to p for Rakyung Kim.`, `Katherine
+    Murphy to lf.`). Nothing here is malformed: both forms are exactly as documented, and the
+    last token of a fielding credit is drawn from the same position vocabulary (`p`, `c`,
+    `1b`, `2b`, `3b`, `ss`, `lf`, `cf`, `rf`) that a roster move ends on. So any matcher for
+    `<Name> to <position>` that may start mid-clause will read a whole runner clause as an
+    incoming player's name. Two things separate the forms and both should be relied on: a
+    roster move is a play's **whole narrative**, never a trailing clause of a batter's play,
+    and no name spans an action phrase.
+
+    Both are now enforced (#147): `GameDerivation` reads no roster move off a play that is
+    not one outright — `event_type: unknown`, a single clause, no pitch annotation, which
+    holds for all 127 roster moves in the Archive — and the substitution pattern carries the
+    shared name guard #79 gave every runner pattern and left off this one. The failure was
+    the good kind: the phantom was refused at the mound rather than absorbing a stat, so it
+    announced itself as one discrepancy instead of a run of quietly wrong numbers. It still
+    cost the whole game, because a disagreement that names no player quarantines.
+
+    **The collision is common; only `to p` is loud.** Sweeping the Archive on 2026-08-18 for
+    runner clauses of this shape turns up 32 across 13 games — `Hyeonah Kim out at second ss
+    to 2b`, `Diana Ibarra out at home p to c`, `Skylar Kaplan advanced to third, out at home
+    lf to 3b to c`. All 32 were reaching the substitution matcher and being taken for lineup
+    moves. Most did no harm: a move to anywhere but the mound is only asked whether the name
+    it carries is the pitcher standing on it, and a phantom never is. A throw that ends at
+    the pitcher is the one that reaches the branch needing a roster, and that branch says so.
+
 16. **`status` is prose, and finality can hide behind a delay.** A game that ended after a
     rain delay reads `Final - Weather Delay` — it is both final and a delay, and it stays
     that way forever. Any status rule that treats "delay" as "live" (as `tools/capture.py`

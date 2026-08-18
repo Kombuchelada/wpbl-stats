@@ -265,8 +265,9 @@ public static class GameDerivation
             if (_expectedOuts > 3)
                 Problem($"derived outs reached {_expectedOuts}");
 
-            // Applied after the play's own stats, so a substitution riding on a play that
-            // carries them takes effect from the next one — which is how the feed's own
+            // Applied after the play's own stats. A roster move is a play of its own, so
+            // nothing on this play depends on the order; what does depend on it is that the
+            // change takes effect from the next play, which is how the feed's own
             // pitcher_name reads it (it turns over on the row after the change).
             ApplySubstitutions(segments);
         }
@@ -434,7 +435,7 @@ public static class GameDerivation
             }
             else if (FailedPickoffPattern.IsMatch(segment)
                 || PinchHitPattern.IsMatch(segment)
-                || SubstitutionPattern.IsMatch(segment)
+                || IsRosterMove(segment)
                 || MalformedSubstitutionPattern.IsMatch(segment))
             {
                 // Lineup moves carry no stats. The malformed "/  for X." form is the
@@ -484,6 +485,32 @@ public static class GameDerivation
         }
 
         /// <summary>
+        /// Whether this clause is a roster move — which is a question about the play it sits
+        /// in as much as about the clause itself.
+        ///
+        /// The clause alone cannot answer it. A fielding credit's last token is drawn from
+        /// the same position vocabulary a roster move ends on, so `… out at home c to p` is
+        /// character for character the tail of `Katherine Murphy to lf` (api-recon caveat
+        /// 15, #147). Read as the latter it announced a pitching change for a woman called
+        /// "Raine Padgham advanced to third, out at home c" and quarantined every line in
+        /// `ppkwakaltuvio20t`.
+        /// </summary>
+        private bool IsRosterMove(string segment) =>
+            IsRosterMovePlay() && SubstitutionPattern.IsMatch(segment);
+
+        /// <summary>
+        /// Whether this play is a roster move and nothing else. Caveat 1 has them as plays
+        /// of their own — <c>event_type: unknown</c>, a single clause, no pitch annotation —
+        /// and never as a trailing clause of a batter's play; that holds for all 127 of them
+        /// in the Archive (checked 2026-08-18). It is the positional discriminator of #101
+        /// applied a level up: the clause says what shape it is, and the play says whose.
+        /// </summary>
+        private bool IsRosterMovePlay() =>
+            _play.EventType == "unknown"
+            && !_play.Narrative.Contains("; ", StringComparison.Ordinal)
+            && !PitchAnnotationPattern.IsMatch(_play.Narrative);
+
+        /// <summary>
         /// Reads every substitution clause on the play for what it does to the mound.
         /// Two forms matter. <c>"X to p"</c> (with or without <c>" for Y"</c>) names the
         /// incoming pitcher outright. <c>"X to cf"</c> vacates the mound when X is the one
@@ -492,9 +519,15 @@ public static class GameDerivation
         /// empty narrative leaves behind. Everything else is a lineup move with no
         /// bearing on who is pitching: <c>"Jordan Eyster to lf for Rosi del Castillo"</c>
         /// takes del Castillo out of left field, not off the mound.
+        ///
+        /// Nothing is read at all off a play that is not a roster move outright — see
+        /// <see cref="IsRosterMovePlay"/> for why the clause cannot be trusted on its own.
         /// </summary>
         private void ApplySubstitutions(IEnumerable<string> segments)
         {
+            if (!IsRosterMovePlay())
+                return;
+
             foreach (var segment in segments)
             {
                 if (Match(segment, SubstitutionPattern) is not { } substitution)
@@ -639,6 +672,13 @@ public static class GameDerivation
             Regex.Replace(clause, @"\s*\(\d+-\d+[^)]*\)$", "");
 
         /// <summary>
+        /// The "(2-1 BSB)" count-and-pitches annotation anywhere in a narrative. Unanchored
+        /// on purpose: it is asked as "was a pitch thrown on this play", which is one of the
+        /// three things that separate a roster move from a batter's play (caveat 1).
+        /// </summary>
+        private static readonly Regex PitchAnnotationPattern = new(@"\(\d+-\d+[^)]*\)", RegexOptions.Compiled);
+
+        /// <summary>
         /// The name group every runner pattern opens with. A player name never contains an
         /// action phrase, so the group cannot span one: without that guard the lazy match
         /// runs past the first event in a two-event clause to reach the second, and the
@@ -706,9 +746,15 @@ public static class GameDerivation
         /// A lineup move: who is taking which position, and whom from. It carries no
         /// stats, but it is the only record of a pitching change — see
         /// <see cref="ApplySubstitutions"/> for the two forms that move the mound.
+        ///
+        /// It opens with the shared <see cref="Name"/> guard for the same reason every
+        /// runner pattern does, and it is the one pattern #79 left without one: a name that
+        /// spans <c>advanced to</c> or <c>out at</c> is not a name, wherever it is read.
+        /// That is the structural backstop behind <see cref="IsRosterMovePlay"/> rather than
+        /// a substitute for it — the guard says where a name ends, never whose clause it is.
         /// </summary>
         private static readonly Regex SubstitutionPattern = new(
-            @"^(?<name>.+?) to (?<position>p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
+            @"^" + Name + @" to (?<position>p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
 
         private static readonly Regex MalformedSubstitutionPattern = new(@"^/\s+for .+$", RegexOptions.Compiled);
     }

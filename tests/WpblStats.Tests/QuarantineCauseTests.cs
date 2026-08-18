@@ -27,6 +27,24 @@ public sealed class QuarantineCauseTests
     }
 
     [Fact]
+    public void AMisreadClauseAnnouncedAsAPitchingChange_IsNamedTheSameWay()
+    {
+        // The second reason string for "the name we derived is on no roster", and the one
+        // that fell through to "the cause has not been established" while `ppkwakaltuvio20t`
+        // was quarantined (#147). A phantom read out of a substitution clause never reaches
+        // the roster resolver — it is refused at the mound — so it announces itself in this
+        // wording instead, and a classifier that knows only the other wording tells a reader
+        // nothing is known about a discrepancy whose own text says we misread a play.
+        var cause = QuarantineCauses.Explain("some-game", [
+            "Play 71 (top 5): 'Raine Padgham advanced to third, out at home c' was announced "
+                + "as pitcher but is on neither roster",
+        ]);
+
+        Assert.Contains("this site's reading", cause);
+        Assert.DoesNotContain("has not been established", cause);
+    }
+
+    [Fact]
     public void AStatLineWithNoId_IsNamedAsTheFeedsDefect()
     {
         var cause = QuarantineCauses.Explain(

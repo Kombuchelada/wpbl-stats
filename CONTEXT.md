@@ -83,9 +83,11 @@ A player the derivation invented by reading a narrative clause wrong — "Jaida 
 to third," credited with a run. It happens when a name group spans the **action phrase**
 in front of it: one of the verbs a real name never contains (`stole`, `advanced to`,
 `out at`, `picked off`, `caught stealing`, `scored`). The parser now forbids that
-structurally, and the phrase is worth keeping because the failure is quiet — the phantom
-absorbs the stat, so the real player is short one and the resulting disagreement names a
-stat rather than the clause that caused it.
+structurally, and the phrase is worth keeping because the failure is usually quiet — the
+phantom absorbs the stat, so the real player is short one and the resulting disagreement
+names a stat rather than the clause that caused it. A phantom read out of a *substitution*
+clause is the loud exception: nobody may take the mound who is on no roster, so she is
+refused there and named outright (#147).
 _Avoid_: bad name, bogus player, parse error
 
 ### The site

@@ -6,8 +6,8 @@ namespace WpblStats.Core.Curation;
 /// note keyed on the game id overlaying it where a person has actually worked the game out.
 ///
 /// Both layers are needed because roughly half the shapes carry their cause and the rest
-/// do not: <c>matches no rostered player</c> is this site's parser failing, <c>carries a
-/// stat line but no id</c> is the feed's, but a bare <c>derived 9, boxscore 6</c> is
+/// do not: <c>matches no rostered player</c> and <c>is on neither roster</c> are the two
+/// wordings of this site's parser failing, <c>carries a stat line but no id</c> is the feed's, but a bare <c>derived 9, boxscore 6</c> is
 /// structurally ambiguous. Classification alone would print "we have not established why"
 /// wherever a cause has been worked out by hand and the shapes cannot show it.
 ///
@@ -41,10 +41,18 @@ public static class QuarantineCauses
     /// </summary>
     private static string Classify(IReadOnlyList<string> reasons)
     {
-        if (Any(reasons, "matches no rostered player"))
-            return "This site misread a play description and credited a stat to a name that " +
-                "is on neither roster, which left the player who earned it short. The defect " +
-                "is in this site's reading of the play-by-play, not in the league's data.";
+        // Two wordings, one cause: a phantom read out of a clause reaches the roster
+        // resolver when it carried a stat ("matches no rostered player") but is refused at
+        // the mound when the clause was taken for a pitching change ("is on neither
+        // roster"). Knowing only the first told a reader nothing was established about
+        // `ppkwakaltuvio20t`, whose single discrepancy said in its own words that we had
+        // misread a play (#147).
+        if (Any(reasons, "matches no rostered player") || Any(reasons, "is on neither roster"))
+            return "This site misread a play description and read part of it as a player's " +
+                "name — one that is on neither roster — so a stat, or the pitching change " +
+                "that decides whose stat it is, landed on nobody and left the player who " +
+                "earned it short. The defect is in this site's reading of the play-by-play, " +
+                "not in the league's data.";
 
         if (Any(reasons, "no boxscore entry"))
             return "This site credited stats to a player the official box score does not list " +
