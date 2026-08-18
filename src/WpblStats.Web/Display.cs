@@ -171,10 +171,10 @@ public static class Display
     public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
 
     /// <summary>
-    /// A game's status the way a schedule says it. A finished game is "Final", full stop —
+    /// A game's status wherever the site says it. A finished game is "Final", full stop —
     /// whatever the provider hung off the end of it. Anything else is their string as it
-    /// arrived, because a live game's "In Progress - Top of 3rd" is the whole point of the
-    /// column.
+    /// arrived, because a live game's "In Progress - Top of 3rd" is the whole point of
+    /// saying the status at all.
     /// </summary>
     /// <remarks>
     /// The suffixes are the provider's own working notes, and it revises them. Going final
@@ -183,15 +183,17 @@ public static class Display
     /// even the true ones still, alternating that label with a bare "Final" from snapshot to
     /// snapshot. "Final - Weather Delay" does the same over a longer span: game
     /// 8alsgvzc90ypwphl carried it for six days and was then corrected to plain "Final"
-    /// (caveat 32). So what a suffix says is partly a function of when the column was
-    /// rendered, which is not a thing to put in front of a reader scanning thirty rows.
+    /// (caveat 32). So what a suffix says is partly a function of when the page was
+    /// rendered, which is not a thing to put in front of a reader.
     ///
-    /// A schedule is also the wrong place to adjudicate: it has no play-by-play loaded, and
-    /// the rolled-clock game and the one that genuinely went to extras arrive as identical
-    /// strings. So the column says the part that is always true, and the boxscore carries
-    /// how long the game went where it can be checked — a linescore eight columns wide.
+    /// A schedule could not adjudicate one even if it wanted to — it has no play-by-play
+    /// loaded, and the rolled-clock game and the one that genuinely went to extras arrive as
+    /// identical strings. A boxscore could, having the plays right there, and still does not:
+    /// its linescore is already the better answer to "how long did this go", eight columns
+    /// wide and checkable against the plays under it (issue #145). A word repeating that is
+    /// at best redundant, and this provider's word is not reliably even that.
     /// </remarks>
-    public static string ScheduleStatus(string status) =>
+    public static string StatusLabel(string status) =>
         GameStatus.IsFinal(status) ? "Final" : status;
 
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
