@@ -122,7 +122,6 @@
                 <th scope="col" class="text">Away</th>
                 <th scope="col" class="text">Score</th>
                 <th scope="col" class="text">Home</th>
-                <th scope="col" class="text">Venue</th>
                 <th scope="col" class="text">Status</th>
             </tr>
         </thead>
@@ -136,14 +135,6 @@
                        so it reads from the start beside the team that scored first. *@
                     <td class="text">@(HasScore(game) ? $"{game.AwayScore}–{game.HomeScore}" : "")</td>
                     <td class="text"><TeamLink Team="game.HomeTeam" /></td>
-                    @* One stadium holds the whole inaugural season, so this column says the
-                       same thing 33 times today. It is here because the day that stops
-                       being true is the day a reader needs it, and a column that already
-                       exists reports a second venue by itself — where one added later
-                       reports it only once someone notices. Blank rather than a guess for
-                       a game the league has no record of: the feed's own venue strings are
-                       not good enough to fall back on (api-recon caveat 5). *@
-                    <td class="text">@(game.LeagueVenue?.Name ?? "")</td>
                     <td class="text">@Display.StatusLabel(game.Status)</td>
                 </tr>
             }
@@ -189,7 +180,6 @@
         _games = await Db.Games.AsNoTracking()
             .Include(g => g.HomeTeam)
             .Include(g => g.AwayTeam)
-            .Include(g => g.LeagueVenue)
             // An entry the provider abandoned at first pitch is not a fixture anybody can
             // attend (api-recon caveat 2): rendering it puts the same game on the schedule
             // twice, one of the two permanently reading "Not Started".
