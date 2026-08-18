@@ -561,7 +561,16 @@ public static class GameDerivation
             // batting, which makes the clause decide the team rather than the play.
             if (!_teamOfPlayer.TryGetValue(name, out var teamId))
             {
-                Problem($"'{name}' was announced as pitcher but is on neither roster");
+                // The narrative travels with the name, and it is not decoration: a name this
+                // parser invented differs from the clause it was cut out of by a few
+                // characters, and those characters are the defect — `… out at home c` against
+                // `… out at home c to p` is the whole of #147, cause and fix location in five
+                // of them. Without it a reader (or an unattended investigation, which has no
+                // way to search the Archive — deploy/MONITORING.md) is handed a name that is
+                // obviously nonsense and nothing to say what produced it. Verbatim, untrimmed:
+                // it is evidence.
+                Problem($"'{name}' was announced as pitcher but is on neither roster "
+                    + $"— read from the play description '{_play.Narrative}'");
                 return;
             }
 

@@ -1,4 +1,5 @@
 using WpblStats.Core.Derived;
+using WpblStats.Core.Presto;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -450,6 +451,30 @@ public sealed class ReconciliationTests
         // relieves Gigi Schiano in the top of the 5th, one play before the clause above.
         Assert.Contains(derived.Pitching, p => p.PlayerName == "London Studer");
         Assert.Contains(derived.Pitching, p => p.PlayerName == "Gigi Schiano");
+    }
+
+    [Fact]
+    public void APhantomPitcher_IsReportedWithTheClauseItWasReadFrom()
+    {
+        // What a quarantine reason has to carry to be actionable by itself (#148 §3). The
+        // name in it is one this parser invented, so on its own it says only that something
+        // went wrong; the clause it was cut out of says *what*, because the two differ by
+        // the handful of characters the reading got wrong. #147 was only closable because
+        // that difference happened to be visible — an investigation with no way to search
+        // the Archive (deploy/MONITORING.md) has the reason string and nothing else.
+        //
+        // The fixture with one roster move's name replaced by a woman on neither roster,
+        // which is what a phantom read out of a clause looks like from here. Done to the
+        // JSON rather than as a checked-in fixture of its own: the only thing under test is
+        // what the parser says when it refuses a name at the mound.
+        var json = File.ReadAllText(FixturePath(TheGameAsTheSiteReadIt))
+            .Replace("Alyssa Zettlemoyer to p for", "Wilhelmina Nobody to p for", StringComparison.Ordinal);
+
+        var derived = GameDerivation.Derive(BoxscorePayload.Parse(json));
+
+        var problem = Assert.Single(derived.Problems, p => p.Contains("is on neither roster"));
+        Assert.Contains("'Wilhelmina Nobody'", problem);
+        Assert.Contains("Wilhelmina Nobody to p for Jacqui Reynolds.", problem);
     }
 
     [Fact]
