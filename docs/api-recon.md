@@ -1242,6 +1242,27 @@ turns up a new one, record it here — code comments cite these items by name.
     closed by that decision): the linescore under it is already the better answer to how
     long the game went, eight columns wide and checkable against the plays.
 
+40. **A play's `sequence` is a game-wide id, and no rendered list of plays counts the way
+    it does.** Found 2026-08-18 while settling issue #153, spun out of #148 §4. In the
+    payload `sequence` is dense and game-wide — `oxmfgfm084vlisfi` runs `1`…`97` in array
+    order with nothing skipped — and it counts *every* entry, roster moves included
+    (caveat 1). Any page that shows plays groups them by half-inning and restarts at one:
+    the top of the 5th of that game is eleven plays, positions 1–11, carrying sequences
+    51–61. So `sequence` 71 is not the 71st anything a reader can see, and in a
+    half-inning of eleven plays it does not exist positionally at all.
+
+    This bit for real. The quarantine reason for `ppkwakaltuvio20t` said `Play 71 (top 5)`,
+    the #147 investigation read that as a position on the box-score page, landed on a
+    different play, and reported the site and its own reason string as contradicting each
+    other. The reason strings say **`Play seq 71 (top 5)`** now (`GameDerivation.Problem`),
+    which is the same number it always was — the fix was to the wording, not the value.
+
+    **Resolve one by sequence or by the quoted clause, never by counting.** In the site's
+    own HTML each play is an `<li data-play-sequence="…">`, so the raw page answers it
+    exactly; in the payload it is the `sequence` field. The reason string also quotes the
+    play description it read (#148 §3), which is a content match anyone can make without
+    either.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
