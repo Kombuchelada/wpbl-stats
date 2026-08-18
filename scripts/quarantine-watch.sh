@@ -62,13 +62,37 @@
 #
 # WHAT THE SESSION IT LAUNCHES IS ALLOWED TO DO
 #   deploy/claude/quarantine-investigation.settings.json, passed with --settings,
-#   is a tight allowlist: reading this checkout and the Archive under ./archive,
-#   the `gh` verbs an investigation files its finding with, scratch space in
-#   /tmp, and PushNotification. Anything else stops the session — which, with
-#   nobody at the keyboard, looks exactly like a session thinking. So the same
-#   file wires Claude Code's `Notification` hook to
-#   scripts/quarantine-stall-alert.sh, and a session waiting on a human turns a
-#   healthchecks.io switch red instead of waiting for ever (issue #133).
+#   is a tight allowlist: reading this checkout and the second copy of the
+#   Archive under $WPBL_DATA_ROOT/backups/wpbl-archive/archive, listing directories,
+#   `git ls-files`/`git grep` over the tracked source, the `gh` verbs an
+#   investigation files its finding with, scratch space in /tmp, and
+#   PushNotification. Anything else stops the session — which, with nobody at the
+#   keyboard, looks exactly like a session thinking. So the same file wires Claude
+#   Code's `Notification` hook to scripts/quarantine-stall-alert.sh, and a session
+#   waiting on a human turns a healthchecks.io switch red instead of waiting for
+#   ever (issue #133).
+#
+# WHY IT PULLS THE ARCHIVE BEFORE IT LAUNCHES
+#   The half of an investigation that separates "our parser misread the bytes"
+#   from "the provider sent something new" is reading the game's own snapshots,
+#   and this checkout's ./archive has been frozen since capture.py stopped on
+#   2026-08-14. The live second copy is the nightly pull's, on another disk — and
+#   at 04:30 nightly it is structurally stale for the one game that matters here,
+#   because a game quarantines within minutes of being ingested, hours before the
+#   pull that would fetch it. So a poll with something to investigate runs the
+#   full pull first (#148). Three things about that, each deliberate:
+#
+#     - It does **not** ping ARCHIVE_PULL_HEALTHCHECK_URL. That switch is the
+#       dead man's switch on the *nightly* job, and a success ping from here
+#       would mask a nightly that had stopped running — the exact
+#       believed-in-but-dead second copy the switch exists to catch.
+#     - A pull that does not finish cleanly does not stop the launch. The copy
+#       lands even when verification errors, and an investigation against a
+#       nearly-current Archive beats no investigation at all.
+#     - A pull already running is not raced. archive-pull.sh's lock refuses a
+#       second one outright, so this waits for the lock to clear and then takes
+#       its turn; if it is still held it launches anyway, because a pull is
+#       happening either way and the session is not the thing to hold up.
 #
 #   The one prompt that safety net cannot cover is the workspace trust dialog,
 #   which Claude Code shows before it loads the hook that would report it. That
@@ -99,6 +123,13 @@
 #                               something an unattended session should do
 #   QUARANTINE_WATCH_LAUNCH     replaces the launcher entirely; run with the
 #                               session name as $1 and the prompt as $2
+#   QUARANTINE_WATCH_ARCHIVE_PULL  the pull run before a launch, default
+#                               scripts/archive-pull.sh; empty skips it and the
+#                               session reads whatever the nightly left behind
+#   QUARANTINE_WATCH_PULL_WAIT  seconds to wait for a pull already running,
+#                               default 600
+#   QUARANTINE_WATCH_PULL_TIMEOUT  seconds before the pull is abandoned and the
+#                               session launched anyway, default 1500
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -120,7 +151,9 @@ settings() {
     load_env DRY_RUN QUARANTINE_WATCH_CHECK QUARANTINE_WATCH_API_BASE \
         QUARANTINE_WATCH_STATE QUARANTINE_WATCH_LOG_DIR QUARANTINE_WATCH_MAX \
         QUARANTINE_WATCH_CLAUDE QUARANTINE_WATCH_CLAUDE_ARGS \
-        QUARANTINE_WATCH_CLAUDE_SETTINGS QUARANTINE_WATCH_LAUNCH
+        QUARANTINE_WATCH_CLAUDE_SETTINGS QUARANTINE_WATCH_LAUNCH \
+        QUARANTINE_WATCH_ARCHIVE_PULL QUARANTINE_WATCH_PULL_WAIT \
+        QUARANTINE_WATCH_PULL_TIMEOUT ARCHIVE_PULL_LOCKFILE
 
     CHECK_NAME="${QUARANTINE_WATCH_CHECK:-wpbl quarantine}"
     API_BASE="$(hc_api_base)"
@@ -155,6 +188,15 @@ settings() {
     # them, and alerting healthchecks.io every time one of them was asked a
     # question. --settings is per-launch, so nothing leaks either way.
     CLAUDE_SETTINGS="${QUARANTINE_WATCH_CLAUDE_SETTINGS-$REPO_ROOT/deploy/claude/quarantine-investigation.settings.json}"
+
+    # Same shape as the settings file above, and for the same reason: an empty
+    # value is a deliberate "skip it", an unset one is the default. The lock is
+    # archive-pull.sh's own, named here so this can tell "a pull is already
+    # running" from "the pull failed" — that script reports both by exiting 1.
+    ARCHIVE_PULL="${QUARANTINE_WATCH_ARCHIVE_PULL-$REPO_ROOT/scripts/archive-pull.sh}"
+    PULL_LOCKFILE="${ARCHIVE_PULL_LOCKFILE:-/tmp/wpbl-archive-pull.lock}"
+    PULL_WAIT="${QUARANTINE_WATCH_PULL_WAIT:-600}"
+    PULL_TIMEOUT="${QUARANTINE_WATCH_PULL_TIMEOUT:-1500}"
 }
 
 api() { hc_api "$1"; }
@@ -199,6 +241,13 @@ parse_body() {
 # Launching
 # ---------------------------------------------------------------------------
 
+# The prompt the session wakes up holding. Every backtick in it is escaped, and
+# they have to be: the heredoc is unquoted so that $subject and $findings expand,
+# which means an unescaped `gh issue create --body-file` is *run* while the prompt
+# is being built — the instruction vanishes from the prompt, and the poll shells
+# out to gh for its trouble. Not hypothetical: that is how this file was from the
+# day it was written until #148, so every session so far was told to write the
+# issue body to /tmp and never told what to do with it.
 prompt_for() {
     local subject="$1" findings="$2"
     cat <<PROMPT
@@ -208,7 +257,9 @@ This site's own classification of the cause:
 
 $findings
 
-Investigate, starting from that classification rather than from scratch: QuarantineCauses.Explain in src/WpblStats.Core/Curation/QuarantineCauses.cs is what produced it, and it is what /quarantine renders. Roughly half of all causes turn out to be this site's own parser defects rather than bad upstream data, so establish which this is, using the game's snapshots in the local archive under ./archive and on the site itself. Background: deploy/MONITORING.md, section "The quarantine switch is inside the thing it watches, on purpose".
+Investigate, starting from that classification rather than from scratch: QuarantineCauses.Explain in src/WpblStats.Core/Curation/QuarantineCauses.cs is what produced it, and it is what /quarantine renders. Roughly half of all causes turn out to be this site's own parser defects rather than bad upstream data, so establish which this is, using the game's snapshots in the Archive and the site itself. Background: deploy/MONITORING.md, section "The quarantine switch is inside the thing it watches, on purpose".
+
+The Archive is at $WPBL_DATA_ROOT/backups/wpbl-archive/archive — the second copy of the bucket, pulled again in full moments ago so this game is in it. A game's snapshots are $WPBL_DATA_ROOT/backups/wpbl-archive/archive/rest/boxscore/<game id>/<capture timestamp>.json, newest last, and its websocket frames are under ws/<game id>/. The ./archive inside this checkout is a different thing — a working copy frozen on 2026-08-14 — so read the path above and not that one.
 
 Then do both of these, in this order:
 1. File a GitHub issue in Kombuchelada/wpbl-stats with what you found — the game, the cause, whether it is ours or the provider's, and what a fix would touch. See docs/agents/issue-tracker.md for the conventions. If it is a new quirk of the upstream feed, quote in the issue the paragraph that should go into docs/api-recon.md; do not edit the file yourself.
@@ -216,8 +267,86 @@ Then do both of these, in this order:
 
 You were started unattended by scripts/quarantine-watch.sh; nobody is watching the terminal. Do not change code, deploy, or close anything without being asked — investigate, write it up, and wait.
 
-This checkout is read-only to you and its Archive is the second copy of data that exists nowhere else, so change nothing under it; scratch files go in /tmp. Write the issue body to a file under /tmp and pass it as `gh issue create --body-file`, rather than as a multi-line argument the allowlist may not recognise. Read the Archive's snapshots with Read and Grep rather than with jq or any other shell command: the shell deliberately has no file readers on your allowlist, because they would reach round the rules that keep this checkout's secrets away from you. You are running on a deliberately tight allowlist (deploy/claude/quarantine-investigation.settings.json), and anything outside it stops you dead and pages a human, so if you need something you have not got, say so in the issue and stop rather than working around it.
+This checkout is read-only to you, and the Archive is the second copy of data that exists nowhere else, so change nothing under either; scratch files go in /tmp. Write the issue body to a file under /tmp and pass it as \`gh issue create --body-file\`, rather than as a multi-line argument the allowlist may not recognise.
+
+How to look things up, because this session has no Grep tool and no Glob tool, and the shell deliberately has no file readers on your allowlist — jq, cat, head and their kind would reach round the rules that keep this checkout's secrets away from you:
+
+- File contents, in the checkout and in the Archive: the Read tool, by path.
+- What is in a directory: \`ls\`, which reads no file's contents and is how you find a snapshot's timestamped filename.
+- The source tree: \`git grep\` for content and \`git ls-files\` for paths, so the class an investigation is about is one command away rather than a guess at a path. Search the tracked tree with them and nothing else — they are on the allowlist to find code, not to reach round the rules that keep this checkout's secrets away from you.
+
+You are running on a deliberately tight allowlist (deploy/claude/quarantine-investigation.settings.json), and anything outside it stops you dead and pages a human, so if you need something you have not got, say so in the issue and stop rather than working around it.
 PROMPT
+}
+
+# The Archive as it is now, rather than as the 04:30 pull left it — the game a
+# poll is about is hours younger than the nightly that would have fetched it, so
+# without this the one game an investigation needs is the one game missing (#148).
+#
+# Every path out of here launches the session. A pull is worth minutes of latency
+# on an alert nobody was going to read for hours; it is not worth an investigation
+# that never happens, and it is emphatically not worth the nightly's dead-man's
+# switch being told a job ran when no job ran.
+pull_archive() {
+    if [ -z "$ARCHIVE_PULL" ]; then
+        log "no Archive pull configured — the session reads whatever is already on disk"
+        return 0
+    fi
+
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        log "DRY_RUN: would pull the Archive before launching"
+        return 0
+    fi
+
+    if [ ! -x "$ARCHIVE_PULL" ]; then
+        log "WARNING: no runnable pull at $ARCHIVE_PULL — the session reads whatever is already on disk"
+        return 0
+    fi
+
+    # Asked before running rather than read out of a failure afterwards: the pull
+    # refuses a concurrent run by exiting 1, which is the same thing it does when a
+    # disk is missing, and treating those alike would either hide a real fault or
+    # invent one every time the nightly overran.
+    #
+    # The lock is taken and released to ask the question, so a pull starting in the
+    # gap still loses the race and still logs "did not finish cleanly" — this
+    # narrows that window rather than closing it. Closing it would mean holding the
+    # lock here and running the pull with ARCHIVE_PULL_LOCKED=1, which reaches into
+    # that script's re-exec marker; a rare misleading WARNING is the better trade,
+    # because the launch happens either way.
+    if [ ! -x /usr/bin/flock ]; then
+        # Said out loud rather than folded into "a pull already holds the lock",
+        # which is what suppressing this probe's stderr used to make it look like.
+        log "WARNING: no /usr/bin/flock here, so a pull already running cannot be waited for"
+    elif ! /usr/bin/flock -n "$PULL_LOCKFILE" true; then
+        log "a pull already holds $PULL_LOCKFILE — waiting up to ${PULL_WAIT}s for it rather than racing it"
+        if ! /usr/bin/flock -w "$PULL_WAIT" "$PULL_LOCKFILE" true; then
+            # Returning rather than falling through: a pull started now would be
+            # refused by the lock and log a failure that means nothing except that
+            # the other pull is still going. A pull is happening either way, which
+            # is the whole reason waiting was the right answer to a held lock.
+            log "WARNING: still held after ${PULL_WAIT}s — launching against whatever that pull has written so far"
+            return 0
+        fi
+    fi
+
+    log "pulling the Archive so the game under investigation is in it"
+    # The switch is emptied rather than left alone, and an empty value beats .env
+    # (archive-lib.sh's load_env) precisely so that it can be. ARCHIVE_PULL_HEALTHCHECK_URL
+    # watches the *nightly*: a success ping from here would keep it green through a
+    # nightly that had stopped running, which is the believed-in-but-dead second
+    # copy the whole switch exists to catch. `timeout` bounds this from the script's
+    # own side, so a hung transfer is a late session rather than a unit systemd
+    # kills halfway through launching one — and it bounds the whole tree rather
+    # than the wrapper: with no --foreground it runs the command in its own process
+    # group and signals the group, so the flock and the rclone under
+    # archive-pull.sh's re-exec go with it. Checked by hand on 2026-08-18, because
+    # the re-exec makes it look as though they would be orphaned.
+    if ARCHIVE_PULL_HEALTHCHECK_URL= timeout "$PULL_TIMEOUT" "$ARCHIVE_PULL"; then
+        log "the Archive is current"
+    else
+        log "WARNING: the pull did not finish cleanly (exit $?) — launching anyway, because the copy lands even when the verification does not"
+    fi
 }
 
 # An investigation that could not be started is the same failure as one that
@@ -406,6 +535,10 @@ poll() {
     local new_count
     new_count=$(printf '%s\n' "$new" | grep -c .)
     log "$new_count newly quarantined game(s) of $count"
+
+    # Once, here, rather than per session: a slate that quarantined together needs
+    # the same Archive, and the games are all in the same pull.
+    pull_archive
 
     if [ "$new_count" -gt "$MAX_SESSIONS" ]; then
         # A parser regression can take the whole slate at once. One session each

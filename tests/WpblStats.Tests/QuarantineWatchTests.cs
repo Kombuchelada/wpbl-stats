@@ -53,20 +53,56 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
     /// <summary>
     /// Every launch this run made, one line per session: the session name, then the prompt.
     /// </summary>
-    private string[] Launches() =>
-        File.Exists(LaunchLog)
-            ? File.ReadAllLines(LaunchLog).Where(line => line.Length > 0).ToArray()
+    private string[] Launches() => Recorded(LaunchLog);
+
+    /// <summary>What a stand-in wrote down, or nothing at all if it never ran.</summary>
+    private static string[] Recorded(string log) =>
+        File.Exists(log)
+            ? File.ReadAllLines(log).Where(line => line.Length > 0).ToArray()
             : [];
+
+    /// <summary>Every on-demand Archive pull this run asked for, one line each.</summary>
+    private string PullLog => Path.Combine(_work, "pulled.log");
+
+    /// <summary>The lock <c>archive-pull.sh</c> takes, moved out of <c>/tmp</c> for the test.</summary>
+    private string PullLock => Path.Combine(_work, "pull.lock");
+
+    private string[] Pulls() => Recorded(PullLog);
+
+    /// <summary>
+    /// A stand-in for <c>scripts/archive-pull.sh</c> that records the environment it was
+    /// handed and exits how the test tells it to. Nothing here may move half a gigabyte off
+    /// a DigitalOcean bucket, and nothing here may touch the real second copy.
+    /// </summary>
+    private string PullStub(int exit = 0, int sleeps = 0)
+    {
+        var path = Path.Combine(_work, $"archive-pull-{exit}-{sleeps}.sh");
+        File.WriteAllText(path,
+            "#!/usr/bin/env bash\n"
+            + $"printf 'pull healthcheck=[%s]\\n' \"${{ARCHIVE_PULL_HEALTHCHECK_URL-unset}}\" >> {PullLog}\n"
+            + $"sleep {sleeps}\n"
+            + $"exit {exit}\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
+    }
 
     /// <summary>
     /// One poll. The launcher is overridden with a command that records rather than starts
     /// anything, which is the seam that makes this testable at all: nothing here may run
-    /// tmux, and certainly not Claude Code.
+    /// tmux, and certainly not Claude Code. The Archive pull is stubbed for the same
+    /// reason, and always — a test that quietly pulled the bucket would take a quarter of
+    /// an hour and need credentials.
     /// </summary>
-    private (int Exit, string Output) Poll(string? launcher = null)
+    private (int Exit, string Output) Poll(
+        string? launcher = null,
+        string? pull = null,
+        string envFile = "",
+        int? pullWait = null,
+        int? pullTimeout = null)
     {
         var env = Path.Combine(_work, "env");
-        File.WriteAllText(env, "HEALTHCHECKSIO_RW_API_KEY=test-key\n");
+        File.WriteAllText(env, "HEALTHCHECKSIO_RW_API_KEY=test-key\n" + envFile);
 
         var start = new ProcessStartInfo("bash", [Path.Combine(Repository.Root(), "scripts", "quarantine-watch.sh")])
         {
@@ -77,6 +113,12 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         start.Environment["WPBL_ENV_FILE"] = env;
         start.Environment["QUARANTINE_WATCH_API_BASE"] = _healthchecks.ApiBase;
         start.Environment["QUARANTINE_WATCH_STATE"] = StateFile;
+        start.Environment["QUARANTINE_WATCH_ARCHIVE_PULL"] = pull ?? PullStub();
+        start.Environment["ARCHIVE_PULL_LOCKFILE"] = PullLock;
+        if (pullWait is { } wait)
+            start.Environment["QUARANTINE_WATCH_PULL_WAIT"] = wait.ToString();
+        if (pullTimeout is { } limit)
+            start.Environment["QUARANTINE_WATCH_PULL_TIMEOUT"] = limit.ToString();
         // "$1" is the session name and "$2" the prompt — see the script's LAUNCH contract.
         start.Environment["QUARANTINE_WATCH_LAUNCH"] = launcher
             ?? $"printf '%s\\t%s\\n' \"$1\" \"$(printf '%s' \"$2\" | tr '\\n' ' ')\" >> {LaunchLog}";
@@ -127,6 +169,173 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         Assert.Contains(Cause, prompt);
         Assert.Contains("/quarantine", prompt);
         Assert.Contains("issue", prompt);
+    }
+
+    [Fact]
+    public void TheSessionIsToldWhereTheArchiveIsAndHowToFileWithIt()
+    {
+        // Two things the prompt has to carry, both of which it did not (#148). The Archive
+        // it names has to be the copy that is still being written to — the checkout's own
+        // ./archive froze on 2026-08-14, so for every game worth investigating it holds
+        // nothing at all. And the `--body-file` sentence has to survive being built: the
+        // heredoc is unquoted, so an unescaped backtick runs `gh` and deletes the
+        // instruction from the prompt on its way past.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+        Poll();
+
+        var (_, prompt) = Split(Assert.Single(Launches()));
+
+        Assert.Contains("$WPBL_DATA_ROOT/backups/wpbl-archive/archive", prompt);
+        Assert.Contains("gh issue create --body-file", prompt);
+        Assert.DoesNotContain("with Read and Grep", prompt);
+    }
+
+    [Fact]
+    public void TheArchiveIsPulled_BeforeTheSessionThatHasToReadItStarts()
+    {
+        // The nightly pull runs at 04:30 and a game quarantines minutes after it is
+        // ingested, so the one game an investigation is about is the one game the second
+        // copy does not have yet (#148 §1). A session launched first would look at an
+        // Archive that cannot answer it, which is how #147 nearly became "cannot
+        // investigate".
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        Poll(launcher: $"[ -s {PullLog} ] && echo pulled-first >> {LaunchLog} || echo not-pulled >> {LaunchLog}");
+
+        Assert.Single(Pulls());
+        Assert.Equal(["pulled-first"], Launches());
+    }
+
+    [Fact]
+    public void AQuietPoll_PullsNothing()
+    {
+        // Most polls all season have nothing to investigate. Pulling on those would move
+        // the bucket every five minutes to answer a question nobody asked.
+        _healthchecks.Fail((GameId, Cause));
+        Poll();
+
+        Poll();
+
+        Assert.Empty(Pulls());
+    }
+
+    [Fact]
+    public void TheOnDemandPull_DoesNotPingTheNightlySwitch()
+    {
+        // ARCHIVE_PULL_HEALTHCHECK_URL is the dead-man's switch on the *nightly* job, and
+        // it is the only thing that would ever notice the second copy silently ceasing to
+        // be fetched. A success ping from a pull this poll asked for would hold it green
+        // through a nightly that had stopped running (#148 §1, detail 2).
+        _healthchecks.Clear();
+        Poll(envFile: "ARCHIVE_PULL_HEALTHCHECK_URL=https://hc.example/nightly\n");
+        _healthchecks.Fail((GameId, Cause));
+
+        Poll(envFile: "ARCHIVE_PULL_HEALTHCHECK_URL=https://hc.example/nightly\n");
+
+        Assert.Equal(["pull healthcheck=[]"], Pulls());
+    }
+
+    [Fact]
+    public void APullThatDoesNotFinishCleanly_StillLetsTheInvestigationStart()
+    {
+        // The copy lands even when the verification errors, and a nearly-current Archive
+        // beats no investigation at all (#148 §1, detail 3). The warning is in the journal
+        // and the nightly's own switch is what escalates a pull that keeps failing.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        var (exit, output) = Poll(pull: PullStub(exit: 1));
+
+        Assert.Equal(0, exit);
+        Assert.Single(Launches());
+        Assert.Contains("WARNING", output);
+    }
+
+    [Fact]
+    public void APullAlreadyRunning_IsWaitedForRatherThanRaced()
+    {
+        // archive-pull.sh refuses a concurrent run outright rather than queueing behind it,
+        // so starting one here while the nightly is mid-flight would fail on the lock and
+        // teach this to ignore a real failure. A pull is happening either way; this waits
+        // its turn (#148 §1, detail 1).
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        using var holder = HoldThePullLock(TimeSpan.FromSeconds(2));
+        var (exit, output) = Poll();
+        holder.WaitForExit();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("waiting up to", output);
+        Assert.Single(Pulls());
+        Assert.Single(Launches());
+    }
+
+    [Fact]
+    public void APullThatOutlastsTheWait_IsLeftToItAndTheSessionStartsAnyway()
+    {
+        // The other end of the same decision. Falling through to start a pull here would
+        // only be refused by the lock, and the failure it logged would say nothing except
+        // that the other pull is still going — so the wait expiring is a reason to launch,
+        // not a reason to try. The game is investigated against whatever that pull has
+        // written down so far.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        using var holder = HoldThePullLock(TimeSpan.FromSeconds(4));
+        var (exit, output) = Poll(pullWait: 1);
+        holder.Kill(entireProcessTree: true);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("still held after 1s", output);
+        Assert.Empty(Pulls());
+        Assert.Single(Launches());
+    }
+
+    [Fact]
+    public void APullThatHangs_IsAbandonedRatherThanHoldingTheLaunchForEver()
+    {
+        // The bound the service unit's TimeoutStartSec sits above: a transfer that never
+        // returns must not become a poll systemd kills partway through launching a session.
+        // The script gives up on its own and starts the investigation.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        var (exit, output) = Poll(pull: PullStub(sleeps: 30), pullTimeout: 1);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("did not finish cleanly", output);
+        Assert.Single(Launches());
+    }
+
+    /// <summary>
+    /// Holds <c>archive-pull.sh</c>'s lock for a while, the way a nightly pull that is
+    /// still running holds it. Returns once the lock is genuinely taken, so the poll that
+    /// follows cannot win a race the test meant to lose.
+    /// </summary>
+    private Process HoldThePullLock(TimeSpan duration)
+    {
+        var taken = Path.Combine(_work, "lock-taken");
+        var process = Process.Start(new ProcessStartInfo("bash",
+        [
+            "-c",
+            $"flock {PullLock} bash -c 'touch {taken}; sleep {duration.TotalSeconds}'",
+        ]))!;
+
+        var waited = Stopwatch.StartNew();
+        while (!File.Exists(taken) && waited.Elapsed < TimeSpan.FromSeconds(10))
+            Thread.Sleep(20);
+
+        Assert.True(File.Exists(taken), "the stand-in pull never took the lock");
+        return process;
     }
 
     [Fact]
@@ -378,6 +587,8 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         start.Environment["WPBL_ENV_FILE"] = Path.Combine(_work, "env");
         start.Environment["QUARANTINE_WATCH_API_BASE"] = _healthchecks.ApiBase;
         start.Environment["QUARANTINE_WATCH_STATE"] = StateFile;
+        start.Environment["QUARANTINE_WATCH_ARCHIVE_PULL"] = PullStub();
+        start.Environment["ARCHIVE_PULL_LOCKFILE"] = PullLock;
         start.Environment["QUARANTINE_WATCH_LAUNCH"] = "true";
 
         using var process = Process.Start(start)!;
@@ -483,6 +694,12 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
 
         Assert.Contains("Bash(gh issue create:*)", allow);
         Assert.Contains("PushNotification", allow);
+
+        // Adding to a finding is a normal thing for one of these sessions to want — a game
+        // that quarantines twice is two findings on one issue — and the 2026-08-15 session
+        // worked around its absence rather than stalling, which is luck rather than design
+        // (#148 §7).
+        Assert.Contains("Bash(gh issue comment:*)", allow);
     }
 
     [Fact]
@@ -499,18 +716,79 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
     }
 
     [Fact]
-    public void TheShellItIsAllowed_IsGhAndNothingElse()
+    public void TheShellItIsAllowed_ReadsNoFileItIsNotSupposedTo()
     {
         // A `Read` deny rule binds Claude's own file tools and the shell commands Claude
         // Code recognises as file readers, and nothing else — so a single allowed
-        // general-purpose reader (`jq`, `python`, `awk`) is a way round the `.env` deny and
-        // back out through `gh issue create`, which posts in public. This session reads
-        // provider JSON and site HTML, which is untrusted input by construction. The
-        // Archive is read with Read and Grep, which the deny rules do cover.
+        // general-purpose reader (`jq`, `python`, `awk`, plain `grep`) is a way round the
+        // `.env` deny and back out through `gh issue create`, which posts in public. This
+        // session reads provider JSON and site HTML, which is untrusted input by
+        // construction.
+        //
+        // So the shell verbs are enumerated here rather than characterised, and adding one
+        // means coming to this list and saying why it cannot read a file it should not:
+        //
+        //   gh …            posts and reads issues; no file argument in any allowed verb
+        //   ls …            names files, never opens one — the Glob this session has not got
+        //   git ls-files …  tracked paths only, which is a *narrower* set than Read(./**)
+        //   git grep …      tracked content by default — but `--no-index` reads untracked
+        //                   files and `-O<cmd>` runs one, and no prefix rule can pin a flag
+        //                   that may be put second. It is here as a guardrail rather than a
+        //                   sandbox, and deploy/MONITORING.md says so in those words.
+        string[] known =
+        [
+            "Bash(gh issue create:*)",
+            "Bash(gh issue comment:*)",
+            "Bash(gh issue list:*)",
+            "Bash(gh issue view:*)",
+            "Bash(gh search issues:*)",
+            "Bash(gh label list:*)",
+            "Bash(ls:*)",
+            "Bash(git ls-files:*)",
+            "Bash(git grep:*)",
+        ];
+
         var bash = Rules("allow").Where(rule => rule.StartsWith("Bash(")).ToArray();
 
         Assert.NotEmpty(bash);
-        Assert.All(bash, rule => Assert.StartsWith("Bash(gh ", rule));
+        Assert.All(bash, rule => Assert.Contains(rule, known));
+    }
+
+    [Fact]
+    public void TheAllowlist_ReachesTheArchiveThatIsStillBeingWrittenTo()
+    {
+        // The half of an investigation that separates "our parser misread the bytes" from
+        // "the provider sent something new" is reading the game's own snapshots — and the
+        // checkout's ./archive has held nothing newer than 2026-08-14 since capture.py
+        // stopped, so for every game worth investigating it was structurally empty (#148
+        // §1). The second copy is on another disk, read-only here, and holds no credential.
+        var allow = Rules("allow");
+
+        Assert.Contains("Read(/$WPBL_DATA_ROOT/backups/wpbl-archive/archive/**)", allow);
+
+        // The double slash is the load-bearing character: a single one is read as relative
+        // to the settings file's own directory, which would grant deploy/claude/mnt/… and
+        // deny the Archive while looking exactly like this line.
+        Assert.All(
+            allow.Where(rule => rule.Contains("/mnt/") || rule.Contains("/tmp/")),
+            rule => Assert.Matches(new Regex(@"^\w+\(//"), rule));
+    }
+
+    [Fact]
+    public void ScratchSpaceUnderTmp_IsGrantedWithEditRulesBecauseWriteRulesAreNotRead()
+    {
+        // The last step of every session writes the issue body to /tmp and passes it as
+        // --body-file, so a prompt there is a finding that never gets filed. It rests on a
+        // coupling that is easy to miss and was worth pinning down (#148 §6): Claude Code
+        // matches file tools on `Edit(path)` rules only, and refuses a `Write(path)` rule
+        // out loud — "Write(//tmp/**) is not matched by file permission checks — only
+        // Edit(path) rules are. Use Edit(//tmp/**) instead". So the Edit rule is the grant
+        // for the Write tool, and adding the explicit Write rule the issue asked for would
+        // print that warning into every unattended launch.
+        var allow = Rules("allow");
+
+        Assert.Contains("Edit(//tmp/**)", allow);
+        Assert.DoesNotContain("Write(//tmp/**)", allow);
     }
 
     [Fact]

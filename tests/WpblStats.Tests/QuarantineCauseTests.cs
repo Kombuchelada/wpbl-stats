@@ -35,9 +35,13 @@ public sealed class QuarantineCauseTests
         // the roster resolver — it is refused at the mound — so it announces itself in this
         // wording instead, and a classifier that knows only the other wording tells a reader
         // nothing is known about a discrepancy whose own text says we misread a play.
+        // Quoted in the shape the reason string has carried since #148 §3 — the invented
+        // name *and* the clause it was read from — because the classifier matches on these
+        // strings and the fragment it keys on has to survive the evidence being added.
         var cause = QuarantineCauses.Explain("some-game", [
             "Play 71 (top 5): 'Raine Padgham advanced to third, out at home c' was announced "
-                + "as pitcher but is on neither roster",
+                + "as pitcher but is on neither roster — read from the play description "
+                + "'Raine Padgham advanced to third, out at home c to p'",
         ]);
 
         Assert.Contains("this site's reading", cause);

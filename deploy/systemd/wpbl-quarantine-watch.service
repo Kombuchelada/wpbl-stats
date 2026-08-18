@@ -21,6 +21,12 @@ ExecStart=@REPO@/scripts/quarantine-watch.sh poll
 KillMode=process
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 
-# Long enough for a slow API call and a launch, short enough that a wedged poll
-# is not still holding the unit open at the next one.
-TimeoutStartSec=120
+# A quiet poll is a second, and this is not sized for one. A poll that has
+# something to investigate pulls the whole Archive first (#148) — 7–16 minutes,
+# after waiting up to 10 more for a nightly pull that is already running — and a
+# unit killed partway through that is a session never launched, which is the one
+# outcome the whole feature is against. The script bounds itself (flock -w, then
+# `timeout`), so this is the backstop above those, not the thing doing the work.
+# The five-minute timer simply does not fire while a poll is still running; the
+# one that is running is the one doing something.
+TimeoutStartSec=40min

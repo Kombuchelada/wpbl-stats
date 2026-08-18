@@ -39,6 +39,16 @@
 #   and a night the machine is off pings nothing at all, which is what the
 #   switch exists to notice. Set ARCHIVE_PULL_HEALTHCHECK_URL in .env.
 #
+# IT IS ALSO RUN ON DEMAND, AND THOSE RUNS ARE SILENT ON PURPOSE
+#   scripts/quarantine-watch.sh runs this in full before it launches an
+#   investigation: the game being investigated quarantined hours after the
+#   nightly, so it is the one game the second copy has never held (#148). Those
+#   runs are given an empty ARCHIVE_PULL_HEALTHCHECK_URL, so they ping nothing at
+#   all — a success ping from an evening pull would keep the switch green through
+#   a nightly that had stopped running, which is precisely the failure above.
+#   Their output goes to the watcher's journal rather than to pull.log, which
+#   stays the nightly's own record: `journalctl --user -u wpbl-quarantine-watch`.
+#
 # CRON (04:30 daily — after the sibling repo's 02:00/03:30/04:00 jobs and
 # before its 05:00 one, and at an hour with no WPBL game in progress):
 #   30 4 * * * ~/wpbl-stats/scripts/archive-pull.sh >> $WPBL_DATA_ROOT/backups/wpbl-archive/pull.log 2>&1

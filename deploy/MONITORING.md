@@ -136,8 +136,9 @@ an inbox, and the finding then sits there until somebody sits down at the repo. 
 half of all causes are this site's own parser defects, so the useful next step is nearly
 always the same — read the cause, look at the game's snapshots, work out whose fault it is,
 write it up. So the same event now opens a Claude Code session on Homelab that has the
-repo, the local Archive and `gh`, told to investigate from the cause classification, file
-an issue with what it finds, and push a notification to the phone.
+repo, the second copy of the Archive (freshly pulled, see below) and `gh`, told to
+investigate from the cause classification, file an issue with what it finds, and push a
+notification to the phone.
 
 **Nothing in the polling path is a language model, and that is the design.** The timer runs
 deterministic shell: read the check, diff against a local state file, launch or don't. The
@@ -190,6 +191,33 @@ them**, not one each. A parser regression can take the whole slate, and a dozen 
 investigating the same defect on one laptop is both expensive and blind to the one thing
 that matters — that they have it in common.
 
+**A poll with something to investigate pulls the Archive first.** The nightly pull runs at
+04:30 and a game quarantines within minutes of being ingested, usually the same evening —
+so at the moment a session is launched, the one game it is about is the one game the second
+copy has never held. That made the Archive half of an investigation structurally
+unavailable for every game newer than the last nightly, which is the half that separates
+"our parser misread the bytes" from "the provider sent something new" (#148 §1). So
+`quarantine-watch.sh` runs the whole of `scripts/archive-pull.sh` before it launches. It is
+minutes of latency on an alert that was not going to be read for hours, and the full pull is
+cheap enough since the Aug-14 migration that no scoped variant is needed. Three details,
+each of which would be a quiet failure if it went the other way:
+
+- **It does not ping `ARCHIVE_PULL_HEALTHCHECK_URL`** — the watcher empties it for the run.
+  That switch watches the *nightly*, and a success ping from here would hold it green
+  through a nightly that had stopped running, which is the believed-in-but-dead second copy
+  the switch exists to catch.
+- **A pull that does not finish cleanly does not stop the launch.** The copy lands even when
+  the verification errors, and an investigation against a nearly-current Archive beats none.
+- **A pull already running is waited for, not raced.** `archive-pull.sh` refuses a
+  concurrent run outright (exit 1, "a previous pull is still running"), so the watcher waits
+  on the same lock for up to `QUARANTINE_WATCH_PULL_WAIT` seconds and then takes its turn;
+  if it is still held it launches anyway, because a pull is happening either way.
+
+`TimeoutStartSec` on the service unit is sized for this — 40 minutes, well above the
+script's own `flock -w` and `timeout` bounds — because a unit killed partway through a pull
+is a session that never launches. The five-minute timer simply does not fire while a poll is
+still running.
+
 **The session is interactive, and that is a constraint rather than a preference.** Plain
 `claude -p` does not support Remote Control, and the `PushNotification` tool only reaches
 the phone over a live Remote Control connection — a headless session would notify Homelab's
@@ -212,13 +240,31 @@ Two things answer that, and they are deliberately not the same thing (#133).
 **A tight allowlist, not a permission mode.** `deploy/claude/quarantine-investigation.settings.json`,
 passed to the launch with `--settings`, grants exactly what an investigation needs:
 
-- reading this checkout and the Archive under `./archive`;
-- `gh issue create`, plus the read-only `gh` verbs the [issue-tracker
+- reading this checkout, and reading the second copy of the Archive under
+  `$WPBL_DATA_ROOT/backups/wpbl-archive/archive` — **not** the checkout's own `./archive`, which
+  froze when `capture.py` stopped on 2026-08-14 and therefore holds nothing for any game
+  worth investigating (#148 §1);
+- `ls`, `git ls-files` and `git grep`, which are how it finds anything (see below);
+- `gh issue create` and `gh issue comment`, plus the read-only `gh` verbs the [issue-tracker
   conventions](../docs/agents/issue-tracker.md) ask for;
 - fetching `wpblstats.com` itself, so the site's own rendering of the game can be compared
   with the snapshot behind it;
 - reading and writing scratch files under `/tmp`;
 - `PushNotification`.
+
+**Every absolute path in that file starts `//`, and the second slash is load-bearing.** A
+single leading slash is read as relative to the settings file's own directory, so
+`Read($WPBL_DATA_ROOT/...)` grants `deploy/claude$WPBL_DATA_ROOT/...` — a rule that looks exactly like
+the one meant and denies the Archive. `/$WPBL_DATA_ROOT/...` and `//tmp/...` are the real thing.
+
+**`/tmp` is granted by `Edit`, and that is not an oversight.** The last step of every
+session writes the issue body to `/tmp` and passes it as `--body-file`, so a permission
+prompt there is a finding that never gets filed — worth knowing exactly what holds it up
+(#148 §6). Claude Code matches every file-writing tool against `Edit(path)` rules; a
+`Write(path)` rule is not consulted at all, and adding one makes it say so at launch:
+"Write(//tmp/**) is not matched by file permission checks — only Edit(path) rules are. Use
+Edit(//tmp/**) instead". So `Edit(//tmp/**)` is the grant that covers the `Write` tool, and
+the explicit `Write` rule that would look reassuring here is refused by the harness.
 
 And it refuses, explicitly rather than by omission: reading `.env`, **any** edit inside the
 checkout, and `curl`/`wget`. The blunt alternative — `--permission-mode bypassPermissions`,
@@ -234,9 +280,46 @@ Claude's own file tools and the shell commands Claude Code recognises as file re
 `head`, `sed` — and nothing else, so one allowed general-purpose reader is a way round the
 `.env` deny and back out through `gh issue create`, which posts in public. That is not a
 theoretical shape: this session reads provider JSON and site HTML, which is untrusted input
-by construction. So the Archive is read with `Read` and `Grep`, which the deny rules cover,
-and the prompt says so — an investigation that genuinely needs a shell is an alert, and a
-decision for a person.
+by construction. An investigation that genuinely needs a shell is an alert, and a decision
+for a person.
+
+**So how it finds anything is three things, and `Grep` is not one of them.** This page and
+the prompt both used to say the Archive was read "with `Read` and `Grep`". It is not, and it
+never was: **this Claude Code build ships no `Grep` tool and no `Glob` tool at all** — probed
+directly on 2026-08-18 by asking a session started with this very settings file to list its
+own tools, and reported from inside the 2026-08-16 investigation before that (#148 §2). A
+settings file cannot grant a tool the binary does not have. What the session actually has:
+
+- **`Read`, by path**, for the contents of any file in the checkout or the Archive.
+- **`ls`**, for what is in a directory. It is the missing `Glob`, and it is safe in the sense
+  that matters here: it names files and never opens one. Without it the Archive grant is
+  close to useless, because a snapshot's filename is a capture timestamp nobody can guess.
+- **`git ls-files` and `git grep`**, for the source tree. `git ls-files '*GameDerivation*'`
+  is the whole of what the 2026-08-16 investigation could not do: it spent sixteen guesses
+  failing to find the class it was sent to reason about, gave up, and reconstructed the
+  finding from the issue tracker instead.
+
+**One caveat on `git grep`, and it is not a small one.** #148 §2 argued for it on the
+grounds that it "sees only tracked files" and so refuses `.env` *structurally* — a stronger
+guarantee than the deny rule. **That is not true of `Bash(git grep:*)` as granted.**
+`git grep --no-index -- .env` searches untracked files and prints their contents, and
+`git grep -O<cmd>` / `--open-files-in-pager=<cmd>` runs a command of its choosing; Claude
+Code does not recognise `git grep` as a file reader, so the `Read(.env)` deny does not bind
+it. Nor can a prefix rule fix it — a flag put second escapes any pin, which is the same
+reason `gh issue create` is not pinned to this repository two sections above. So `git grep`
+sits on the allowlist as a *guardrail against a session doing what it was not sent to do*,
+which is what the whole file is, and not as a sandbox. `git ls-files` carries no such flag
+and covers the failure that was actually reported; **if that trade is not wanted, `git grep`
+is the one line to delete.**
+
+`git grep` does not reach the Archive, which is not in git — that is what `ls` and `Read`
+are for, and it is why the prompt spells out the Archive's layout.
+
+**And `WebFetch` is not a reader either.** It is a small model answering a prompt over
+converted markdown, so the site is a *paraphrase* of the data and not a view of it: two
+fetches of the same box score disagreed with each other about play numbering (#148 §5).
+Nothing positional taken from it can be trusted, and anything load-bearing has to be asked
+for by content and corroborated against the Archive.
 
 **`gh issue create` is not pinned to this repository, and could not usefully be.** `gh`
 infers the repo from the checkout it runs in, so the default is right; the rules that would
@@ -340,12 +423,18 @@ Proved on 2026-08-15, on Homelab, against the real healthchecks.io account:
   standard the capture switch and the uptime monitor were held to. Transcript:
   `~/.local/state/wpbl-stats/quarantine-sessions/quarantine-20f8lv4g5kfttfg1.log`.
 - **A whole investigation, start to finish (#133).** The same 2026-08-15 session, read end
-  to end afterward, did the whole path with no prompt anywhere in it: it listed
-  `archive/rest/boxscore` and read the game's snapshots with Read and Grep — the shell has
-  no file readers on its allowlist by design — reached a real finding, and filed it as #140,
-  the steal-of-home scoring bug that became spec #141 and the fix that followed. The one
-  tool it lacked, `gh issue comment`, it handled the designed way: it wrote the addition
-  into its verdict rather than stalling on a prompt for it.
+  to end afterward, did the whole path with no prompt anywhere in it, reached a real
+  finding, and filed it as #140 — the steal-of-home scoring bug that became spec #141 and
+  the fix that followed. The one tool it lacked, `gh issue comment`, it handled the designed
+  way: it wrote the addition into its verdict rather than stalling on a prompt for it.
+
+  This bullet used to say the session "listed `archive/rest/boxscore` and read the game's
+  snapshots with Read and Grep". Both halves were wrong, and finding out how wrong is what
+  #148 is: there is no `Grep` tool in this build, and `20f8lv4g5kfttfg1` — the game it was
+  investigating — has never been in the checkout's frozen `./archive` at all. Whatever that
+  session read, it was not that game's snapshots from there. What is proved is the path and
+  the finding, not the Archive half of the method; the Archive half is proved by the next
+  investigation to run under the pull and the paths above.
 
 Nothing on this watcher is believed-rather-than-seen any longer: both halves that once
 were — a real quarantine investigated start to finish, and its notification reaching a

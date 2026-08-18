@@ -113,12 +113,12 @@ The bucket is the canonical Archive; Homelab holds a second copy of it, and the 
 | Script | When | Direction |
 | --- | --- | --- |
 | [`scripts/archive-migrate.sh`](scripts/archive-migrate.sh) | Ran at the inversion and again at cutover; now only to rebuild a lost bucket | Homelab's working copy → bucket |
-| [`scripts/archive-pull.sh`](scripts/archive-pull.sh) | Nightly at 04:30, from Homelab's crontab | bucket → `$WPBL_DATA_ROOT/backups/wpbl-archive/archive` |
+| [`scripts/archive-pull.sh`](scripts/archive-pull.sh) | Nightly at 04:30 from Homelab's crontab, and again on demand whenever [`scripts/quarantine-watch.sh`](scripts/quarantine-watch.sh) is about to launch an investigation into a game the nightly cannot have fetched yet | bucket → `$WPBL_DATA_ROOT/backups/wpbl-archive/archive` |
 | [`scripts/archive-dedup.sh`](scripts/archive-dedup.sh) | Once, by hand, after #57 — the backward half of capture's dedup | deletes byte-identical consecutive repeats under `rest/` |
 
 Both verify with `rclone check --checksum` and refuse to report success with a difference outstanding; both use `copy` and never `sync`, so no deletion is ever replicated in either direction. The reasoning for each decision is in the script headers, which is where someone debugging one of them will be.
 
-The pull reports to a dead-man's switch — set `ARCHIVE_PULL_HEALTHCHECK_URL` in `.env` to a healthchecks.io (or equivalent) ping URL. A missed night is the failure mode that matters, because a second copy that has silently stopped being fetched is worse than none: it is believed in. With the variable unset the pull still runs and says in its log that nothing is watching it.
+The pull reports to a dead-man's switch — set `ARCHIVE_PULL_HEALTHCHECK_URL` in `.env` to a healthchecks.io (or equivalent) ping URL. A missed night is the failure mode that matters, because a second copy that has silently stopped being fetched is worse than none: it is believed in. With the variable unset the pull still runs and says in its log that nothing is watching it — which is exactly how the quarantine watcher runs it on demand, deliberately, so that an extra pull at 9pm can never stand in for the nightly that did not happen.
 
 Restoring the bucket from the second copy is the migration pointed at it — same script, same verification, and it only ever adds (it uses the read-write capture key, which is why it is a deliberate act and not a cron):
 

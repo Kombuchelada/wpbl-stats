@@ -4,8 +4,13 @@
     "defaultMode": "default",
     "allow": [
       "Read(./**)",
+      "Read(/$WPBL_DATA_ROOT/backups/wpbl-archive/archive/**)",
+      "Bash(ls:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git grep:*)",
       "Read(//tmp/**)",
       "Bash(gh issue create:*)",
+      "Bash(gh issue comment:*)",
       "Bash(gh issue list:*)",
       "Bash(gh issue view:*)",
       "Bash(gh search issues:*)",
