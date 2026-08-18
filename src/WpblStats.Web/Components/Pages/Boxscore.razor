@@ -29,7 +29,7 @@
         <GameTime Start="_game.ScheduledStart" />
         @* The status on the meta line only when the scoreboard is not there to carry it —
            a game with a score on the page says "Final" once, beside the score. *@
-        @($" — {_game.Status}")
+        @($" — {Display.StatusLabel(_game.Status)}")
     </p>
 
     @if (VenueFacts is { } facts)
@@ -58,7 +58,7 @@ else
                 </li>
             }
         </ul>
-        <p>@_game.Status</p>
+        <p>@Display.StatusLabel(_game.Status)</p>
     </div>
 
     @* The game's context gathered onto one quiet line under the band, where the old

@@ -128,6 +128,27 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Boxscore_SaysFinalAndLetsTheLinescoreSayHowLong()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(LateGamesSnapshot);
+        await site.IngestBoxscoreAsync(RolledClockBoxscore);
+        await site.IngestBoxscoreAsync(ExtraInningsBoxscore);
+
+        // Both arrive from the provider as "Final - 8 innings" and neither repeats it. On
+        // the rolled-clock game the count is simply false; on the extra-inning one it is
+        // true and still redundant, because the linescore beside it is eight columns wide
+        // and can be checked against the plays under it (issue #145).
+        var rolled = Scoreboard(await site.GetPageAsync($"/games/{RolledClockGameId}"));
+        Assert.Contains("Final", rolled);
+        Assert.DoesNotContain("innings", rolled);
+
+        var extras = Scoreboard(await site.GetPageAsync($"/games/{ExtraInningsGameId}"));
+        Assert.Contains("Final", extras);
+        Assert.DoesNotContain("innings", extras);
+    }
+
+    [Fact]
     public async Task Linescore_MidGame_LeavesTheHalfStillToBeBattedEmpty()
     {
         await using var site = await SiteHarness.StartAsync(postgres);

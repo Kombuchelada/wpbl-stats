@@ -1196,18 +1196,20 @@ turns up a new one, record it here — code comments cite these items by name.
     that guard yet — all six padded cells across the ten finals are `0` — which is the
     point of it being there.
 
-    The status string is the same defect's other face, and the schedules answer it by not
-    repeating the provider at all: `Display.ScheduleStatus` renders a finished game as
-    `Final` and nothing else, whatever is hung off the end of it — including on the games
-    that genuinely went to extras. A schedule has no play-by-play to tell a rolled clock
-    from a real 8th, and the two arrive as identical strings. The suffixes are the
-    provider's own working notes and it revises them on its own schedule: this one
-    alternates snapshot to snapshot, and `- Weather Delay` took six days to be tidied away
-    (caveat 32), so what a column says is partly a function of when it was rendered. A live
-    game's `In Progress - Top of 3rd` is untouched — that is the whole point of the column.
-    The boxscore still renders the provider's string verbatim, which leaves it wrong on
-    those three games — issue #145, where it can be settled from the plays it already
-    loads.
+    The status string is the same defect's other face, and the site answers it by not
+    repeating the provider at all: `Display.StatusLabel` renders a finished game as `Final`
+    and nothing else, whatever is hung off the end of it — including on the games that
+    genuinely went to extras. A live game's `In Progress - Top of 3rd` is untouched, which
+    is the whole point of saying a status.
+
+    The suffixes are the provider's own working notes and it revises them on its own
+    schedule: this one alternates snapshot to snapshot, and `- Weather Delay` took six days
+    to be tidied away (caveat 32), so what a page said was partly a function of when it was
+    rendered. A schedule could not adjudicate one anyway — no play-by-play loaded, and the
+    rolled-clock game and the real extra-inning one arrive as identical strings. The
+    boxscore *could*, having the plays right there, and deliberately does not (issue #145,
+    closed by that decision): the linescore under it is already the better answer to how
+    long the game went, eight columns wide and checkable against the plays.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
