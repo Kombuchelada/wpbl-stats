@@ -38,7 +38,12 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
         Assert.Contains("Los Angeles Queens", finalRow);
         Assert.Contains("New York Heights", finalRow);
         Assert.Contains("10&#x2013;8", finalRow); // away–home score
-        Assert.Contains("Final - Weather Delay", finalRow);
+
+        // "Final", though the provider says "Final - Weather Delay" in this snapshot and
+        // plain "Final" in one taken six days later (api-recon caveat 32) — see
+        // HomePage_SaysFinalAndNothingElse below.
+        Assert.Contains("Final", finalRow);
+        Assert.DoesNotContain("Weather Delay", finalRow);
 
         // The in-progress game shows its live status.
         Assert.Contains("In Progress - Top of 3rd", GameRow(html, "qk2oug9ikob2a1hl"));
@@ -115,7 +120,7 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task HomePage_SaysFinalWithoutCountingTheInnings()
+    public async Task HomePage_SaysFinalAndNothingElse()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(EightInningsSnapshot);
@@ -133,6 +138,24 @@ public sealed class SchedulePageTests(PostgresFixture postgres)
             Assert.Contains("Final", row);
             Assert.DoesNotContain("innings", row);
         }
+
+        // The whole suffix goes, not a list of known ones: nine of the ten finals in this
+        // snapshot arrive as a bare "Final" already, and what the provider hangs off the
+        // other one is its own working note, revised on its own schedule.
+        Assert.Equal(10, Regex.Matches(html, ">Final<").Count);
+    }
+
+    [Fact]
+    public async Task HomePage_StillSaysWhereALiveGameHasGotTo()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(EarlySnapshot);
+
+        var html = await site.GetHomePageAsync();
+
+        // Only a finished game is flattened. A live game's half-inning is the reason the
+        // column is worth reading at all, and it survives intact.
+        Assert.Contains("In Progress - Top of 3rd", GameRow(html, "qk2oug9ikob2a1hl"));
     }
 
     private static int GameRowCount(string html) =>

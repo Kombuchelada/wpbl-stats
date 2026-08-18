@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using WpblStats.Core.Curation;
 using WpblStats.Core.Derived;
@@ -9,7 +8,7 @@ using WpblStats.Core.Domain;
 namespace WpblStats.Web;
 
 /// <summary>Display-text fallbacks shared by the reference pages.</summary>
-public static partial class Display
+public static class Display
 {
     /// <summary>Conventional three-decimal rate stat: .300, 1.000; "—" when undefined.</summary>
     public static string Rate3(double? value) =>
@@ -172,25 +171,28 @@ public static partial class Display
     public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
 
     /// <summary>
-    /// A game's status the way a schedule says it: the provider's own string, with any
-    /// "- N innings" suffix taken off it.
+    /// A game's status the way a schedule says it. A finished game is "Final", full stop —
+    /// whatever the provider hung off the end of it. Anything else is their string as it
+    /// arrived, because a live game's "In Progress - Top of 3rd" is the whole point of the
+    /// column.
     /// </summary>
     /// <remarks>
-    /// That suffix is not a fact about the game. Going final rolls the provider's clock one
-    /// inning past the last out (api-recon caveat 39), so three of this season's games read
-    /// "Final - 8 innings" having played seven — and the provider cannot hold even the true
-    /// ones still, alternating the label with a bare "Final" across successive snapshots of
-    /// the same finished game. A schedule has no play-by-play to check it against and no
-    /// room to explain it, so it says the part that is always true and lets the boxscore
-    /// carry the count where it means something: a linescore eight columns wide.
+    /// The suffixes are the provider's own working notes, and it revises them. Going final
+    /// rolls its clock one inning past the last out, so three of this season's games read
+    /// "Final - 8 innings" having played seven (api-recon caveat 39) — and it will not hold
+    /// even the true ones still, alternating that label with a bare "Final" from snapshot to
+    /// snapshot. "Final - Weather Delay" does the same over a longer span: game
+    /// 8alsgvzc90ypwphl carried it for six days and was then corrected to plain "Final"
+    /// (caveat 32). So what a suffix says is partly a function of when the column was
+    /// rendered, which is not a thing to put in front of a reader scanning thirty rows.
     ///
-    /// Only the innings suffix goes. "Final - Weather Delay" is the league telling a reader
-    /// something about the game, and it stays.
+    /// A schedule is also the wrong place to adjudicate: it has no play-by-play loaded, and
+    /// the rolled-clock game and the one that genuinely went to extras arrive as identical
+    /// strings. So the column says the part that is always true, and the boxscore carries
+    /// how long the game went where it can be checked — a linescore eight columns wide.
     /// </remarks>
-    public static string ScheduleStatus(string status) => InningsSuffix().Replace(status, "");
-
-    [GeneratedRegex(@"\s*-\s*\d+\s+innings?$", RegexOptions.IgnoreCase)]
-    private static partial Regex InningsSuffix();
+    public static string ScheduleStatus(string status) =>
+        GameStatus.IsFinal(status) ? "Final" : status;
 
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>

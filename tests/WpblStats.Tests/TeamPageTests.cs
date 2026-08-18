@@ -59,7 +59,7 @@ public sealed class TeamPageTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TeamSchedule_SaysFinalWithoutCountingTheInnings()
+    public async Task TeamSchedule_SaysFinalAndNothingElse()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(EightInningsSnapshot);
