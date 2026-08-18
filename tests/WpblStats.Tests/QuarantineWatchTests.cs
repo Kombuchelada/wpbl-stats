@@ -53,9 +53,12 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
     /// <summary>
     /// Every launch this run made, one line per session: the session name, then the prompt.
     /// </summary>
-    private string[] Launches() =>
-        File.Exists(LaunchLog)
-            ? File.ReadAllLines(LaunchLog).Where(line => line.Length > 0).ToArray()
+    private string[] Launches() => Recorded(LaunchLog);
+
+    /// <summary>What a stand-in wrote down, or nothing at all if it never ran.</summary>
+    private static string[] Recorded(string log) =>
+        File.Exists(log)
+            ? File.ReadAllLines(log).Where(line => line.Length > 0).ToArray()
             : [];
 
     /// <summary>Every on-demand Archive pull this run asked for, one line each.</summary>
@@ -64,22 +67,20 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
     /// <summary>The lock <c>archive-pull.sh</c> takes, moved out of <c>/tmp</c> for the test.</summary>
     private string PullLock => Path.Combine(_work, "pull.lock");
 
-    private string[] Pulls() =>
-        File.Exists(PullLog)
-            ? File.ReadAllLines(PullLog).Where(line => line.Length > 0).ToArray()
-            : [];
+    private string[] Pulls() => Recorded(PullLog);
 
     /// <summary>
     /// A stand-in for <c>scripts/archive-pull.sh</c> that records the environment it was
     /// handed and exits how the test tells it to. Nothing here may move half a gigabyte off
     /// a DigitalOcean bucket, and nothing here may touch the real second copy.
     /// </summary>
-    private string PullStub(int exit = 0)
+    private string PullStub(int exit = 0, int sleeps = 0)
     {
-        var path = Path.Combine(_work, $"archive-pull-{exit}.sh");
+        var path = Path.Combine(_work, $"archive-pull-{exit}-{sleeps}.sh");
         File.WriteAllText(path,
             "#!/usr/bin/env bash\n"
             + $"printf 'pull healthcheck=[%s]\\n' \"${{ARCHIVE_PULL_HEALTHCHECK_URL-unset}}\" >> {PullLog}\n"
+            + $"sleep {sleeps}\n"
             + $"exit {exit}\n");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -93,7 +94,12 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
     /// reason, and always — a test that quietly pulled the bucket would take a quarter of
     /// an hour and need credentials.
     /// </summary>
-    private (int Exit, string Output) Poll(string? launcher = null, string? pull = null, string envFile = "")
+    private (int Exit, string Output) Poll(
+        string? launcher = null,
+        string? pull = null,
+        string envFile = "",
+        int? pullWait = null,
+        int? pullTimeout = null)
     {
         var env = Path.Combine(_work, "env");
         File.WriteAllText(env, "HEALTHCHECKSIO_RW_API_KEY=test-key\n" + envFile);
@@ -109,6 +115,10 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         start.Environment["QUARANTINE_WATCH_STATE"] = StateFile;
         start.Environment["QUARANTINE_WATCH_ARCHIVE_PULL"] = pull ?? PullStub();
         start.Environment["ARCHIVE_PULL_LOCKFILE"] = PullLock;
+        if (pullWait is { } wait)
+            start.Environment["QUARANTINE_WATCH_PULL_WAIT"] = wait.ToString();
+        if (pullTimeout is { } limit)
+            start.Environment["QUARANTINE_WATCH_PULL_TIMEOUT"] = limit.ToString();
         // "$1" is the session name and "$2" the prompt — see the script's LAUNCH contract.
         start.Environment["QUARANTINE_WATCH_LAUNCH"] = launcher
             ?? $"printf '%s\\t%s\\n' \"$1\" \"$(printf '%s' \"$2\" | tr '\\n' ' ')\" >> {LaunchLog}";
@@ -264,6 +274,45 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         Assert.Equal(0, exit);
         Assert.Contains("waiting up to", output);
         Assert.Single(Pulls());
+        Assert.Single(Launches());
+    }
+
+    [Fact]
+    public void APullThatOutlastsTheWait_IsLeftToItAndTheSessionStartsAnyway()
+    {
+        // The other end of the same decision. Falling through to start a pull here would
+        // only be refused by the lock, and the failure it logged would say nothing except
+        // that the other pull is still going — so the wait expiring is a reason to launch,
+        // not a reason to try. The game is investigated against whatever that pull has
+        // written down so far.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        using var holder = HoldThePullLock(TimeSpan.FromSeconds(4));
+        var (exit, output) = Poll(pullWait: 1);
+        holder.Kill(entireProcessTree: true);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("still held after 1s", output);
+        Assert.Empty(Pulls());
+        Assert.Single(Launches());
+    }
+
+    [Fact]
+    public void APullThatHangs_IsAbandonedRatherThanHoldingTheLaunchForEver()
+    {
+        // The bound the service unit's TimeoutStartSec sits above: a transfer that never
+        // returns must not become a poll systemd kills partway through launching a session.
+        // The script gives up on its own and starts the investigation.
+        _healthchecks.Clear();
+        Poll();
+        _healthchecks.Fail((GameId, Cause));
+
+        var (exit, output) = Poll(pull: PullStub(sleeps: 30), pullTimeout: 1);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("did not finish cleanly", output);
         Assert.Single(Launches());
     }
 
@@ -682,8 +731,10 @@ public sealed class QuarantineWatchTests : IAsyncLifetime
         //   gh …            posts and reads issues; no file argument in any allowed verb
         //   ls …            names files, never opens one — the Glob this session has not got
         //   git ls-files …  tracked paths only, which is a *narrower* set than Read(./**)
-        //   git grep …      searches tracked content only, so .env is refused structurally
-        //                   rather than by a deny rule that has to be remembered
+        //   git grep …      tracked content by default — but `--no-index` reads untracked
+        //                   files and `-O<cmd>` runs one, and no prefix rule can pin a flag
+        //                   that may be put second. It is here as a guardrail rather than a
+        //                   sandbox, and deploy/MONITORING.md says so in those words.
         string[] known =
         [
             "Bash(gh issue create:*)",

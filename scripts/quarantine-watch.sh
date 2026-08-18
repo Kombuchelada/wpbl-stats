@@ -273,7 +273,7 @@ How to look things up, because this session has no Grep tool and no Glob tool, a
 
 - File contents, in the checkout and in the Archive: the Read tool, by path.
 - What is in a directory: \`ls\`, which reads no file's contents and is how you find a snapshot's timestamped filename.
-- The source tree: \`git grep\` and \`git ls-files\`. They see tracked files and nothing else, so the class an investigation is about is one \`git grep\` away rather than a guess at a path.
+- The source tree: \`git grep\` for content and \`git ls-files\` for paths, so the class an investigation is about is one command away rather than a guess at a path. Search the tracked tree with them and nothing else — they are on the allowlist to find code, not to reach round the rules that keep this checkout's secrets away from you.
 
 You are running on a deliberately tight allowlist (deploy/claude/quarantine-investigation.settings.json), and anything outside it stops you dead and pages a human, so if you need something you have not got, say so in the issue and stop rather than working around it.
 PROMPT
@@ -307,10 +307,27 @@ pull_archive() {
     # refuses a concurrent run by exiting 1, which is the same thing it does when a
     # disk is missing, and treating those alike would either hide a real fault or
     # invent one every time the nightly overran.
-    if ! /usr/bin/flock -n "$PULL_LOCKFILE" true 2>/dev/null; then
+    #
+    # The lock is taken and released to ask the question, so a pull starting in the
+    # gap still loses the race and still logs "did not finish cleanly" — this
+    # narrows that window rather than closing it. Closing it would mean holding the
+    # lock here and running the pull with ARCHIVE_PULL_LOCKED=1, which reaches into
+    # that script's re-exec marker; a rare misleading WARNING is the better trade,
+    # because the launch happens either way.
+    if [ ! -x /usr/bin/flock ]; then
+        # Said out loud rather than folded into "a pull already holds the lock",
+        # which is what suppressing this probe's stderr used to make it look like.
+        log "WARNING: no /usr/bin/flock here, so a pull already running cannot be waited for"
+    elif ! /usr/bin/flock -n "$PULL_LOCKFILE" true; then
         log "a pull already holds $PULL_LOCKFILE — waiting up to ${PULL_WAIT}s for it rather than racing it"
-        /usr/bin/flock -w "$PULL_WAIT" "$PULL_LOCKFILE" true 2>/dev/null \
-            || log "WARNING: still held after ${PULL_WAIT}s — launching against whatever that pull has written so far"
+        if ! /usr/bin/flock -w "$PULL_WAIT" "$PULL_LOCKFILE" true; then
+            # Returning rather than falling through: a pull started now would be
+            # refused by the lock and log a failure that means nothing except that
+            # the other pull is still going. A pull is happening either way, which
+            # is the whole reason waiting was the right answer to a held lock.
+            log "WARNING: still held after ${PULL_WAIT}s — launching against whatever that pull has written so far"
+            return 0
+        fi
     fi
 
     log "pulling the Archive so the game under investigation is in it"
@@ -320,7 +337,11 @@ pull_archive() {
     # nightly that had stopped running, which is the believed-in-but-dead second
     # copy the whole switch exists to catch. `timeout` bounds this from the script's
     # own side, so a hung transfer is a late session rather than a unit systemd
-    # kills halfway through launching one.
+    # kills halfway through launching one — and it bounds the whole tree rather
+    # than the wrapper: with no --foreground it runs the command in its own process
+    # group and signals the group, so the flock and the rclone under
+    # archive-pull.sh's re-exec go with it. Checked by hand on 2026-08-18, because
+    # the re-exec makes it look as though they would be orphaned.
     if ARCHIVE_PULL_HEALTHCHECK_URL= timeout "$PULL_TIMEOUT" "$ARCHIVE_PULL"; then
         log "the Archive is current"
     else

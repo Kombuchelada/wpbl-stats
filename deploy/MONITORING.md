@@ -294,12 +294,23 @@ settings file cannot grant a tool the binary does not have. What the session act
 - **`ls`**, for what is in a directory. It is the missing `Glob`, and it is safe in the sense
   that matters here: it names files and never opens one. Without it the Archive grant is
   close to useless, because a snapshot's filename is a capture timestamp nobody can guess.
-- **`git ls-files` and `git grep`**, for the source tree. These grant *no* new read reach —
-  they see tracked files only, every one of which `Read(./**)` already allows — while
-  structurally refusing untracked ones, which is where `.env` and every other secret on this
-  box lives. That is a stronger guarantee than the `Read(.env)` deny gives, not a weaker one.
-  The investigation that asked for them had spent sixteen guesses failing to find
-  `GameDerivation` and gave up on reading it.
+- **`git ls-files` and `git grep`**, for the source tree. `git ls-files '*GameDerivation*'`
+  is the whole of what the 2026-08-16 investigation could not do: it spent sixteen guesses
+  failing to find the class it was sent to reason about, gave up, and reconstructed the
+  finding from the issue tracker instead.
+
+**One caveat on `git grep`, and it is not a small one.** #148 §2 argued for it on the
+grounds that it "sees only tracked files" and so refuses `.env` *structurally* — a stronger
+guarantee than the deny rule. **That is not true of `Bash(git grep:*)` as granted.**
+`git grep --no-index -- .env` searches untracked files and prints their contents, and
+`git grep -O<cmd>` / `--open-files-in-pager=<cmd>` runs a command of its choosing; Claude
+Code does not recognise `git grep` as a file reader, so the `Read(.env)` deny does not bind
+it. Nor can a prefix rule fix it — a flag put second escapes any pin, which is the same
+reason `gh issue create` is not pinned to this repository two sections above. So `git grep`
+sits on the allowlist as a *guardrail against a session doing what it was not sent to do*,
+which is what the whole file is, and not as a sandbox. `git ls-files` carries no such flag
+and covers the failure that was actually reported; **if that trade is not wanted, `git grep`
+is the one line to delete.**
 
 `git grep` does not reach the Archive, which is not in git — that is what `ls` and `Read`
 are for, and it is why the prompt spells out the Archive's layout.
