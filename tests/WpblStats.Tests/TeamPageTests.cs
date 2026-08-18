@@ -49,7 +49,7 @@ public sealed class TeamPageTests(PostgresFixture postgres)
         var played = HtmlAssert.TableRow(html, "data-schedule-game-id", SfBosGameId);
         Assert.Contains($"href=\"/games/{SfBosGameId}\"", played);
         Assert.Equal(
-            ["2026-08-02 23:30 UTC", "at Boston Hunters", "W 11–3", "Final"],
+            ["2026-08-02 11:30 PM UTC", "at Boston Hunters", "W 11–3", "Final"],
             HtmlAssert.Cells(played));
     }
 

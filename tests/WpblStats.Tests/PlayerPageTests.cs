@@ -72,7 +72,7 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
         var logRow = HtmlAssert.TableRow(html, "data-log-game-id", SfBosGameId);
         Assert.Contains($"href=\"/games/{SfBosGameId}\"", logRow);
         Assert.Equal(
-            ["2026-08-02 23:30 UTC", "at Boston Hunters", "5", "1", "3", "0", "0", "0", "3", "0", "1", "1"],
+            ["2026-08-02 11:30 PM UTC", "at Boston Hunters", "5", "1", "3", "0", "0", "0", "3", "0", "1", "1"],
             HtmlAssert.Cells(logRow));
     }
 
@@ -111,7 +111,7 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
 
         // Date Opponent Pos TC PO A E DP
         Assert.Equal(
-            ["2026-08-02 23:30 UTC", "at Boston Hunters", "2B", "4", "0", "4", "0", "0"],
+            ["2026-08-02 11:30 PM UTC", "at Boston Hunters", "2B", "4", "0", "4", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.Table(html, "data-fielding-log")));
 
         // The legend entry that keeps the fielding SBA from being read as batting's SB.

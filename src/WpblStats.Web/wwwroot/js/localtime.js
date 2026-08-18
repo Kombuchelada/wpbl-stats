@@ -8,9 +8,9 @@
 // reader's own time". So the server ships the instant in a <time datetime> and this
 // rewrites the text beside it.
 //
-// The format matches the server's deliberately — yyyy-mm-dd hh:mm ZONE — so a schedule
-// column reads the same whichever way it is rendered. Only the zone's own name varies in
-// width ("EDT", but "GMT+5:30"), and the date and time before it stay aligned.
+// The format matches the server's deliberately — yyyy-mm-dd hh:mm AM/PM ZONE — so a
+// schedule column reads the same whichever way it is rendered. Only the zone's own name
+// varies in width ("EDT", but "GMT+5:30"), and the date and time before it stay aligned.
 //
 // No build step (docs/agents/styling.md) — this ships exactly as written.
 
@@ -26,7 +26,7 @@
     try {
         formatter = new Intl.DateTimeFormat("en-CA", {
             year: "numeric", month: "2-digit", day: "2-digit",
-            hour: "2-digit", minute: "2-digit", hour12: false,
+            hour: "2-digit", minute: "2-digit", hour12: true,
             timeZoneName: "short"
         });
     } catch (error) {
@@ -44,7 +44,7 @@
 
         // Every piece is needed, so a missing one means leaving the server's UTC alone
         // rather than writing "undefined" into the page.
-        var pieces = ["year", "month", "day", "hour", "minute", "timeZoneName"];
+        var pieces = ["year", "month", "day", "hour", "minute", "dayPeriod", "timeZoneName"];
         for (var i = 0; i < pieces.length; i++) {
             if (!part[pieces[i]]) return;
         }
@@ -53,12 +53,22 @@
         // scanned and sorted as dates, and yyyy-mm-dd is the ordering the server already
         // renders, so it stays put whatever the visitor's locale would have preferred.
         //
-        // hour12:false still yields "24" at midnight in some engines; the day is already
-        // right, so only the hour needs correcting.
-        var hour = part.hour === "24" ? "00" : part.hour;
+        // Two corrections, both because the parts are the engine's and the shape is the
+        // server's. hour12:true yields "0" at midnight in some engines rather than "12",
+        // and the hour comes back unpadded in others despite the "2-digit" asked for —
+        // the server pads, so a column of them stays a column. The day is already right
+        // either way, so only the hour is touched.
+        var hour = part.hour.replace(/^0+(?=\d)/, "");
+        hour = hour === "0" ? "12" : hour;
+        if (hour.length < 2) hour = "0" + hour;
+
+        // "PM", as the server's invariant culture writes it — en-CA hands back "p.m." on
+        // current ICU and "PM" on older, and the two renderings have to read alike.
+        var dayPeriod = part.dayPeriod.replace(/[.\u202f\s]/g, "").toUpperCase();
+
         element.textContent =
             part.year + "-" + part.month + "-" + part.day + " " +
-            hour + ":" + part.minute + " " + part.timeZoneName;
+            hour + ":" + part.minute + " " + dayPeriod + " " + part.timeZoneName;
     }
 
     // Every <time> this site renders comes from the GameTime component and carries a full

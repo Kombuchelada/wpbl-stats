@@ -128,9 +128,13 @@ public static class Display
     ///
     /// Normalised rather than formatted as-is: the label says "UTC", so a value that
     /// arrived on some other offset has to be moved onto that one first.
+    ///
+    /// A 12-hour clock, zero-padded: the hour keeps its width so a schedule column stays
+    /// aligned down the page the way the yyyy-MM-dd before it does, and the same shape is
+    /// what <c>wwwroot/js/localtime.js</c> reassembles once the visitor's zone is known.
     /// </summary>
     public static string StartLabel(DateTimeOffset? scheduledStart) =>
-        scheduledStart?.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
+        scheduledStart?.UtcDateTime.ToString("yyyy-MM-dd hh:mm tt 'UTC'", CultureInfo.InvariantCulture)
             ?? "TBD";
 
     /// <summary>
