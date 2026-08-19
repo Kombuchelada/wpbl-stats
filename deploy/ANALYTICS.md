@@ -7,7 +7,7 @@ question belongs to which source, so that is the first section rather than the l
 | | Origin access log | Cloudflare |
 | --- | --- | --- |
 | Where | `/var/log/wpbl/caddy/access.log` on the droplet, mirrored to Homelab | GraphQL API, `api.cloudflare.com/client/v4/graphql` |
-| Retention | 30 days on the box, indefinite on Homelab | 8 days detailed, 365 days of daily totals — and, since 2026-08-19, indefinite on Homelab too, for the two series [pulled nightly](#the-second-long-copy-the-edge-analytics-store-116) |
+| Retention | 30 days on the box, indefinite on Homelab | 8 days detailed, 365 days of daily totals — and, since 2026-08-19, indefinite on Homelab too, for the two series [pulled nightly](#the-second-long-copy-the-edge-analytics-store-116) (which is also where the site's own nightly freshness snapshot lands, from neither of these two sources) |
 | Sampling | None. Every request that reached us | Adaptive sampling on the detailed datasets |
 | Sees | Cache **misses** only, since 2026-08-13 — how long we took, and where those readers came from | Everything that reached the edge, including what never reached us |
 
@@ -257,13 +257,14 @@ Cloudflare, which keeps 8 days of it. `scripts/edge-analytics-pull.sh` runs on H
 Read its header before changing it; it is dense on purpose, and three of the traps it names
 have each cost a session.
 
-Two series, one gzipped NDJSON file per (series, UTC day), so a re-run overwrites exactly
+Three series, one gzipped NDJSON file per (series, UTC day), so a re-run overwrites exactly
 one day and never double-counts:
 
 | File | Fields | Source |
 | --- | --- | --- |
 | `readership-<day>.ndjson.gz` | `date, path, cacheStatus, count` | `httpRequestsAdaptiveGroups`, grouped at the source |
 | `crawlers-<day>.ndjson.gz` | `date, asn, asnDescription, userAgent, count` | raw `httpRequestsAdaptive`, grouped in the job |
+| `freshness-<day>.ndjson.gz` | `date, path, tier` | the site's own admin listener, once a night (#119) |
 
 **`clientIP` is never in the crawler projection** — not requested, not received, not
 written. This store therefore holds no personal data and has no retention policy, which is
@@ -273,6 +274,48 @@ the access log, which is already the place for that.
 
 `clientAsn` is `authz`-denied on the *grouped* dataset for this zone, which is why the
 crawler series reads raw and aggregates locally rather than asking the API to do it.
+
+### The freshness series is the origin's, not Cloudflare's (#119)
+
+`freshness-<day>.ndjson.gz` is a nightly census of **which page is on which freshness tier**
+— one row per page, the same tier `PageFreshness` computes for a request (ADR-0007). It is
+the other half of what #120 has to join: `readership` says how often a path was read,
+`freshness` says what the site would have been willing to cache it for that day.
+
+It comes off an **admin listener** on the web process — a second Kestrel binding on 8081 —
+fetched by the same nightly job over SSH:
+
+```sh
+ssh deploy@wpbl-stats-1 curl -sS http://127.0.0.1:8081/internal/page-freshness
+```
+
+Three properties of that sentence are decisions rather than plumbing:
+
+- **Not on the site, and not a response header.** The tiering scheme is how this site
+  decides what is settled, and serving it would show that to Cloudflare and to every reader.
+  A header would also mean deleting the `resp_headers delete` line in the Caddyfile and then
+  curating everything else it currently removes for free.
+- **Not in the access log, by construction.** The log directive is imported into site blocks
+  only; no site block covers 8081, so this nightly GET cannot appear in the file the way the
+  admin healthcheck cannot.
+- **Not a database connection from Homelab.** The question is a few hundred strings and the
+  job holds an unprivileged SSH login it already has for the access-log pull. A Postgres
+  credential, or `docker exec` (which needs the docker group), would both be more authority
+  than the question needs. The port is published on the droplet's **loopback only**
+  (`deploy/docker-compose.prod.yml`).
+
+**A missed night is gone.** `game.Settled` is computed from the row as it stands and nothing
+keeps a transition history, so unlike the two Cloudflare series there is no backfill and no
+re-derivation: a night without a snapshot is a permanent hole in the record. The job leaves
+a day it already holds alone — the first snapshot of a day is the one kept — and
+`EDGE_ANALYTICS_REDO=1` overwrites it with a *later* measurement wearing the same date.
+
+Until the endpoint reaches production the fetch is refused — a stack that predates the
+change binds 8080 alone, so curl gets a refused connection; a stack with the port but an
+older image answers 404 — and the job logs the skip and carries on. That tolerance ends on
+`EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY` (2026-09-19), after which either symptom fails the
+run and trips the switch. A skip with no expiry is a job that reports success while
+collecting nothing.
 
 The crawler series has a truncation guard and the readership series does not, and that
 asymmetry is deliberate: readership cardinality is bounded by the route list (177 rows on
@@ -295,6 +338,9 @@ create view readership as select * from
 create view crawlers as select * from
   read_json('$WPBL_DATA_ROOT/backups/wpbl-edge/crawlers-*.ndjson.gz',
             format='newline_delimited', sample_size=-1);
+create view freshness as select * from
+  read_json('$WPBL_DATA_ROOT/backups/wpbl-edge/freshness-*.ndjson.gz',
+            format='newline_delimited', sample_size=-1);
 ```
 
 ```sql
@@ -315,6 +361,18 @@ from readership group by 1 having reads > 50 order by reads desc;
 -- it is a parser error rather than a column.
 select asnDescription, sum(count) as requests, count(*) as agents
 from crawlers group by 1 order by requests desc limit 20;
+
+-- The join #119 exists for: how much reading happened on each tier. Reads on a tier that
+-- is settled are reads a longer TTL could have served from the edge; reads on `Live` are
+-- the ones no widening would ever have touched. Both keys are (date, path).
+select f.tier, sum(r.count) as reads, count(distinct r.path) as paths
+from readership r join freshness f on f.date = r.date and f.path = r.path
+group by 1 order by reads desc;
+
+-- How long a page actually stayed on the tier it is on — the input to a TTL argument, and
+-- the reason a night with no snapshot cannot be filled in later.
+select path, tier, min(date) as from_day, max(date) as to_day, count(*) as nights
+from freshness group by 1, 2 order by path, from_day;
 ```
 
 **The two series do not agree on a day's total, and must not be divided into each other.**

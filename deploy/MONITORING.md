@@ -716,6 +716,28 @@ next run fixes is a switch people learn to acknowledge without reading.
 self-repairing night into a page, which is the failure the access-log section above spends
 a paragraph arguing against.
 
+**Since #119 the grace has a cost, and it is not zero.** The same job now takes a nightly
+`path -> tier` snapshot off the origin's admin listener, and that series does **not**
+gap-fill: `game.Settled` is computed from the row as it stands with no transition history,
+so a night without a snapshot is a permanent hole rather than something the next run
+collects. Three missed nights therefore costs up to two lost snapshots while costing the two
+Cloudflare series nothing.
+
+It gets **no switch of its own**, deliberately. A second dead-man's switch on the same
+nightly job fires for exactly the same silence, so the only thing a second alert adds is a
+second thing to acknowledge — and the first one people learn to ignore is the one that
+mattered. One switch, tuned for the likely failure (the job stops), with a known cost for
+the rare one. If snapshots ever become the point of this job rather than a passenger on it,
+split the job before splitting the switch.
+
+What the switch cannot see is the snapshot fetch being refused while the rest of the run
+succeeds, which is the state until #119 reaches production — the site deploys from `main`,
+and until it does the droplet binds no admin listener to connect to. The job logs the skip
+and keeps going, and that tolerance expires on its own:
+`EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY` (2026-09-19), after which a 404 fails the run and
+trips the switch like anything else. Moving that date forward needs a reason; deleting it
+leaves a job that reports success while collecting nothing.
+
 `EDGE_ANALYTICS_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync managed block so a
 `tf-sync.sh` run does not clobber it — the same placement, for the same reason, as
 `ARCHIVE_PULL_HEALTHCHECK_URL`.
@@ -974,7 +996,9 @@ created until the site was public.
    - *wpbl edge analytics* — ✅ wired, cron `0 6 * * *` **America/Los_Angeles**, grace
      **180000 seconds (50 hours)**, which is the odd number on this list and is deliberate:
      it alerts on three consecutive misses rather than one, because the job repairs a
-     single missed night by itself. [Its section](#the-edge-analytics-switch-waits-for-three-misses)
+     single missed night by itself — for two of its three series. The third, #119's nightly
+     freshness snapshot, repairs nothing and is a permanent hole per missed night; it shares
+     this switch anyway. [Its section](#the-edge-analytics-switch-waits-for-three-misses)
      is the one to read before touching that number.
      `EDGE_ANALYTICS_HEALTHCHECK_URL` in Homelab's `.env`, in the same place and for the
      same reason as the line above. Created and pinged by a real run in the same session

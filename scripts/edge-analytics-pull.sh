@@ -36,12 +36,28 @@
 #   "shorten roll_keep_for and this needs a switch." An 8-day source window is
 #   that case, arriving from the other direction.
 #
-#   The switch alerts on THREE CONSECUTIVE MISSES, not one. This job gap-fills
-#   the whole retention window on every run (see BACKFILL below), so a single
-#   missed night is genuinely recoverable — tomorrow's run still collects it. The
-#   margin is real but finite, and three misses is where it starts being spent
-#   rather than merely dipped into. A switch that fires for something the next
-#   run repairs is a switch people learn to acknowledge without reading.
+#   The switch alerts on THREE CONSECUTIVE MISSES, not one. The two Cloudflare
+#   series gap-fill the whole retention window on every run (see BACKFILL below),
+#   so a single missed night is genuinely recoverable — tomorrow's run still
+#   collects it. The margin is real but finite, and three misses is where it
+#   starts being spent rather than merely dipped into. A switch that fires for
+#   something the next run repairs is a switch people learn to acknowledge
+#   without reading.
+#
+#   THE FRESHNESS SERIES BREAKS THAT ARGUMENT AND KEEPS THE SETTING ANYWAY.
+#   Series (iii) is a snapshot of the moment it runs, and the moment does not come
+#   back: `game.Settled` is computed from the row as it stands and nothing keeps a
+#   transition history, so a night with no snapshot is a hole no later run can
+#   fill (#119). Three misses therefore costs up to two permanently missing days
+#   here while costing the other two series nothing.
+#
+#   That is a trade, not an oversight, and the alternative is worse: a second
+#   switch on the same nightly job fires for the same silence, so the first alert
+#   people learn to acknowledge is also the one they need. One switch, tuned for
+#   the failure that is actually likely (the job stops), and a known cost of two
+#   days for the failure that is rare. If snapshots ever become the point of this
+#   job rather than a passenger on it, split the job before splitting the switch.
+#   deploy/MONITORING.md says the same thing where the grace is documented.
 #
 #   Mechanically that is a cron schedule of `0 6 * * *` with a 50-hour grace:
 #   48 hours to let two whole slots pass unremarked, plus the same 2 hours the
@@ -63,7 +79,7 @@
 #   we keep them"). Debug against that, or against a scratch file in /tmp. Not
 #   here.
 #
-# THE TWO SERIES
+# THE THREE SERIES
 #   (i) readership — httpRequestsAdaptiveGroups, clientRequestPath x cacheStatus.
 #       Grouped at the source, so no visitor-level data is ever in the response.
 #       This is the miss-rate denominator: it says both how often a route was
@@ -93,6 +109,57 @@
 #       stored silently is worse than a missing one: the missing one trips the
 #       switch above and gets re-pulled, and the partial one becomes a
 #       permanently wrong number that nobody ever re-derives.
+#
+# (iii) freshness — `path -> tier`, one row per page, from the site itself (#119).
+#       The other half of what #120 has to join: (i) says how much each path was
+#       read, this says what the site would have been willing to cache it for.
+#       Nothing else can answer it after the fact — see the clock on it below.
+#
+#       NOT FROM CLOUDFLARE AND NOT FROM POSTGRES. It is one GET against the web
+#       process's admin listener, run on the droplet over SSH:
+#
+#           ssh deploy@wpbl-stats-1 curl http://127.0.0.1:8081/internal/page-freshness
+#
+#       The authority ladder is the point, and it is the same argument this file's
+#       sibling makes about connecting as `deploy` rather than root. A Postgres
+#       connection from Homelab was rejected on the ticket: this job's question is
+#       a few hundred strings and a database credential answers a great deal more
+#       than that, forever, from a machine that has no other reason to hold one.
+#       `docker exec` on the box needs the docker group, which is root by another
+#       name. What is left is a read-only HTTP GET, over an SSH login this laptop
+#       already has for the access-log pull, against a socket bound to the
+#       droplet's loopback (deploy/docker-compose.prod.yml).
+#
+#       It is on the ADMIN LISTENER rather than the site for two reasons that are
+#       the ticket rather than a detail: the tiering scheme is the site's own
+#       caching policy and does not become public, and a listener no Caddy site
+#       block covers stays out of the access log by construction rather than by a
+#       filter someone could remove (deploy/Caddyfile). The same argument is why
+#       there is no response header carrying the tier.
+#
+#       THE RESPONSE IS STORED VERBATIM. The site emits the rows sorted by path
+#       with a `date` on each, so there is nothing here to sort, group or
+#       reshape — this job gzips exactly what it was handed. The day-file is named
+#       from the `date` the rows carry rather than from this machine's clock, so a
+#       run either side of midnight UTC files the day that was actually measured.
+#
+#       IT DOES NOT BACKFILL, AND CANNOT. See the switch section above: a night
+#       without a snapshot is a permanent hole, so unlike (i) and (ii) a re-run
+#       tomorrow repairs nothing. A day already held is left alone — the first
+#       snapshot of a day is the one kept — and EDGE_ANALYTICS_REDO overwrites it
+#       with the current state, which is a different measurement wearing the same
+#       date. Use that flag on this series only when today's file is known bad.
+#
+#       UNTIL THE ENDPOINT DEPLOYS, THE FETCH IS REFUSED, and this job treats that
+#       as a skip rather than a failure — the site deploys from main and #119
+#       landed on a branch. Two symptoms, one meaning: a stack that predates the
+#       change binds 8080 alone, so curl gets a refused connection (exit 7), while
+#       a stack that binds the port but runs an older image answers 404. A skip
+#       that lasts forever is exactly the silent success the switch cannot see,
+#       though, so both have the same expiry:
+#       EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY (2026-09-19). After that date a 404
+#       is an error like any other and trips the switch. Move the date only with a
+#       reason; deleting it turns this series into one that never has to work.
 #
 # ONE FILE PER (DATASET, DAY), AND WHY THERE IS NO .duckdb HERE
 #   <dataset>-<YYYY-MM-DD>.ndjson.gz, gzipped NDJSON, one UTC day per file, read
@@ -136,8 +203,12 @@
 #     are sampled and wanting the rate is the natural instinct; it is not
 #     available, and the counts here carry that caveat unresolved.
 #   - The zone-scoped token at ~/.config/wpbl/cf-analytics.token is sufficient
-#     for both series. The account token is a different credential for a
-#     different question and this job must not start needing it.
+#     for both Cloudflare series. The account token is a different credential for
+#     a different question and this job must not start needing it.
+#   - The freshness fetch reads curl's status code off the LAST LINE of what SSH
+#     hands back (`-w '\n%{http_code}\n'`), because a body and a status have to
+#     come down one stream. A 404 and a 200 both leave curl exit 0 without -f, and
+#     -f would throw the body away — so the code is read, not inferred.
 #
 # USAGE
 #   ./scripts/edge-analytics-pull.sh
@@ -160,7 +231,9 @@ LOCKFILE="${EDGE_ANALYTICS_LOCKFILE:-/tmp/wpbl-edge-analytics-pull.lock}"
 # Before the lock, so that failing to take it can still be reported: a night this
 # job never starts is precisely what the switch exists to notice.
 load_env DRY_RUN EDGE_ANALYTICS_DEST EDGE_ANALYTICS_DAYS EDGE_ANALYTICS_REDO \
-         EDGE_ANALYTICS_ZONE EDGE_ANALYTICS_TOKEN_FILE EDGE_ANALYTICS_HEALTHCHECK_URL
+         EDGE_ANALYTICS_ZONE EDGE_ANALYTICS_TOKEN_FILE EDGE_ANALYTICS_HEALTHCHECK_URL \
+         EDGE_ANALYTICS_FRESHNESS_SSH EDGE_ANALYTICS_FRESHNESS_URL \
+         EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY
 DRY_RUN="${DRY_RUN:-0}"
 
 DEST="${EDGE_ANALYTICS_DEST:-$WPBL_DATA_ROOT/backups/wpbl-edge}"
@@ -175,6 +248,18 @@ HEARTBEAT_URL="${EDGE_ANALYTICS_HEALTHCHECK_URL:-}"
 HEARTBEAT_URL_NAME=EDGE_ANALYTICS_HEALTHCHECK_URL
 
 GRAPHQL_URL="${EDGE_ANALYTICS_GRAPHQL_URL:-https://api.cloudflare.com/client/v4/graphql}"
+
+# Series (iii). The same host access-log-pull.sh uses, as the same unprivileged
+# user: `deploy` on wpbl-stats-1, which is not the box's unsuffixed Tailscale name
+# for the reason that file gives. The URL is the droplet's own loopback, reached
+# from the far side of the SSH session and from nowhere else.
+FRESHNESS_SSH="${EDGE_ANALYTICS_FRESHNESS_SSH:-deploy@wpbl-stats-1}"
+FRESHNESS_URL="${EDGE_ANALYTICS_FRESHNESS_URL:-http://127.0.0.1:8081/internal/page-freshness}"
+
+# When a 404 stops being "not deployed yet" and starts being a fault. See the
+# header: the grace exists so a branch-side change does not page anyone, and the
+# date exists so the grace cannot become permanent.
+FRESHNESS_DEPLOYED_BY="${EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY:-2026-09-19}"
 
 # maxPageSize on both datasets, asked of the API rather than guessed (the
 # `settings` query in deploy/ANALYTICS.md). The guard fires at 90% of it.
@@ -329,6 +414,95 @@ pull_crawlers() {
     log "  crawlers $day: $raw raw requests -> $(wc -l < "$rows") groups"
 }
 
+# --- The snapshot ------------------------------------------------------------
+# The pre-deploy grace, in one place because two different symptoms reach it and
+# they must expire on the same day. $1 says which one was seen. Exits 0 while the
+# grace holds — the caller then reports a skip — and 1 once it has run out, having
+# logged the difference itself.
+not_deployed_yet() {
+    if [ "$(date -u +%F)" \< "$FRESHNESS_DEPLOYED_BY" ]; then
+        log "  freshness: $1 — #119's endpoint ships with the next deploy of main. Nothing written for tonight, and tonight is not recoverable later; this stops being tolerated on $FRESHNESS_DEPLOYED_BY."
+        return 0
+    fi
+    log "ERROR: freshness: $1, and it is past $FRESHNESS_DEPLOYED_BY. Either the endpoint never deployed or the admin listener is not bound — deploy/docker-compose.prod.yml binds it as the web container's second ASPNETCORE_URLS. Every night since has been lost."
+    return 1
+}
+
+# Tonight's `path -> tier`, off the droplet's admin listener. Returns 2 — not 1 —
+# while the endpoint has yet to deploy, so the caller can tell "not shipped yet"
+# from "the pull failed" without either of them being silent.
+pull_freshness() {
+    local raw="$TMPDIR_RUN/freshness.raw" err="$TMPDIR_RUN/freshness.err"
+    local body="$TMPDIR_RUN/freshness.ndjson" code day n final status=0
+
+    # BatchMode so a missing key fails now rather than waiting on a password
+    # prompt no cron job will ever answer.
+    ssh -o BatchMode=yes -o ConnectTimeout=15 "$FRESHNESS_SSH" \
+        "curl -sS -m 60 -w '\n%{http_code}\n' '$FRESHNESS_URL'" > "$raw" 2>"$err" || status=$?
+
+    # SSH hands back the remote command's exit status, except for its own failures,
+    # which are 255. So 255 is "this laptop could not log in to the droplet" and
+    # 7 is "it logged in and nothing was listening on that port" — two different
+    # problems that would otherwise both read as "the pull failed".
+    if [ "$status" = 255 ]; then
+        log "ERROR: freshness: could not log in to $FRESHNESS_SSH — $(tr '\n' ' ' < "$err")"
+        return 1
+    fi
+
+    # BOTH of these are the pre-deploy state, and the second is the one that will
+    # actually happen: until the stack file below deploys, the web container binds
+    # 8080 alone and curl gets a refused connection rather than a 404. A 404 is
+    # what a *deployed* stack with an older image answers. Same treatment.
+    if [ "$status" = 7 ]; then
+        not_deployed_yet "nothing is listening on the admin listener at $FRESHNESS_URL" || return $?
+        return 2
+    fi
+    [ "$status" = 0 ] \
+        || { log "ERROR: freshness: the fetch failed with status $status — $(tr '\n' ' ' < "$err")"; return 1; }
+
+    # The last line is curl's status; the line before it is the separator that
+    # keeps the code off the end of the final row whether or not the body ended
+    # with a newline of its own.
+    code="$(tail -n 1 "$raw")"
+    head -n -2 "$raw" > "$body"
+
+    if [ "$code" = "404" ]; then
+        not_deployed_yet "the origin answered 404 at $FRESHNESS_URL" || return $?
+        return 2
+    fi
+    [ "$code" = "200" ] \
+        || { log "ERROR: freshness: the origin answered $code, not 200"; return 1; }
+
+    n=$(wc -l < "$body")
+    # A site with no pages is not a possible answer, so an empty body is a broken
+    # fetch — the same reasoning as the two series above.
+    [ "$n" -gt 0 ] || { log "ERROR: freshness came back with no rows at all — that is not a quiet night, it is a broken fetch"; return 1; }
+
+    jq -es 'all(.[]; (.date | type == "string") and (.path | startswith("/")) and (.tier | type == "string"))' \
+        "$body" >/dev/null 2>&1 \
+        || { log "ERROR: freshness: the response is not $n rows of {date, path, tier} — has the endpoint changed shape?"; return 1; }
+
+    # The file is named from the rows, not from this machine's clock. They are one
+    # snapshot taken at one instant, so more than one date in them is a bug rather
+    # than a boundary to handle.
+    day="$(jq -rs '[.[].date] | unique | if length == 1 then .[0] else "many" end' "$body")"
+    [ "$day" != "many" ] \
+        || { log "ERROR: freshness: the response carries more than one date — it is meant to be one instant"; return 1; }
+
+    final="$DEST/freshness-$day.ndjson.gz"
+    if [ "$REDO" != "1" ] && [ -f "$final" ]; then
+        log "  freshness $day: already held, left alone (the first snapshot of a day is the one kept)"
+        return 0
+    fi
+
+    # Stored verbatim: no sort, no projection. The site emits the rows in path
+    # order and stamps each with its date, and reshaping them here would put a
+    # second opinion about their format in a second place.
+    gzip -9n < "$body" > "$final.part" || { rm -f "$final.part"; return 1; }
+    mv -f "$final.part" "$final"
+    log "  freshness $day: $n pages"
+}
+
 # --- The walk ---------------------------------------------------------------
 heartbeat /start
 
@@ -372,25 +546,40 @@ for ((back = DAYS; back >= 1; back--)); do
     fetched=$((fetched + 1))
 done
 
+# Tonight's snapshot, after the walk rather than inside it: it is one measurement
+# of now, not a day out of a window, and nothing about it is per-day catch-up.
 if [ "$DRY_RUN" = "1" ]; then
+    log "would fetch tonight's freshness snapshot: ssh $FRESHNESS_SSH -> $FRESHNESS_URL"
     log "done (dry run) — $fetched day(s) would be fetched, $skipped already held"
     exit 0
 fi
+
+freshness_status=0
+pull_freshness || freshness_status=$?
+# 2 is the endpoint not having deployed yet, which is a skip with a stated expiry
+# (see the header). Anything else non-zero is a failure like any other.
+[ "$freshness_status" = 0 ] || [ "$freshness_status" = 2 ] || failed=$((failed + 1))
 
 # --- Did it actually arrive? ------------------------------------------------
 # The store's own count, not this run's: a night with nothing to do is normal,
 # and a night that quietly wrote nothing into an empty directory is not.
 held_r=$(find "$DEST" -maxdepth 1 -name 'readership-*.ndjson.gz' | wc -l)
 held_c=$(find "$DEST" -maxdepth 1 -name 'crawlers-*.ndjson.gz' | wc -l)
-log "store holds $held_r readership day(s) and $held_c crawler day(s), $(du -sh "$DEST" | cut -f1) on disk"
+held_f=$(find "$DEST" -maxdepth 1 -name 'freshness-*.ndjson.gz' | wc -l)
+log "store holds $held_r readership day(s), $held_c crawler day(s) and $held_f freshness snapshot(s), $(du -sh "$DEST" | cut -f1) on disk"
 
 if [ "$failed" -gt 0 ]; then
     heartbeat /fail
-    fail "$failed of this run's fetches failed — see the errors above. Days that succeeded are on disk; the next run retries the rest while they are still inside the 8-day window."
+    fail "$failed of this run's fetches failed — see the errors above. Days that succeeded are on disk; the next run retries the rest while they are still inside the 8-day window. A freshness snapshot is not among them — that night is simply gone (#119)."
 fi
 
 [ "$held_r" -gt 0 ] && [ "$held_c" -gt 0 ] \
     || { heartbeat /fail; fail "$DEST holds no files after a clean run — the destination or the query is wrong"; }
+
+# No equivalent floor for freshness snapshots, deliberately: what would enforce it
+# is FRESHNESS_DEPLOYED_BY above, which fails the run the first night the endpoint
+# is still missing past its date. A second check here would only ever fire for a
+# case that one already caught.
 
 heartbeat
 log "done — $fetched day(s) fetched, $skipped already held"
