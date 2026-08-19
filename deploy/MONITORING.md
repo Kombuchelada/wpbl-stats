@@ -1,10 +1,11 @@
 # What watches what
 
-Eleven things can fail quietly enough that nobody would notice for days: the site, capture,
+Twelve things can fail quietly enough that nobody would notice for days: the site, capture,
 the nightly database dump, the nightly Archive pull, a game that has just started
 disagreeing on our account, a game that will never reconcile, a game this site may be
-misreading, the investigation a quarantine opens, the disk, the CPU, and the nightly push
-of everything Homelab-only to the Vault. Each has exactly one watcher, and every watcher
+misreading, the investigation a quarantine opens, the disk, the CPU, the nightly push
+of everything Homelab-only to the Vault, and the nightly pull of Cloudflare's edge
+analytics. Each has exactly one watcher, and every watcher
 but two is outside the thing it watches.
 
 | Failure | Watched by | Alerts how |
@@ -20,6 +21,7 @@ but two is outside the thing it watches.
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
 | The nightly Vault push stopped, or stopped verifying | Dead-man's switch, pinged on a passing `cryptcheck` | healthchecks.io, on silence |
+| The nightly edge-analytics pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on **three** nights' silence — see [why](#the-edge-analytics-switch-waits-for-three-misses) |
 
 The fifth through eighth are the only ones that alert on something they *found* rather
 than only on silence, and the fifth and eighth are the two that watch from inside. Each
@@ -34,11 +36,13 @@ where a watcher is split. That is deliberate and the reasoning is in the sweep's
 they report opposite things, and a `/fail` against a check that is already down mails
 nobody.
 
-The last row is deliberately at the bottom rather than beside the Archive pull it
-resembles: the ordinals above count from the top, and every one of them would move if a
-row were inserted in the middle. It is the same shape as the pull — an unattended nightly
-copy whose only failure mode is silence — and it has [its own section
-below](#the-vault-push-pings-on-a-verified-copy-not-a-finished-one).
+The last two rows are deliberately at the bottom rather than beside the Archive pull they
+resemble: the ordinals above count from the top, and every one of them would move if a
+row were inserted in the middle. Both are the same shape as that pull — an unattended
+nightly copy whose only failure mode is silence — and each has its own section below: [the
+Vault push](#the-vault-push-pings-on-a-verified-copy-not-a-finished-one) and [the
+edge-analytics switch's three-miss grace](#the-edge-analytics-switch-waits-for-three-misses).
+Anything added here goes at the bottom too, for the same reason.
 
 The two DO alerts are Terraform's ([`terraform/monitoring.tf`](../terraform/monitoring.tf))
 and are live. They go to the DigitalOcean account's own email, because the API refuses any
@@ -50,7 +54,7 @@ DigitalOcean first, then `TF_VAR_alert_email`.
 The deciding argument for healthchecks.io was not its free tier but that it is open
 source and self-hostable. This is a watcher for a system meant to run unattended for
 years, and every free tier eventually gets squeezed; if the hosted one changes terms, the
-ping URLs are the only thing a move touches. The free tier being sufficient (seven checks
+ping URLs are the only thing a move touches. The free tier being sufficient (nine checks
 against a limit of twenty) is convenience, not the reason.
 
 The rest of the shortlist, for whoever revisits this: **Dead Man's Snitch** is the closest
@@ -64,7 +68,7 @@ have reported it.
 
 **The uptime monitor is deliberately on a different vendor**, and this is the part that
 looks like an oversight and is not. Better Stack and UptimeRobot both do heartbeats *and*
-inbound probing, so one account could hold all eight watchers — and then that vendor's
+inbound probing, so one account could hold all nine watchers — and then that vendor's
 outage, or a lost login, blinds every watcher at once, silently, which is the precise
 failure this whole file exists to prevent. Split across two, a vendor failure degrades
 coverage instead of removing it. Consolidating them later would be a downgrade wearing the
@@ -678,6 +682,51 @@ The reasoning has a tripwire: it holds only while the droplet's retention comfor
 exceeds the gap a silent failure could leave. Shorten `roll_keep_for` in
 `deploy/Caddyfile` and this job needs a switch. See [`ANALYTICS.md`](ANALYTICS.md).
 
+The tripwire has since been hit from the other direction, by a different job. See the next
+section — the two look like siblings that should agree and they are not, and the difference
+is entirely in how long the source holds the data.
+
+## The edge-analytics switch waits for three misses
+
+`scripts/edge-analytics-pull.sh` (#116) is the sibling of the job above and it reaches the
+opposite conclusion, because Cloudflare keeps **8 days** where the droplet keeps 30. That
+is short enough that "tomorrow's run collects it" stops being an argument and starts being
+a countdown, so this job is watched. It is the case the section above named in advance.
+
+It is also the only switch here that alerts on more than one missed slot, and that needs
+saying out loud because it looks like a typo:
+
+- cron `0 6 * * *`, timezone `America/Los_Angeles` (Homelab's zone, not the droplet's)
+- grace **180000 seconds — 50 hours**, not the 7200 every other nightly check uses
+
+Fifty is 48 plus 2: two whole slots allowed to pass unremarked, plus the same two hours the
+other nightly checks allow a run to finish in. So the alert lands shortly after the *third*
+consecutive 06:00 goes by without a ping.
+
+The reason is that this job is partly self-healing and the switch should only fire once it
+has stopped being so. Every run walks the last seven complete UTC days and fetches the ones
+the store is missing, so a single missed night is repaired by the next run with nothing
+lost. What a run cannot repair is a day that has fallen out of Cloudflare's window
+entirely, and at seven days of lookback against an eight-day window there is one day of
+slack. Three misses is where that slack starts being spent rather than merely dipped into;
+one miss is a night the system already handles, and a switch that fires for something the
+next run fixes is a switch people learn to acknowledge without reading.
+
+**Do not "correct" the grace down to 7200 to match its neighbours.** That would turn a
+self-repairing night into a page, which is the failure the access-log section above spends
+a paragraph arguing against.
+
+`EDGE_ANALYTICS_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync managed block so a
+`tf-sync.sh` run does not clobber it — the same placement, for the same reason, as
+`ARCHIVE_PULL_HEALTHCHECK_URL`.
+
+The job also fails **loudly and writes nothing** for a day whose crawler query comes back
+at ≥90% of the API's 10,000-row cap. That is a different kind of protection from the switch
+and worth not confusing with it: the switch notices a job that stopped, and the guard
+notices a job that ran and got half an answer. A silently partial day would never trip the
+switch at all, because the job would have succeeded. See the script's header and
+[`ANALYTICS.md`](ANALYTICS.md).
+
 ## The uptime monitor probes `/health`, not `/`
 
 Cloudflare sits in front of the origin, and a monitor asking for the front page can be
@@ -877,13 +926,13 @@ a few reconnects prove the socket is real, then capture settles in to wait.
 
 ## The two accounts a human had to create
 
-Eight of the ten watchers needed an account before they were anything but code — six
+Nine of the eleven watchers needed an account before they were anything but code — seven
 dead-man's switches and the quarantine switch on healthchecks.io, and the uptime monitor
 on UptimeRobot — and neither
 service can be signed up for unattended. Both accounts now exist; what follows is what each
 one holds, and how to check it is still what it should be.
 
-### The six dead-man's switches and the quarantine switch (#44)
+### The seven dead-man's switches and the quarantine switch (#44)
 
 Nothing here waits on the site being public. A dead-man's switch is an **outbound** ping
 from the machine doing the work, so it needs no public DNS, no open port and no reachable
@@ -891,12 +940,12 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do eight checks. Seven are wired and
+1. **healthchecks.io** — the account exists, and so do nine checks. Eight are wired and
    reporting. *wpbl quarantine session* is not wired to anything and is not meant to be:
    `scripts/quarantine-stall-alert.sh` creates it through the API the first time an
    investigation needs a human, so on a season where none does it sits in `new`, which is
-   correct. *wpbl unattributed disagreement* is the newest, created and wired on
-   2026-08-31 — see its entry below.
+   correct. *wpbl unattributed disagreement* was created and wired on 2026-08-31 —
+   see its entry below.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
@@ -922,6 +971,14 @@ created until the site was public.
      silence, and the thing that makes silence meaningful is that the ping is behind a
      `cryptcheck` — see [its
      section](#the-vault-push-pings-on-a-verified-copy-not-a-finished-one).
+   - *wpbl edge analytics* — ✅ wired, cron `0 6 * * *` **America/Los_Angeles**, grace
+     **180000 seconds (50 hours)**, which is the odd number on this list and is deliberate:
+     it alerts on three consecutive misses rather than one, because the job repairs a
+     single missed night by itself. [Its section](#the-edge-analytics-switch-waits-for-three-misses)
+     is the one to read before touching that number.
+     `EDGE_ANALYTICS_HEALTHCHECK_URL` in Homelab's `.env`, in the same place and for the
+     same reason as the line above. Created and pinged by a real run in the same session
+     (2026-08-19), so it never sat in `new` — see the trap about that further down.
    - *wpbl reconciliation* — ✅ wired, cron `0 5 * * *` **UTC**, grace 2 hours.
      `RECONCILIATION_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env` on the droplet.
      Unlike the three above it also pings `/fail` on a *finding* — the "past the window"
@@ -977,7 +1034,7 @@ created until the site was public.
    wherever the last ping landed, so re-running a job by hand at noon quietly moves the
    alarm to noon; a cron expression knows when the job is actually due.
 
-   All three scripts ping `/start` first and `/fail` on failure, so a check shows duration
+   All four scripts ping `/start` first and `/fail` on failure, so a check shows duration
    and distinguishes "failed" from "never ran". An unwired one logs `no dead-man's switch
    configured — nothing is watching this job` on every run, which is the honest thing for
    it to say.
@@ -989,7 +1046,10 @@ created until the site was public.
    looks untroubled, because healthchecks.io has no idea yet what its normal looks like.
    So "the check isn't red" is not evidence a newly wired job is watched — only the first
    successful ping moves a check into a state where silence means something. That trap was
-   #45's to clear, and it is cleared: all three checks have pinged at least once.
+   #45's to clear, and it is cleared: all three checks have pinged at least once. *wpbl
+   edge analytics* was created the same way on purpose — a real run of the job put the
+   first ping through it minutes after the check existed, rather than leaving a green-
+   looking check to be trusted before anything had ever pinged it.
 
    Checks can be inspected without the dashboard: `HEALTHCHECKSIO_RW_API_KEY` in Homelab's
    `.env` reaches the management API, which is the quickest way to audit that each check's
