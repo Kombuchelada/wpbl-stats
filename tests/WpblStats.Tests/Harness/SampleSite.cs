@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace WpblStats.Tests.Harness;
 
 /// <summary>
@@ -53,9 +55,17 @@ public static class SampleSite
     /// snapshot exists. Off by default so a suite that says nothing about standings pays
     /// neither the ingest nor the surprise of a sixth table appearing on the home page.
     /// </param>
-    public static async Task<SiteHarness> StartAsync(PostgresFixture postgres, bool withStandings = false)
+    /// <param name="configureServices">
+    /// Passed through to <see cref="SiteHarness.StartAsync"/>, for a suite that needs the
+    /// running site altered rather than the data — the freshness snapshot's tests arriving
+    /// on the admin listener being the case that added this.
+    /// </param>
+    public static async Task<SiteHarness> StartAsync(
+        PostgresFixture postgres,
+        bool withStandings = false,
+        Action<IServiceCollection>? configureServices = null)
     {
-        var site = await SiteHarness.StartAsync(postgres);
+        var site = await SiteHarness.StartAsync(postgres, configureServices);
         await site.IngestGamesIndexAsync(GamesSnapshot);
         await site.IngestBoxscoreAsync(SfBosBoxscore);
         await site.IngestBoxscoreAsync(LaNyBoxscore);

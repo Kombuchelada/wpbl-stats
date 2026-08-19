@@ -20,12 +20,17 @@ public static class Sitemap
     public static async Task<XElement> BuildAsync(
         string baseUri, WpblDbContext db, CancellationToken cancellationToken)
     {
-        // One read of the games, serving both halves of the job: the game URLs, and every
-        // other URL's `lastmod`. Superseded entries are excluded for two different reasons
-        // that happen to agree — their box score pages have no content and every one of
-        // them redirects to the game that was actually played, so listing them would spend
-        // crawl budget to be told to go somewhere else (issue #21); and nothing renders
-        // them, so they are not part of what any other page draws on either (ADR-0006).
+        // Which URLs exist is not this file's question. SitePaths answers it once for both
+        // readers — this and the nightly freshness snapshot (#119) — so a page type added
+        // to the site cannot arrive in the sitemap and go missing from the record, or the
+        // other way round. What is left here is the second half of the job: the date each
+        // of those paths last changed (#177).
+        var paths = await SitePaths.AllAsync(db, cancellationToken);
+
+        // One read of the games, serving every URL's `lastmod`. Superseded entries are
+        // excluded for the reason SitePaths leaves their pages out and one more: nothing
+        // renders them, so they are not part of what any other page draws on either
+        // (ADR-0006, issue #21).
         var games = await db.Games.AsNoTracking()
             .Where(g => g.SupersededByGameId == null)
             .Select(g => new GameChange(
@@ -52,38 +57,42 @@ public static class Sitemap
             .GroupBy(pair => pair.Team, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => Newest(group.Select(pair => pair.Game)),
                 StringComparer.Ordinal);
+        var byGame = games.ToDictionary(
+            game => game.ProviderId, game => Newest([game]), StringComparer.Ordinal);
 
-        var urls = new List<XElement>
-        {
-            Url(baseUri, "/", league),
-            // /about is copy, changed by a deploy, so it is listed with no lastmod rather
-            // than with an invented one. The one sentence on it the site itself moves —
-            // how many of the league's game records joined to a game (#210) — does not
-            // change that: there is no date on it to publish, since what it counts is the
-            // last reading of a collection and not anything a game did, and dating the
-            // page by the league's schedule would tell a crawler the copy had changed.
-            Url(baseUri, "/about", null),
-            // The players index lists every player, so it moves whenever the league says
-            // anything about any of them — the same reach as "/".
-            Url(baseUri, "/players", league),
-            Url(baseUri, "/leaders/batting", league),
-            Url(baseUri, "/leaders/pitching", league),
-        };
+        return new XElement(Ns + "urlset",
+            paths.Select(path => Url(baseUri, path, LastModified(path, league, byTeam, byGame))));
+    }
 
-        // Distinct because a team and a player are one row per season they appear in, and
-        // a URL names the subject rather than the row.
-        foreach (var providerId in await db.Teams.AsNoTracking()
-                     .Select(t => t.ProviderId).Distinct().ToListAsync(cancellationToken))
-            urls.Add(Url(baseUri, "/teams/" + providerId, byTeam.GetValueOrDefault(providerId)));
+    /// <summary>
+    /// The reach behind one path, as a date. The prefixes are the ones SitePaths builds, and
+    /// anything that is neither a team nor a box score takes the league's newest — which is
+    /// what the index, the players index and both leaderboards each draw on anyway, and is
+    /// also the right default for a page type added to SitePaths and not to this method: too
+    /// recent a lastmod costs a wasted fetch, too old costs a page that stops being recrawled.
+    /// </summary>
+    private static DateTimeOffset? LastModified(
+        string path,
+        DateTimeOffset? league,
+        IReadOnlyDictionary<string, DateTimeOffset?> byTeam,
+        IReadOnlyDictionary<string, DateTimeOffset?> byGame)
+    {
+        // /about is copy, changed by a deploy, so it is listed with no lastmod rather than
+        // with an invented one. The one sentence on it the site itself moves — how many of
+        // the league's game records joined to a game (#210) — does not change that: there is
+        // no date on it to publish, since what it counts is the last reading of a collection
+        // and not anything a game did, and dating the page by the league's schedule would
+        // tell a crawler the copy had changed.
+        if (path == "/about")
+            return null;
 
-        foreach (var providerId in await db.Players.AsNoTracking()
-                     .Select(p => p.ProviderId).Distinct().ToListAsync(cancellationToken))
-            urls.Add(Url(baseUri, "/players/" + providerId, league));
+        if (path.StartsWith("/teams/", StringComparison.Ordinal))
+            return byTeam.GetValueOrDefault(path["/teams/".Length..]);
 
-        foreach (var game in games)
-            urls.Add(Url(baseUri, "/games/" + game.ProviderId, Newest([game])));
+        if (path.StartsWith("/games/", StringComparison.Ordinal))
+            return byGame.GetValueOrDefault(path["/games/".Length..]);
 
-        return new XElement(Ns + "urlset", urls);
+        return league;
     }
 
     /// <summary>
