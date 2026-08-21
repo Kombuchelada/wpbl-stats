@@ -90,6 +90,29 @@ public sealed class ReconciliationTests
         Assert.DoesNotContain(derived.Pitching, p => p.PlayerName == "Denver Bryant");
     }
 
+    [Theory]
+    [InlineData("boxscore-7sh6ncqvuaz87451-20260815T020439Z.json")]
+    [InlineData("boxscore-7sh6ncqvuaz87451-20260821T144538Z.json")]
+    public void ASacrificeBunt_IsReadFromTheFlagHoweverTheClauseEnds(string fixtureName)
+    {
+        // The same play in the same game, six days apart. `7sh6ncqvuaz87451` sequence 29 is
+        // where caveat 34 was found — a sacrifice bunt typed `groundout` with the sacrifice
+        // expressed only as a `SAC` flag — and on 2026-08-21 the provider reworded it from
+        // `grounded out to p, SAC` to `grounded out to p, SAC, bunt`. The scoring did not
+        // move; the wording did, and an `EndsWith(", SAC")` stopped seeing it, charging
+        // Leguizamon an at-bat the official line exempts all over again.
+        //
+        // Both fixtures, because the point is that the flag is read the same either way.
+        // Pinning only the newer one would leave the older wording free to break in the
+        // next tidy-up of this branch, which is exactly how it broke this time.
+        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(FixturePath(fixtureName)));
+
+        var leguizamon = Batting(derived, "Joely Leguizamon");
+        Assert.Equal(1, leguizamon.SacrificeHits);
+        Assert.Equal(3, leguizamon.AtBats);
+        Assert.Empty(derived.Problems);
+    }
+
     [Fact]
     public void ABlankNarrativeThatStillNamesTheBatter_StaysSilentlySkipped()
     {

@@ -220,10 +220,16 @@ public static class GameDerivation
                     RunnerSegments(segments.Skip(1));
                     break;
                 case "groundout" or "flyout" or "lineout" or "popup" or "foul_out":
-                    // A sacrifice bunt arrives as a groundout carrying a ", SAC" flag
-                    // rather than as event_type "sacrifice", which the feed reserves for
-                    // sacrifice flies (api-recon caveat 34). The flag exempts the at-bat.
-                    var sacrifice = batterClause.EndsWith(", SAC", StringComparison.Ordinal);
+                    // A sacrifice bunt arrives as a groundout carrying a `SAC` flag rather
+                    // than as event_type "sacrifice", which the feed reserves for sacrifice
+                    // flies (api-recon caveat 34). The flag exempts the at-bat.
+                    //
+                    // Read as one of the clause's comma-separated flags rather than as its
+                    // ending: the archive has both `grounded out to p, SAC` and `grounded
+                    // out to p, SAC, bunt`, and an EndsWith saw only the first. Which flags
+                    // trail it — `bunt` here, `RBI` on a hit — is the provider's business
+                    // and not something the at-bat rule should depend on.
+                    var sacrifice = IsSacrificeFlagged(batterClause);
                     PlateAppearance(atBat: !sacrifice, batterClause);
                     if (sacrifice)
                         Batter().SacrificeHits++;
@@ -715,6 +721,15 @@ public static class GameDerivation
         /// <summary>Strips the trailing "(2-1 BSB)" count-and-pitches annotation.</summary>
         private static string StripPitchCount(string clause) =>
             Regex.Replace(clause, @"\s*\(\d+-\d+[^)]*\)$", "");
+
+        /// <summary>
+        /// Whether a batting-out clause carries the provider's `SAC` flag. Matched as a
+        /// whole comma-separated flag so it cannot be answered by a fielding credit or a
+        /// name that happens to contain the letters, and so the flags that may trail it do
+        /// not have to be enumerated (caveat 34).
+        /// </summary>
+        private static bool IsSacrificeFlagged(string batterClause) =>
+            batterClause.Split(", ").Any(flag => flag == "SAC");
 
         /// <summary>
         /// The "(2-1 BSB)" count-and-pitches annotation anywhere in a narrative. Unanchored

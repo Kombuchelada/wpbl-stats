@@ -1105,7 +1105,25 @@ turns up a new one, record it here — code comments cite these items by name.
     exempts (AB derived 4 vs 3, SH 0 vs 1) and withheld her line. `GameDerivation` now
     reads the flag on the whole groundout/flyout/lineout/popup/foul_out group; no `", SF"`
     analog has been observed, and a sacrifice fly mis-typed as a `flyout` would still
-    quarantine because the flag alone cannot say fly (`EndsWith(", SAC")` credits SH).
+    quarantine because the flag alone cannot say fly.
+
+    **The flag is not always last, and the same play proved it.** On 2026-08-21 the
+    provider reworded this very clause — `source_updated_at` `2026-08-15T02:03:36Z` →
+    `2026-08-21T02:10:25Z`, six days on, with the play count unchanged at 91 — from
+    `grounded out to p, SAC` to `grounded out to p, SAC, bunt`. The scoring decision did
+    not move: it was `SAC` on both. Only the wording did, and the `EndsWith(", SAC")` this
+    caveat originally described stopped matching, charging the same at-bat and withholding
+    the same line a second time (#156).
+
+    So `SAC` is read as **one of the clause's comma-separated flags**, matched whole, and
+    what trails it is the provider's business. The archive holds both wordings —
+    `ppkwakaltuvio20t` sequence 50 keeps the bare form — and both snapshots of this game
+    are checked-in fixtures, so neither can break without a red test.
+
+    The general lesson outlives the fix. A clause's trailing annotation is not a suffix:
+    `RBI`, `SAC`, `bunt`, `unearned` and the pitch count all ride the same comma-separated
+    tail, in an order the provider revises after the fact. **Anchor on the flag, never on
+    the end of the string.**
 
 35. **An ACF image field's `value` is a WordPress attachment id, not a URL — and that
     holds for the teams' logos exactly as it does for the players' headshots.** Found
