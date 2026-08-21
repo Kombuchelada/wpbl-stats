@@ -1313,6 +1313,32 @@ turns up a new one, record it here — code comments cite these items by name.
     gate — no entry to prune, and no stale one left behind to silently excuse a real parser
     defect in the same game.
 
+42. **A post-final revision that inserts a play renumbers every `sequence` after it.**
+    Found 2026-08-21 while re-checking whether caveat 41's empty rows had been filled in.
+    They had not — but the game had been revised eleven hours past its final, growing from
+    96 plays to 98 (a wild pitch and a walk inserted in the bottom of the 2nd, plus two
+    rows reworded), and the fourteen empty rows moved `67, 77…93` → `69, 79…95`. Every one
+    of them shifted by exactly the two inserted ahead of them.
+
+    Not a one-off. Three of the five archived games with a post-final revision renumber:
+    `dtksss0az7dpa97f` by 2, `ppkwakaltuvio20t` and `8alsgvzc90ypwphl` by 1 for the 26 and
+    6 plays respectively that fall after the insertion point. (`kije6tnlnl71eocg`'s extra
+    play was appended past the last out, so nothing moved; `qik38y6p8336rqzc`'s revision
+    landed six minutes after the final rather than days.)
+
+    So **`sequence` is stable within a snapshot and not across them**, which is the sharp
+    edge on caveat 40. Resolving a play by `sequence` is still right for a reason string
+    read against the snapshot it was derived from — the site re-derives a quarantined game
+    on every process start, so what `/quarantine` shows is always keyed to the newest
+    payload. What is not safe is a `Play seq N` **quoted somewhere durable** — a filed
+    issue, a healthchecks.io ping body, a comment in this file — and read back later
+    against a payload that has since been revised. The play description the reason string
+    also quotes (#148 §3) is the reference that survives a renumbering; the number is not.
+
+    `ppkwakaltuvio20t`, whose `Play seq 71` is caveat 40's own worked example, is one of
+    the three that renumbered — and seq 71 there happens to have survived, reworded rather
+    than moved, because its game's insertion fell later. That is luck, not a property.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
