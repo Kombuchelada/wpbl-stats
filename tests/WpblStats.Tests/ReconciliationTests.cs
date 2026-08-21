@@ -1,3 +1,4 @@
+using WpblStats.Core.Curation;
 using WpblStats.Core.Derived;
 using WpblStats.Core.Presto;
 using WpblStats.Tests.Harness;
@@ -17,10 +18,90 @@ public sealed class ReconciliationTests
     [MemberData(nameof(FinalSnapshots))]
     public void EveryArchivedFinalGame_ReconcilesCleanly(string path)
     {
-        var report = Reconciliation.Reconcile(ArchiveBoxscores.Load(path));
+        var payload = ArchiveBoxscores.Load(path);
+        var report = Reconciliation.Reconcile(payload);
+
+        // A game whose feed carries empty plays is exempt, and the exemption is read off
+        // the payload rather than kept as a list of game ids. This gate is for parser
+        // defects — every game that has ever failed it was one, and both were fixed — but
+        // a play the provider opened and left empty holds stats no parser change reaches,
+        // so `dtksss0az7dpa97f` fails it for as long as its newest snapshot has empty rows
+        // in it (caveat 41).
+        //
+        // Reading it off the payload is what makes that safe to not know the end of.
+        // Whether the provider backfills is open — capture watches the game hourly until
+        // 2026-09-01 and the nightly sweep reports if the window shuts on it — and an id
+        // list would have to be pruned by hand on the day it did, with a stale entry
+        // silently excusing a real parser defect in the same game. Derived, the exemption
+        // lifts itself: filled rows, no exemption, full gate, same run.
+        //
+        // Exempt from *clean*, not from scrutiny: the cause the reader is given must still
+        // be the feed's, which is the assertion that would catch this site quietly
+        // blaming the provider for something it misread itself.
+        if (HollowPlays(payload) is > 0 and var hollow)
+        {
+            Assert.Equal(hollow, report.Discrepancies.Count(d => d.Description.Contains(NoDescription)));
+            Assert.Contains("gap is in the feed", QuarantineCauses.Explain(
+                payload.GameId, report.Discrepancies.Select(d => d.Description).ToList()));
+            return;
+        }
 
         Assert.True(report.IsClean,
             $"{Path.GetFileName(path)} does not reconcile:\n{string.Join("\n", report.Discrepancies)}");
+    }
+
+    /// <summary>
+    /// The wording <c>GameDerivation</c> reports an empty play with, quoted once so the
+    /// two files that read it fail together rather than one of them going quiet.
+    /// </summary>
+    private const string NoDescription = "no description and no batter";
+
+    /// <summary>
+    /// Plays the provider published with nothing in them — no narrative and no batter.
+    /// The same test <c>GameDerivation</c> applies, restated here on purpose: a gate that
+    /// asked the parser which plays it had given up on would excuse whatever the parser
+    /// decided to give up on.
+    /// </summary>
+    private static int HollowPlays(BoxscorePayload payload) =>
+        payload.Plays.Count(p => p.Narrative.Length == 0 && p.BatterName.Length == 0);
+
+    [Fact]
+    public void ThePlaysTheProviderNeverFilledIn_AreReportedRatherThanSkipped()
+    {
+        // 2026-08-20 NY @ BOS. From the top of the 6th the feed began publishing play rows
+        // with no narrative, no batter and no event, and had not filled them in by the
+        // final: fourteen of them, thirteen the whole of New York's 6th and 7th. Denver
+        // Bryant's 2.1 innings of relief are inside them, which is why the derivation has
+        // no line for her at all against a boxscore line of 7 outs and 13 batters faced.
+        // Not a mound-tracking failure: the rows announcing her name her correctly, and
+        // every play she threw is blank.
+        //
+        // The fixture is this game as it stood at `02:07Z`, and it is asserted as a payload
+        // rather than as a prediction: whether the provider goes back and fills the rows in
+        // is open (caveat 41), and if it does, the game reconciles and this test still
+        // passes on the bytes it holds. What the fix is for is the sentence a reader gets
+        // meanwhile — without it the only trace is New York's team totals, and the cause
+        // reads as this site having misread a play.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-dtksss0az7dpa97f-20260821T020750Z.json")));
+
+        Assert.Equal(14, derived.Problems.Count(p => p.Contains(NoDescription)));
+        Assert.Contains("Play seq 77 (top 6)", Assert.Single(derived.Problems, p => p.Contains("seq 77")));
+        Assert.DoesNotContain(derived.Pitching, p => p.PlayerName == "Denver Bryant");
+    }
+
+    [Fact]
+    public void ABlankNarrativeThatStillNamesTheBatter_StaysSilentlySkipped()
+    {
+        // The narrower half of the rule above. `qik38y6p8336rqzc` sequence 44 is blank
+        // too, but it names Caitlin Eynon at the plate: a row whose text failed, not a row
+        // the provider never wrote. Three archived games carry one of these and all three
+        // reconcile exactly, so reporting them would withhold correct lines to announce a
+        // gap that costs nothing (caveat 41).
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-qik38y6p8336rqzc-20260810T132354Z.json")));
+
+        Assert.Empty(derived.Problems);
     }
 
     [Fact]

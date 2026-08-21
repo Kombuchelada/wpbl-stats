@@ -153,6 +153,25 @@ public static class GameDerivation
             if (play.Outs != _expectedOuts)
                 Problem($"outs field says {play.Outs} but {_expectedOuts} were derived");
 
+            // A row with neither a description nor a batter is not a play the parser
+            // failed to read — it is a placeholder the provider opened and never filled,
+            // and there is nothing in it to read (caveat 41). Saying so is the difference
+            // between a reader being told the feed has a hole in it and being told this
+            // site misread something: `dtksss0az7dpa97f` shipped fourteen of these, the
+            // whole of New York's 6th and 7th, and reconciliation could only report the
+            // team totals they left short.
+            //
+            // Deliberately narrower than "the narrative is empty". Three archived games
+            // carry a single blank narrative on a row that still names the batter at the
+            // plate — a baserunning annotation, or the substitution row of #89 — and all
+            // three reconcile exactly. Quarantining them would withhold correct lines to
+            // report a gap that costs nothing.
+            if (play.Narrative.Length == 0 && play.BatterName.Length == 0)
+            {
+                Problem("the provider published this play with no description and no batter");
+                return;
+            }
+
             var segments = SplitSegments(play.Narrative);
             var batterClause = StripPitchCount(segments.FirstOrDefault() ?? "");
 

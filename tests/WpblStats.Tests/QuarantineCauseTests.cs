@@ -69,6 +69,23 @@ public sealed class QuarantineCauseTests
     }
 
     [Fact]
+    public void AnEmptyPlay_OutranksTheTeamTotalsItLeavesShort()
+    {
+        // Both shapes are present in `dtksss0az7dpa97f` and the order decides which one a
+        // reader is handed. "Team totals" would tell them a play was read wrong and not
+        // which — true of a parser defect, and wrong here: the play was never written
+        // down. The two differ in what the reader should do about it, which is why the
+        // specific one has to win.
+        var cause = QuarantineCauses.Explain("dtksss0az7dpa97f", [
+            "Play seq 77 (top 6): the provider published this play with no description and no batter",
+            "New York Heights team totals R — derived 8, boxscore 9",
+        ]);
+
+        Assert.Contains("gap is in the feed", cause);
+        Assert.DoesNotContain("read wrong", cause);
+    }
+
+    [Fact]
     public void TheGameThatHeldTheOnlyCuratedNote_NoLongerHasOne()
     {
         // The note that used to stand here said Peyton Coria's two innings of relief

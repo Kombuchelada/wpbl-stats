@@ -1262,6 +1262,56 @@ turns up a new one, record it here — code comments cite these items by name.
     exactly; in the payload it is the `sequence` field. The reason string also quotes the
     play description it read (#148 §3), which is a content match anyone can make without
     either.
+41. **The feed can open a play row and leave it empty.** Found 2026-08-20 in
+    `dtksss0az7dpa97f` (NY @ BOS). From `sequence` 77 the provider began
+    publishing rows with an **empty `narrative`, an empty `batter_name`, `event_type:
+    "unknown"`, and `outs` and `runs_scored` both `0`** — the row exists, carries its
+    inning, half and `pitcher_name`, and says nothing else. Fourteen by the final, and the
+    snapshots show them arriving one at a time as the innings were played rather than
+    appearing at the end: `01:29Z` had one, `01:53Z` had thirteen, and the game went
+    `Final` at `02:03Z` with the set unchanged. Still unfilled against the live endpoint
+    at `02:40Z`.
+
+    **Whether it stays that way is not yet known, and the wording here is deliberate about
+    that.** Thirty-five minutes past a final is nothing: caveat 30 has a boxscore settling
+    in stages over the minutes after a game, and caveat 32's `- Weather Delay` took six
+    days to be tidied away. Capture snapshots a finished game hourly for
+    `Capture__ReconciliationDays` — 12, so until 2026-09-01 — and a backfill inside that
+    window reaches the Archive, re-derives, and clears the quarantine with nothing to do by
+    hand. `reconciliation-check.sh` is what reports it if the window shuts on the game
+    still empty, which is the point at which it *is* permanent and a parser change against
+    the snapshots already held is the only remaining move. Nothing below assumes that
+    outcome.
+
+    Thirteen of the fourteen are the whole of New York's 6th and 7th at bat, so what is
+    missing is not a detail but two innings of offence: a run, three hits, ten plate
+    appearances, and the entirety of Denver Bryant's 2.1 innings of relief, whose derived
+    line is absent altogether against a boxscore line of 7 outs and 13 batters faced.
+    **Nothing recovers it.** The archived websocket frames carry the same empty rows in
+    both `old_value` and `new_value`, and the game has no tracking activity (`/activity`
+    returns `count: 0`), so there is no second source to read it out of.
+
+    **This is not caveat 1's blank narrative.** Three archived games — `8alsgvzc90ypwphl`,
+    `qik38y6p8336rqzc`, `v7zr9elz0xc5lqbw` — carry a single row with an empty `narrative`
+    that still names the batter at the plate, and all three reconcile exactly: they are
+    baserunning annotations and the substitution row of #89, rows whose text failed. A row
+    with **neither a narrative nor a batter** is a different animal — a placeholder that
+    was never written — and that pair is the discriminator `GameDerivation` tests. It
+    reports one as a game-scoped problem and leaves the other silently skipped, because
+    quarantining those three would withhold correct lines to announce a gap that costs
+    nothing.
+
+    Two things follow for anyone reading a quarantine. The cause a reader is shown says the
+    gap is in the feed (`QuarantineCauses`), ahead of the team-totals shape these leave
+    behind — which would otherwise tell them this site misread a play it cannot name, and
+    send them looking for a parser defect that is not there. And the
+    `EveryArchivedFinalGame_ReconcilesCleanly` gate exempts a payload holding empty rows
+    from *clean* while still requiring that cause. The exemption is **read off the payload
+    rather than kept as a list of game ids**, and that is the whole of how it copes with
+    not knowing: the moment the provider fills the rows in, the newest snapshot has no
+    empty rows, the exemption stops applying to it, and the game is back under the full
+    gate — no entry to prune, and no stale one left behind to silently excuse a real parser
+    defect in the same game.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
