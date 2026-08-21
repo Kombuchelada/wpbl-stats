@@ -153,6 +153,25 @@ public static class GameDerivation
             if (play.Outs != _expectedOuts)
                 Problem($"outs field says {play.Outs} but {_expectedOuts} were derived");
 
+            // A row with neither a description nor a batter is not a play the parser
+            // failed to read — it is a placeholder the provider opened and never filled,
+            // and there is nothing in it to read (caveat 41). Saying so is the difference
+            // between a reader being told the feed has a hole in it and being told this
+            // site misread something: `dtksss0az7dpa97f` shipped fourteen of these, the
+            // whole of New York's 6th and 7th, and reconciliation could only report the
+            // team totals they left short.
+            //
+            // Deliberately narrower than "the narrative is empty". Three archived games
+            // carry a single blank narrative on a row that still names the batter at the
+            // plate — a baserunning annotation, or the substitution row of #89 — and all
+            // three reconcile exactly. Quarantining them would withhold correct lines to
+            // report a gap that costs nothing.
+            if (play.Narrative.Length == 0 && play.BatterName.Length == 0)
+            {
+                Problem("the provider published this play with no description and no batter");
+                return;
+            }
+
             var segments = SplitSegments(play.Narrative);
             var batterClause = StripPitchCount(segments.FirstOrDefault() ?? "");
 
@@ -201,10 +220,16 @@ public static class GameDerivation
                     RunnerSegments(segments.Skip(1));
                     break;
                 case "groundout" or "flyout" or "lineout" or "popup" or "foul_out":
-                    // A sacrifice bunt arrives as a groundout carrying a ", SAC" flag
-                    // rather than as event_type "sacrifice", which the feed reserves for
-                    // sacrifice flies (api-recon caveat 34). The flag exempts the at-bat.
-                    var sacrifice = batterClause.EndsWith(", SAC", StringComparison.Ordinal);
+                    // A sacrifice bunt arrives as a groundout carrying a `SAC` flag rather
+                    // than as event_type "sacrifice", which the feed reserves for sacrifice
+                    // flies (api-recon caveat 34). The flag exempts the at-bat.
+                    //
+                    // Read as one of the clause's comma-separated flags rather than as its
+                    // ending: the archive has both `grounded out to p, SAC` and `grounded
+                    // out to p, SAC, bunt`, and an EndsWith saw only the first. Which flags
+                    // trail it — `bunt` here, `RBI` on a hit — is the provider's business
+                    // and not something the at-bat rule should depend on.
+                    var sacrifice = IsSacrificeFlagged(batterClause);
                     PlateAppearance(atBat: !sacrifice, batterClause);
                     if (sacrifice)
                         Batter().SacrificeHits++;
@@ -696,6 +721,15 @@ public static class GameDerivation
         /// <summary>Strips the trailing "(2-1 BSB)" count-and-pitches annotation.</summary>
         private static string StripPitchCount(string clause) =>
             Regex.Replace(clause, @"\s*\(\d+-\d+[^)]*\)$", "");
+
+        /// <summary>
+        /// Whether a batting-out clause carries the provider's `SAC` flag. Matched as a
+        /// whole comma-separated flag so it cannot be answered by a fielding credit or a
+        /// name that happens to contain the letters, and so the flags that may trail it do
+        /// not have to be enumerated (caveat 34).
+        /// </summary>
+        private static bool IsSacrificeFlagged(string batterClause) =>
+            batterClause.Split(", ").Any(flag => flag == "SAC");
 
         /// <summary>
         /// The "(2-1 BSB)" count-and-pitches annotation anywhere in a narrative. Unanchored

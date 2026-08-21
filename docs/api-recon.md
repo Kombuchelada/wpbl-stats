@@ -1105,7 +1105,25 @@ turns up a new one, record it here — code comments cite these items by name.
     exempts (AB derived 4 vs 3, SH 0 vs 1) and withheld her line. `GameDerivation` now
     reads the flag on the whole groundout/flyout/lineout/popup/foul_out group; no `", SF"`
     analog has been observed, and a sacrifice fly mis-typed as a `flyout` would still
-    quarantine because the flag alone cannot say fly (`EndsWith(", SAC")` credits SH).
+    quarantine because the flag alone cannot say fly.
+
+    **The flag is not always last, and the same play proved it.** On 2026-08-21 the
+    provider reworded this very clause — `source_updated_at` `2026-08-15T02:03:36Z` →
+    `2026-08-21T02:10:25Z`, six days on, with the play count unchanged at 91 — from
+    `grounded out to p, SAC` to `grounded out to p, SAC, bunt`. The scoring decision did
+    not move: it was `SAC` on both. Only the wording did, and the `EndsWith(", SAC")` this
+    caveat originally described stopped matching, charging the same at-bat and withholding
+    the same line a second time (#156).
+
+    So `SAC` is read as **one of the clause's comma-separated flags**, matched whole, and
+    what trails it is the provider's business. The archive holds both wordings —
+    `ppkwakaltuvio20t` sequence 50 keeps the bare form — and both snapshots of this game
+    are checked-in fixtures, so neither can break without a red test.
+
+    The general lesson outlives the fix. A clause's trailing annotation is not a suffix:
+    `RBI`, `SAC`, `bunt`, `unearned` and the pitch count all ride the same comma-separated
+    tail, in an order the provider revises after the fact. **Anchor on the flag, never on
+    the end of the string.**
 
 35. **An ACF image field's `value` is a WordPress attachment id, not a URL — and that
     holds for the teams' logos exactly as it does for the players' headshots.** Found
@@ -1262,6 +1280,82 @@ turns up a new one, record it here — code comments cite these items by name.
     exactly; in the payload it is the `sequence` field. The reason string also quotes the
     play description it read (#148 §3), which is a content match anyone can make without
     either.
+41. **The feed can open a play row and leave it empty.** Found 2026-08-20 in
+    `dtksss0az7dpa97f` (NY @ BOS). From `sequence` 77 the provider began
+    publishing rows with an **empty `narrative`, an empty `batter_name`, `event_type:
+    "unknown"`, and `outs` and `runs_scored` both `0`** — the row exists, carries its
+    inning, half and `pitcher_name`, and says nothing else. Fourteen by the final, and the
+    snapshots show them arriving one at a time as the innings were played rather than
+    appearing at the end: `01:29Z` had one, `01:53Z` had thirteen, and the game went
+    `Final` at `02:03Z` with the set unchanged. Still unfilled against the live endpoint
+    at `02:40Z`.
+
+    **Whether it stays that way is not yet known, and the wording here is deliberate about
+    that.** Thirty-five minutes past a final is nothing: caveat 30 has a boxscore settling
+    in stages over the minutes after a game, and caveat 32's `- Weather Delay` took six
+    days to be tidied away. Capture snapshots a finished game hourly for
+    `Capture__ReconciliationDays` — 12, so until 2026-09-01 — and a backfill inside that
+    window reaches the Archive, re-derives, and clears the quarantine with nothing to do by
+    hand. `reconciliation-check.sh` is what reports it if the window shuts on the game
+    still empty, which is the point at which it *is* permanent and a parser change against
+    the snapshots already held is the only remaining move. Nothing below assumes that
+    outcome.
+
+    Thirteen of the fourteen are the whole of New York's 6th and 7th at bat, so what is
+    missing is not a detail but two innings of offence: a run, three hits, ten plate
+    appearances, and the entirety of Denver Bryant's 2.1 innings of relief, whose derived
+    line is absent altogether against a boxscore line of 7 outs and 13 batters faced.
+    **Nothing recovers it.** The archived websocket frames carry the same empty rows in
+    both `old_value` and `new_value`, and the game has no tracking activity (`/activity`
+    returns `count: 0`), so there is no second source to read it out of.
+
+    **This is not caveat 1's blank narrative.** Three archived games — `8alsgvzc90ypwphl`,
+    `qik38y6p8336rqzc`, `v7zr9elz0xc5lqbw` — carry a single row with an empty `narrative`
+    that still names the batter at the plate, and all three reconcile exactly: they are
+    baserunning annotations and the substitution row of #89, rows whose text failed. A row
+    with **neither a narrative nor a batter** is a different animal — a placeholder that
+    was never written — and that pair is the discriminator `GameDerivation` tests. It
+    reports one as a game-scoped problem and leaves the other silently skipped, because
+    quarantining those three would withhold correct lines to announce a gap that costs
+    nothing.
+
+    Two things follow for anyone reading a quarantine. The cause a reader is shown says the
+    gap is in the feed (`QuarantineCauses`), ahead of the team-totals shape these leave
+    behind — which would otherwise tell them this site misread a play it cannot name, and
+    send them looking for a parser defect that is not there. And the
+    `EveryArchivedFinalGame_ReconcilesCleanly` gate exempts a payload holding empty rows
+    from *clean* while still requiring that cause. The exemption is **read off the payload
+    rather than kept as a list of game ids**, and that is the whole of how it copes with
+    not knowing: the moment the provider fills the rows in, the newest snapshot has no
+    empty rows, the exemption stops applying to it, and the game is back under the full
+    gate — no entry to prune, and no stale one left behind to silently excuse a real parser
+    defect in the same game.
+
+42. **A post-final revision that inserts a play renumbers every `sequence` after it.**
+    Found 2026-08-21 while re-checking whether caveat 41's empty rows had been filled in.
+    They had not — but the game had been revised eleven hours past its final, growing from
+    96 plays to 98 (a wild pitch and a walk inserted in the bottom of the 2nd, plus two
+    rows reworded), and the fourteen empty rows moved `67, 77…93` → `69, 79…95`. Every one
+    of them shifted by exactly the two inserted ahead of them.
+
+    Not a one-off. Three of the five archived games with a post-final revision renumber:
+    `dtksss0az7dpa97f` by 2, `ppkwakaltuvio20t` and `8alsgvzc90ypwphl` by 1 for the 26 and
+    6 plays respectively that fall after the insertion point. (`kije6tnlnl71eocg`'s extra
+    play was appended past the last out, so nothing moved; `qik38y6p8336rqzc`'s revision
+    landed six minutes after the final rather than days.)
+
+    So **`sequence` is stable within a snapshot and not across them**, which is the sharp
+    edge on caveat 40. Resolving a play by `sequence` is still right for a reason string
+    read against the snapshot it was derived from — the site re-derives a quarantined game
+    on every process start, so what `/quarantine` shows is always keyed to the newest
+    payload. What is not safe is a `Play seq N` **quoted somewhere durable** — a filed
+    issue, a healthchecks.io ping body, a comment in this file — and read back later
+    against a payload that has since been revised. The play description the reason string
+    also quotes (#148 §3) is the reference that survives a renumbering; the number is not.
+
+    `ppkwakaltuvio20t`, whose `Play seq 71` is caveat 40's own worked example, is one of
+    the three that renumbered — and seq 71 there happens to have survived, reworded rather
+    than moved, because its game's insertion fell later. That is luck, not a property.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

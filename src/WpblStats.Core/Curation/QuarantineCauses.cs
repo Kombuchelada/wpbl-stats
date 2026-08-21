@@ -59,6 +59,18 @@ public static class QuarantineCauses
                 "for this game, so a play was read as somebody it was not about. The defect is " +
                 "in this site's reading of the play-by-play, not in the league's data.";
 
+        // Ahead of "team totals", which is the shape these leave behind: an empty play
+        // withholds whatever happened in it, and the only trace is a team's runs and hits
+        // coming up short. Classified on its own the reader is told this site misread a
+        // play it cannot name; classified here they are told the feed has a hole in it,
+        // which is both true and the thing that decides whether waiting will fix it.
+        if (Any(reasons, "no description and no batter"))
+            return "The league's play-by-play has empty entries in it — plays the feed " +
+                "opened and never filled in, so whatever happened in them was never " +
+                "published. The rebuilt lines are short by exactly what those plays held. " +
+                "The gap is in the feed, not in this site's reading of it, and the lines " +
+                "stay withheld unless the league fills them in.";
+
         if (Any(reasons, "carries a stat line but no id"))
             return "The league's box score lists a player with a stat line and no identifier, " +
                 "so there is nobody to match her rebuilt line against. The gap is in the feed.";
