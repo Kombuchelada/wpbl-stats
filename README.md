@@ -30,13 +30,17 @@ The slow part of a cold start is not the build, it's the ingest: on a full `arch
 
 The serve is on `:8443` rather than `:443`, since a machine's root serve is usually already something else's, and `down` turns off that one port rather than resetting the machine's whole serve config.
 
-Capture is not in that `up`. It sits behind a compose profile so a routine deploy cannot restart the one process that cannot lose a minute ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)); starting it is always a deliberate act, at an hour with no game on:
+Capture is not in that `up`, and it is not in this file's stack at all. It runs on the
+droplet, from `deploy/docker-compose.capture.yml`, which is the only stack that mounts an
+Archive directory read-write — a routine deploy must not be able to start, stop or restart
+the one process that cannot lose a minute ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)).
 
-```sh
-docker compose --profile capture up -d capture
-```
-
-It records into `archive/` and syncs from there to the Archive bucket. Point it at the bucket with a root-owned `capture.env` (`Archive__Store=s3` plus the read-write Spaces key, and `Capture__HeartbeatUrl` for the dead-man's switch); with no such file it syncs into `archive-bucket/` locally, which is the same shape with nothing at stake. Aim it somewhere other than the real feed with `Capture__BaseUrl` / `Capture__WebSocketUrl` — **two captures against one feed both write every frame**, so never point a second one at the real feed casually.
+There was a `capture` profile in the root `docker-compose.yml` until 2026-08-31, mounting
+`./archive` read-write. It was removed rather than fixed: on a dev machine `./archive` is
+whatever that machine finds convenient — on Homelab it is now a symlink to the second copy
+of the Archive at `$WPBL_DATA_ROOT/backups/wpbl-archive/archive` — and a writer one
+`--profile capture` away from the backup is not worth keeping for a service nobody runs
+locally.
 
 Whether the .NET recorder writes what `capture.py` writes is checked, not argued about — one command runs both against a replay of real recorded traffic and diffs what each archived, and it proves the diff can fail before believing one that passes:
 

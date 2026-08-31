@@ -120,6 +120,28 @@ public sealed class DevStackPolicyTests
     }
 
     [Fact]
+    public void TheDevStack_MountsTheArchiveReadOnly_AndHasNoServiceThatDoesNot()
+    {
+        // `./archive` is not a path this repo controls the meaning of. It is whatever the
+        // machine finds convenient, and on Homelab it is a symlink to the second copy of
+        // the Archive — the one ADR-0003 keeps so that losing the bucket does not lose the
+        // season. So the rule is about the stack file rather than about the directory:
+        // nothing here mounts an archive anywhere but read-only.
+        //
+        // This file carried a `capture` service until 2026-08-31, mounting `./archive`
+        // read-write behind a profile. A profile is a flag someone can pass, which is the
+        // same objection DeploymentPolicyTests raises to capture riding in the production
+        // web stack — and the local one was never how the recorder is exercised anyway
+        // (`scripts/capture-side-by-side.sh` runs both recorders into scratch directories).
+        var compose = File.ReadAllText(Path.Combine(Repository.Root(), "docker-compose.yml"));
+        var services = compose.Split('\n').Where(line => !line.TrimStart().StartsWith('#'));
+
+        Assert.DoesNotContain("capture", string.Join('\n', services));
+        foreach (var mount in Regex.Matches(compose, @"^\s*- (?<spec>\./archive[^\s]*)$", RegexOptions.Multiline))
+            Assert.EndsWith(":ro", ((Match)mount).Groups["spec"].Value);
+    }
+
+    [Fact]
     public void TheDatabaseAndRole_ComeFromTheStackFile_NotTheInvokingShell()
     {
         // `POSTGRES_USER` and `POSTGRES_DB` are exported in plenty of developers'

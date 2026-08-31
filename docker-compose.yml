@@ -37,31 +37,22 @@ services:
         condition: service_healthy
 
   # Capture records the live feed into the working copy and syncs it to the Archive
-  # bucket. It publishes nothing, and it sits behind a profile deliberately: a routine
-  # `docker compose up` — a web deploy — must not start, stop, or restart the one process
-  # that cannot lose a minute (ADR-0003). Bring it up on purpose, at a chosen hour:
+  # THERE IS DELIBERATELY NO `capture` SERVICE HERE. Capture runs on the droplet, from
+  # deploy/docker-compose.capture.yml, and that is the only stack that should ever mount
+  # an Archive directory read-write.
   #
-  #     docker compose --profile capture up -d capture
+  # This file used to carry one behind a `capture` profile, mounting `./archive` rw. The
+  # profile meant it never started by accident, which was the whole of its safety
+  # argument — and that argument is about *this* file, not about what `./archive` is. On
+  # a dev machine that path is whatever the machine finds convenient, and on Homelab it is
+  # now a symlink to $WPBL_DATA_ROOT/backups/wpbl-archive/archive: the second copy of the
+  # Archive, the one ADR-0003 keeps so that losing the bucket does not lose the season.
+  # A writer one `--profile capture` away from that is not a risk worth carrying for a
+  # service nobody runs here.
   #
-  # Its credentials and the bucket it syncs to come from a root-owned `capture.env`
-  # (Archive__Store=s3 and the read-write Spaces key); without one it stays local,
-  # syncing the working copy into ./archive-bucket so the two-directory topology is the
-  # same shape everywhere.
-  capture:
-    profiles: [capture]
-    build:
-      context: .
-      target: capture
-    environment:
-      Capture__WorkingCopy: /archive
-      Archive__Root: /archive-bucket
-    env_file:
-      - path: capture.env
-        required: false
-    volumes:
-      - ./archive:/archive
-      - ./archive-bucket:/archive-bucket
-    restart: unless-stopped
+  # Exercising the recorder locally does not need it and never went through it:
+  # `scripts/capture-side-by-side.sh` runs both recorders against a replay of real traffic
+  # and diffs what each archived, into scratch directories of its own.
 
 volumes:
   pgdata:
