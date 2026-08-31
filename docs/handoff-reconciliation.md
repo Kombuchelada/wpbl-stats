@@ -364,7 +364,8 @@ bug. The reasoning is written up in `CaptureOptions.ReconciliationDays`.
    `RECONCILIATION_DAYS` in `/etc/wpbl/reconciliation.env` must match it — both are 12 now.
 
 3. **The release gate is permanently red locally, and the number is not 12.**
-   `ReconciliationTests.EveryArchivedFinalGame_ReconcilesCleanly` scans the local archive,
+   `ReconciliationTests.EveryArchivedFinalGame_HasNoDisagreementThisSiteIsResponsibleFor`
+   scans the local archive,
    and CI is unaffected — it runs fixtures only. As of 2026-08-09 a full run is
    **42 failures out of 3,663** final snapshots before #79 and **12 after it** (measured on
    `impl/79-name-group`), and it sorts exactly by §4:

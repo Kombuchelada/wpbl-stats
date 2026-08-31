@@ -36,9 +36,12 @@ public static class QuarantineCauses
     /// A note carries its attribution because it replaces the sentence the reader is given
     /// and must therefore answer for it: the archive gate asserts that a game excused from
     /// reconciling is one whose reader is told the feed's, and a note that quietly said
-    /// otherwise would break that assertion rather than slip past it. Notes do not reach
-    /// the gate itself, which reads shapes only — nothing a person writes here can unblock
-    /// a release.
+    /// otherwise would break that assertion rather than slip past it.
+    ///
+    /// So a note can fail the gate and cannot pass one: what blocks a release is
+    /// <see cref="AttributionOfShape"/>, which never consults this map, and a note that
+    /// overclaims fails the separate assertion that the reader is told the truth. Nothing
+    /// a person writes here can unblock anything.
     /// </summary>
     private static readonly Dictionary<string, Note> Notes = new(StringComparer.Ordinal);
 
@@ -57,13 +60,18 @@ public static class QuarantineCauses
             : Classify(reasons)?.Attribution ?? Attribution.Unattributed;
 
     /// <summary>
-    /// Whose reading one disagreement's shape attributes it to, on its own. This is what
-    /// the archive gate reads (ADR-0011): a shape it cannot place is
+    /// Whose reading one disagreement's shape attributes it to, on its own — no notes, no
+    /// game. This is what the archive gate reads (ADR-0011): a shape it cannot place is
     /// <see cref="Attribution.Unattributed"/> and passes, because roughly half of real
     /// disagreements are a bare figure comparison and failing closed on those would leave
     /// the gate exactly as blocking as the one it replaced.
+    ///
+    /// Named apart from the two-argument overload because they answer different questions
+    /// off the same word: this one is the machine's, and what it decides is whether a
+    /// release is blocked; the other is the reader's, and what it decides is what a page
+    /// says.
     /// </summary>
-    public static Attribution AttributionOf(string reason) =>
+    public static Attribution AttributionOfShape(string reason) =>
         Causes.FirstOrDefault(c => c.Matches(reason))?.Attribution ?? Attribution.Unattributed;
 
     /// <summary>

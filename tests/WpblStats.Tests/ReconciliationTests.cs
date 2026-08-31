@@ -25,7 +25,7 @@ public sealed class ReconciliationTests
 
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
-    public void EveryArchivedFinalGame_ReconcilesCleanly(string path)
+    public void EveryArchivedFinalGame_HasNoDisagreementThisSiteIsResponsibleFor(string path)
     {
         var payload = ArchiveBoxscores.Load(path);
         var report = Reconciliation.Reconcile(payload);
@@ -49,17 +49,6 @@ public sealed class ReconciliationTests
         Assert.Equal(hollow, reasons.Count(r => r.Contains(NoDescription)));
         Assert.Equal(corrupted, reasons.Count(r => r.Contains(QuarantineCauses.CorruptedClause)));
 
-        // And the sentence a reader is handed for such a game must still be the feed's.
-        // This is the assertion that catches this site quietly blaming the provider for
-        // something it misread itself: the payload evidence above says a real defect is
-        // there, and this says the prose — built from the parser's own output, and picked
-        // most-specific-first — agrees about whose it is. A parser regression in one of
-        // these two games puts a shape of ours at the top of that order and fails here.
-        if (hollow > 0)
-            Assert.Contains("gap is in the feed", QuarantineCauses.Explain(payload.GameId, reasons));
-        if (corrupted > 0)
-            Assert.Contains("published corrupted", QuarantineCauses.Explain(payload.GameId, reasons));
-
         // The gate proper (ADR-0011, decision four). Three reason strings are this site
         // saying in its own words that it misread a play — a name read out of a clause
         // that is on no roster, one refused at the mound, and a player credited with a
@@ -74,7 +63,7 @@ public sealed class ReconciliationTests
         // is written down — a parser bug that surfaces only as a bare mismatch now ships,
         // and the sweep is the only thing that says so.
         var ours = report.Discrepancies
-            .Where(d => QuarantineCauses.AttributionOf(d.Description) is Attribution.ThisSite)
+            .Where(d => QuarantineCauses.AttributionOfShape(d.Description) is Attribution.ThisSite)
             .ToList();
 
         Assert.True(ours.Count == 0,
@@ -84,22 +73,51 @@ public sealed class ReconciliationTests
         if (report.IsClean)
             return;
 
-        // Exempt from *clean*, never from scrutiny — the same insistence the two
-        // payload-derived blocks above carry, generalised to every game the narrowed gate
-        // now lets through. A game passes here without reconciling, so the one thing left
-        // to check is that the reader is told the truth about why: the cause `/quarantine`
-        // prints may claim the feed only where a shape actually attributes to the feed,
-        // and must say nothing was established where none does.
+        // Exempt from *clean*, never from scrutiny. The game has just passed a gate it did
+        // not reconcile against, so what is left to check is that blaming the league is
+        // something the league's own bytes bear out — otherwise "the feed did it" is the
+        // cheapest way to make this job green, and it is a sentence a reader is given.
         //
-        // Without this, blaming the provider is the cheapest way to make this gate green,
-        // and nothing else in the suite would notice.
-        var supported = report.Discrepancies.Any(
-            d => QuarantineCauses.AttributionOf(d.Description) is Attribution.TheFeed)
-            ? Attribution.TheFeed
-            : Attribution.Unattributed;
+        // The evidence is counted off the payload, never off the parser, and that is the
+        // whole of the guard: an empty play row, a clause printed as a name twice with its
+        // verb gone, or a box score player carrying a stat line with no id to key her on.
+        // Each is visible in what the provider published, so none of them can be conjured
+        // by this site misreading a play. A feed-attributed shape with nothing behind it
+        // is this site blaming the provider for its own defect, and it fails here.
+        //
+        // It also fails on the day somebody adds a fourth feed cause to `QuarantineCauses`
+        // without a detector to go with it, which is deliberate: that is the moment the
+        // exemption would stop being evidence-backed, and it should be loud.
+        var blamedOnTheFeed = report.Discrepancies
+            .Any(d => QuarantineCauses.AttributionOfShape(d.Description) is Attribution.TheFeed);
 
-        Assert.Equal(supported, QuarantineCauses.AttributionOf(payload.GameId, reasons));
+        if (!blamedOnTheFeed)
+        {
+            // Nothing supports blaming anybody, so the reader must be told exactly that
+            // rather than handed a culprit — the bare-comparison half of decision five.
+            Assert.Equal(Attribution.Unattributed, QuarantineCauses.AttributionOf(payload.GameId, reasons));
+            return;
+        }
+
+        Assert.True(hollow + corrupted + UnidentifiedPlayers(payload) > 0,
+            $"{Path.GetFileName(path)} is excused as the league's defect, but the payload holds "
+                + $"no empty play, no corrupted clause and no unidentified player:\n"
+                + string.Join("\n", reasons));
+
+        // And the sentence the reader actually gets has to agree with the shapes it was
+        // built from. Only a curated note can break this — classification cannot disagree
+        // with itself — which is precisely the case worth pinning: a note is the one place
+        // a person can put a cause into the site by hand, and it must not overclaim.
+        Assert.Equal(Attribution.TheFeed, QuarantineCauses.AttributionOf(payload.GameId, reasons));
     }
+
+    /// <summary>
+    /// Players the box score gives a stat line and no identifier — caveat 24's shape, read
+    /// off the payload for the same reason <see cref="HollowPlays"/> is: it is evidence the
+    /// provider left, not something this site's reading of a play could invent.
+    /// </summary>
+    private static int UnidentifiedPlayers(BoxscorePayload payload) =>
+        new[] { payload.AwayTeam, payload.HomeTeam }.Sum(t => t?.UnidentifiedPlayers.Count ?? 0);
 
     /// <summary>
     /// The wording <c>GameDerivation</c> reports an empty play with, quoted once so the
