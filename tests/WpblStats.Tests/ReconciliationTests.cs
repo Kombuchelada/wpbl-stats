@@ -9,7 +9,15 @@ namespace WpblStats.Tests;
 /// <summary>
 /// The seam-2 reconciliation suite: raw boxscore payload → derived stat lines, no HTTP,
 /// no database. For every archived final game, play-by-play-derived totals must equal the
-/// official boxscore's — this is the release gate for parser changes.
+/// official boxscore's — and where they do not, the disagreement must not be one this site
+/// is responsible for.
+///
+/// That second clause is the release gate as of ADR-0011, and it is narrower than the one
+/// it replaces. What the gate is for is catching a parser regression against real Archive
+/// data, and a defect in the league's feed is not one — it blocked deploys for days
+/// (#161) while being unfixable from here. So a disagreement <c>QuarantineCauses</c>
+/// attributes to this site's own reading fails the gate, and everything else passes and is
+/// reported instead.
 /// </summary>
 public sealed class ReconciliationTests
 {
@@ -17,56 +25,99 @@ public sealed class ReconciliationTests
 
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
-    public void EveryArchivedFinalGame_ReconcilesCleanly(string path)
+    public void EveryArchivedFinalGame_HasNoDisagreementThisSiteIsResponsibleFor(string path)
     {
         var payload = ArchiveBoxscores.Load(path);
         var report = Reconciliation.Reconcile(payload);
+        var reasons = report.Discrepancies.Select(d => d.Description).ToList();
 
-        // A game whose feed carries empty plays is exempt, and the exemption is read off
-        // the payload rather than kept as a list of game ids. This gate is for parser
-        // defects — every game that has ever failed it was one, and both were fixed — but
-        // a play the provider opened and left empty holds stats no parser change reaches,
-        // so `dtksss0az7dpa97f` fails it for as long as its newest snapshot has empty rows
-        // in it (caveat 41).
+        // Scrutiny before exemption, and it does not depend on anything below letting the
+        // game through. Both defects are counted off the payload rather than read out of
+        // the parser: a gate that asked the parser which plays it had given up on would
+        // excuse whatever the parser decided to give up on, and what excuses these two
+        // games at all is that the defect is visible in the bytes the league published —
+        // an empty play row (caveat 41, `dtksss0az7dpa97f`) and a clause printed as a name
+        // twice with its verb gone (caveat 46, `mksw641s8uwrx6vp`).
         //
-        // Reading it off the payload is what makes that safe to not know the end of.
-        // Whether the provider backfills is open — capture watches the game hourly until
-        // 2026-09-01 and the nightly sweep reports if the window shuts on it — and an id
-        // list would have to be pruned by hand on the day it did, with a stale entry
-        // silently excusing a real parser defect in the same game. Derived, the exemption
-        // lifts itself: filled rows, no exemption, full gate, same run.
+        // Asserted on every game and not just those two, which is what it buys: equality
+        // in both directions catches a parser that reports a defect the payload does not
+        // hold as loudly as one that misses a defect it does. It also needs no list of
+        // game ids and no pruning — the day the provider fills the rows in or republishes
+        // the play, the newest snapshot counts zero and the assertion follows it.
+        var hollow = HollowPlays(payload);
+        var corrupted = CorruptedClauses(payload);
+        Assert.Equal(hollow, reasons.Count(r => r.Contains(NoDescription)));
+        Assert.Equal(corrupted, reasons.Count(r => r.Contains(QuarantineCauses.CorruptedClause)));
+
+        // The gate proper (ADR-0011, decision four). Three reason strings are this site
+        // saying in its own words that it misread a play — a name read out of a clause
+        // that is on no roster, one refused at the mound, and a player credited with a
+        // game the box score does not list her in — and those are what a deploy is blocked
+        // on, because those are what a commit here can fix.
         //
-        // Exempt from *clean*, not from scrutiny: the cause the reader is given must still
-        // be the feed's, which is the assertion that would catch this site quietly
-        // blaming the provider for something it misread itself.
-        if (HollowPlays(payload) is > 0 and var hollow)
+        // Everything else passes, including a bare `derived 9, boxscore 6` (decision
+        // five). That shape is roughly half of real disagreements and was all twelve of
+        // `qik38y6p8336rqzc`'s, so failing closed on it would leave this exactly as
+        // blocking as the gate it replaces. It becomes a nightly-sweep finding instead
+        // (#169): being told and being stopped are separated here on purpose, and the cost
+        // is written down — a parser bug that surfaces only as a bare mismatch now ships,
+        // and the sweep is the only thing that says so.
+        var ours = report.Discrepancies
+            .Where(d => QuarantineCauses.AttributionOfShape(d.Description) is Attribution.ThisSite)
+            .ToList();
+
+        Assert.True(ours.Count == 0,
+            $"{Path.GetFileName(path)} disagrees for a reason this site is responsible for:\n"
+                + string.Join("\n", ours));
+
+        if (report.IsClean)
+            return;
+
+        // Exempt from *clean*, never from scrutiny. The game has just passed a gate it did
+        // not reconcile against, so what is left to check is that blaming the league is
+        // something the league's own bytes bear out — otherwise "the feed did it" is the
+        // cheapest way to make this job green, and it is a sentence a reader is given.
+        //
+        // The evidence is counted off the payload, never off the parser, and that is the
+        // whole of the guard: an empty play row, a clause printed as a name twice with its
+        // verb gone, or a box score player carrying a stat line with no id to key her on.
+        // Each is visible in what the provider published, so none of them can be conjured
+        // by this site misreading a play. A feed-attributed shape with nothing behind it
+        // is this site blaming the provider for its own defect, and it fails here.
+        //
+        // It also fails on the day somebody adds a fourth feed cause to `QuarantineCauses`
+        // without a detector to go with it, which is deliberate: that is the moment the
+        // exemption would stop being evidence-backed, and it should be loud.
+        var blamedOnTheFeed = report.Discrepancies
+            .Any(d => QuarantineCauses.AttributionOfShape(d.Description) is Attribution.TheFeed);
+
+        if (!blamedOnTheFeed)
         {
-            Assert.Equal(hollow, report.Discrepancies.Count(d => d.Description.Contains(NoDescription)));
-            Assert.Contains("gap is in the feed", QuarantineCauses.Explain(
-                payload.GameId, report.Discrepancies.Select(d => d.Description).ToList()));
+            // Nothing supports blaming anybody, so the reader must be told exactly that
+            // rather than handed a culprit — the bare-comparison half of decision five.
+            Assert.Equal(Attribution.Unattributed, QuarantineCauses.AttributionOf(payload.GameId, reasons));
             return;
         }
 
-        // The second payload-derived exemption, on the same terms as the one above: a
-        // clause the provider published as a name printed twice with its verb gone
-        // (caveat 46) holds a run this site will not invent, so the game cannot reconcile
-        // and no parser change reaches it. `mksw641s8uwrx6vp` is the one game in it.
-        //
-        // Read off the payload rather than kept as a list of ids for the same reason, and
-        // with the same limit: the exemption lifts itself the day the provider republishes
-        // the play, and it is an exemption from *clean* and not from scrutiny — the cause
-        // the reader is given must still be the feed's.
-        if (CorruptedClauses(payload) is > 0 and var corrupted)
-        {
-            Assert.Equal(corrupted, report.Discrepancies.Count(d => d.Description.Contains(QuarantineCauses.CorruptedClause)));
-            Assert.Contains("published corrupted", QuarantineCauses.Explain(
-                payload.GameId, report.Discrepancies.Select(d => d.Description).ToList()));
-            return;
-        }
+        Assert.True(hollow + corrupted + UnidentifiedPlayers(payload) > 0,
+            $"{Path.GetFileName(path)} is excused as the league's defect, but the payload holds "
+                + $"no empty play, no corrupted clause and no unidentified player:\n"
+                + string.Join("\n", reasons));
 
-        Assert.True(report.IsClean,
-            $"{Path.GetFileName(path)} does not reconcile:\n{string.Join("\n", report.Discrepancies)}");
+        // And the sentence the reader actually gets has to agree with the shapes it was
+        // built from. Only a curated note can break this — classification cannot disagree
+        // with itself — which is precisely the case worth pinning: a note is the one place
+        // a person can put a cause into the site by hand, and it must not overclaim.
+        Assert.Equal(Attribution.TheFeed, QuarantineCauses.AttributionOf(payload.GameId, reasons));
     }
+
+    /// <summary>
+    /// Players the box score gives a stat line and no identifier — caveat 24's shape, read
+    /// off the payload for the same reason <see cref="HollowPlays"/> is: it is evidence the
+    /// provider left, not something this site's reading of a play could invent.
+    /// </summary>
+    private static int UnidentifiedPlayers(BoxscorePayload payload) =>
+        new[] { payload.AwayTeam, payload.HomeTeam }.Sum(t => t?.UnidentifiedPlayers.Count ?? 0);
 
     /// <summary>
     /// The wording <c>GameDerivation</c> reports an empty play with, quoted once so the

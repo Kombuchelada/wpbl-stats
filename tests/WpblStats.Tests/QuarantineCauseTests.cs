@@ -100,4 +100,86 @@ public sealed class QuarantineCauseTests
         Assert.DoesNotContain("appear in no play", cause);
         Assert.Contains("has not been established", cause);
     }
+
+    [Fact]
+    public void AMisreadPlay_IsAttributedToThisSitesOwnReading()
+    {
+        // The gate of ADR-0011 blocks a release on this and nothing else, so the three
+        // shapes that carry it are pinned one at a time rather than as a set: each is a
+        // separate sentence the parser builds, and losing one would narrow the gate
+        // silently.
+        Assert.Equal(Attribution.ThisSite, QuarantineCauses.AttributionOfShape(
+            "Play-by-play name 'Jaida Lee advanced to third,' matches no rostered player"));
+    }
+
+    [Fact]
+    public void APhantomTakingTheMound_IsAttributedToThisSiteToo()
+    {
+        // The wording a phantom announces itself in when the clause it was read from was
+        // taken for a pitching change (#147) — a different sentence for the same defect,
+        // and the gate has to know both or half of it goes quiet.
+        Assert.Equal(Attribution.ThisSite, QuarantineCauses.AttributionOfShape(
+            "Play seq 71 (top 5): 'Raine Padgham advanced to third, out at home c' was announced "
+                + "as pitcher but is on neither roster — read from the play description "
+                + "'Raine Padgham advanced to third, out at home c to p'"));
+    }
+
+    [Fact]
+    public void APlayerTheBoxScoreDoesNotList_IsAttributedToThisSite()
+    {
+        Assert.Equal(Attribution.ThisSite, QuarantineCauses.AttributionOfShape(
+            "Peyton Coria has derived batting stats but no boxscore entry"));
+    }
+
+    [Fact]
+    public void APlayTheFeedNeverFilledIn_IsAttributedToTheFeed()
+    {
+        Assert.Equal(Attribution.TheFeed, QuarantineCauses.AttributionOfShape(
+            "Play seq 77 (top 6): the provider published this play with no description and no batter"));
+    }
+
+    [Fact]
+    public void ABareComparison_IsAttributedToNeitherSide()
+    {
+        // The shape ADR-0005 puts at roughly half of real disagreements, and the one the
+        // gate deliberately lets through: nothing in the string says which of the two
+        // figures is wrong, so calling it ours would block a release on a guess.
+        Assert.Equal(Attribution.Unattributed, QuarantineCauses.AttributionOfShape(
+            "Kelsie Whitmore (vjee) pitching outs — derived 9, boxscore 6"));
+    }
+
+    [Fact]
+    public void ShortTeamTotals_AreAttributedToNeitherSide_ForAllThatTheyHaveASentence()
+    {
+        // The one cause with prose of its own and no attribution behind it. Its sentence
+        // says a play was read wrong without saying which, and "without saying which" is
+        // the whole of what is known — reading it as this site's would put every game with
+        // a short total back in front of the gate, which is what ADR-0011 narrowed away.
+        var reason = "New York Heights team totals R — derived 8, boxscore 9";
+
+        Assert.Contains("read wrong", QuarantineCauses.Explain("some-game", [reason]));
+        Assert.Equal(Attribution.Unattributed, QuarantineCauses.AttributionOfShape(reason));
+    }
+
+    [Fact]
+    public void AGamesAttribution_IsTheAttributionOfTheSentenceItsReaderIsGiven()
+    {
+        // The two are one decision rather than two that happen to agree: `dtksss0az7dpa97f`
+        // is handed the feed's sentence over the team-totals shape it outranks, so the game
+        // is the feed's, and the archive gate excusing it says what the page says.
+        string[] reasons = [
+            "Play seq 77 (top 6): the provider published this play with no description and no batter",
+            "New York Heights team totals R — derived 8, boxscore 9",
+        ];
+
+        Assert.Contains("gap is in the feed", QuarantineCauses.Explain("dtksss0az7dpa97f", reasons));
+        Assert.Equal(Attribution.TheFeed, QuarantineCauses.AttributionOf("dtksss0az7dpa97f", reasons));
+    }
+
+    [Fact]
+    public void AGameNoShapePlaces_IsAttributedToNeitherSide()
+    {
+        Assert.Equal(Attribution.Unattributed, QuarantineCauses.AttributionOf(
+            "some-game", ["Kelsie Whitmore (vjee) pitching outs — derived 9, boxscore 6"]));
+    }
 }
