@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using WpblStats.Core.Curation;
 using WpblStats.Core.Derived;
 using WpblStats.Core.Presto;
@@ -46,6 +47,23 @@ public sealed class ReconciliationTests
             return;
         }
 
+        // The second payload-derived exemption, on the same terms as the one above: a
+        // clause the provider published as a name printed twice with its verb gone
+        // (caveat 46) holds a run this site will not invent, so the game cannot reconcile
+        // and no parser change reaches it. `mksw641s8uwrx6vp` is the one game in it.
+        //
+        // Read off the payload rather than kept as a list of ids for the same reason, and
+        // with the same limit: the exemption lifts itself the day the provider republishes
+        // the play, and it is an exemption from *clean* and not from scrutiny — the cause
+        // the reader is given must still be the feed's.
+        if (CorruptedClauses(payload) is > 0 and var corrupted)
+        {
+            Assert.Equal(corrupted, report.Discrepancies.Count(d => d.Description.Contains(QuarantineCauses.CorruptedClause)));
+            Assert.Contains("published corrupted", QuarantineCauses.Explain(
+                payload.GameId, report.Discrepancies.Select(d => d.Description).ToList()));
+            return;
+        }
+
         Assert.True(report.IsClean,
             $"{Path.GetFileName(path)} does not reconcile:\n{string.Join("\n", report.Discrepancies)}");
     }
@@ -64,6 +82,19 @@ public sealed class ReconciliationTests
     /// </summary>
     private static int HollowPlays(BoxscorePayload payload) =>
         payload.Plays.Count(p => p.Narrative.Length == 0 && p.BatterName.Length == 0);
+
+    /// <summary>
+    /// Clauses the provider published as one phrase printed twice — caveat 46 — restated
+    /// here away from the parser for the same reason <see cref="HollowPlays"/> is: a gate
+    /// that asked the parser which clauses it had excused would excuse whatever the parser
+    /// decided to.
+    /// </summary>
+    private static int CorruptedClauses(BoxscorePayload payload) =>
+        payload.Plays
+            .SelectMany(p => p.Narrative.TrimEnd('.').Split("; "))
+            .Count(clause => DoubledPhrase.IsMatch(clause.Trim()));
+
+    private static readonly Regex DoubledPhrase = new(@"^(?<phrase>.+) \k<phrase>$");
 
     [Fact]
     public void ThePlaysTheProviderNeverFilledIn_AreReportedRatherThanSkipped()
@@ -88,6 +119,40 @@ public sealed class ReconciliationTests
         Assert.Equal(14, derived.Problems.Count(p => p.Contains(NoDescription)));
         Assert.Contains("Play seq 77 (top 6)", Assert.Single(derived.Problems, p => p.Contains("seq 77")));
         Assert.DoesNotContain(derived.Pitching, p => p.PlayerName == "Denver Bryant");
+    }
+
+    [Fact]
+    public void TheClauseThatLostItsVerb_IsReportedAsTheProvidersAndNotGuessedAt()
+    {
+        // 2026-08-30 LA @ ?, `mksw641s8uwrx6vp` sequence 10: "Caitlin Eynon doubled down
+        // the lf line, 2 RBI (0-2 KFF); Sarah Edwards advanced to third; Jamie Mackay
+        // scored; Samaria Benitez Samaria Benitez." The last clause is a name printed
+        // twice with the verb gone (caveat 46).
+        //
+        // Everything in the game reconciles if that clause is `Samaria Benitez scored` —
+        // the play's own `2 RBI` against a single `scored` clause says as much, and the
+        // four discrepancies it leaves are all runs: Benitez's, Emi Saiki's R and ER, and
+        // the Queens' team total. Deriving it anyway would be reading a run out of an RBI
+        // count, which is correcting the feed and not explaining it (ADR-0005), so the
+        // numbers stay withheld and what changes is the sentence the reader gets: the
+        // clause quoted and named as the provider's, rather than the team-total shape's
+        // "a play somewhere in this game was read wrong".
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-mksw641s8uwrx6vp-20260830T222855Z.json")));
+
+        var problem = Assert.Single(derived.Problems);
+        Assert.Contains("Play seq 10 (bottom 1)", problem);
+        Assert.Contains("'Samaria Benitez Samaria Benitez'", problem);
+
+        // The run the clause held is simply not there: one derived against the box score's
+        // two, and no correction put in its place.
+        Assert.Equal(1, Batting(derived, "Samaria Benitez").Runs);
+
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-mksw641s8uwrx6vp-20260830T222855Z.json")));
+        Assert.False(report.IsClean);
+        Assert.Contains("published corrupted", QuarantineCauses.Explain(
+            "mksw641s8uwrx6vp", report.Discrepancies.Select(d => d.Description).ToList()));
     }
 
     [Theory]
