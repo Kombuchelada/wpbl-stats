@@ -134,12 +134,13 @@ public sealed class FieldingLineTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// The point of the whole design. Gianelloni's derived batting cannot be proved
-    /// against this snapshot, so her batting line is withheld — and her fielding, which
-    /// was never ours to prove, is published beside the hole where it went.
+    /// Fielding was the first family a quarantine could not reach, and ADR-0011 made every
+    /// family that way. Gianelloni's derived batting cannot be proved against this
+    /// snapshot, so it publishes the league's figures; her fielding, which was never ours
+    /// to prove, is unchanged beside it and still summed from the official rows.
     /// </summary>
     [Fact]
-    public async Task AWithheldBattingLine_DoesNotCostHerHerFielding()
+    public async Task AFallbackBattingLine_LeavesHerFieldingExactlyAsItWas()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
@@ -147,8 +148,8 @@ public sealed class FieldingLineTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync($"/players/{GianelloniId}");
 
-        Assert.Contains("-withheld", html);
-        Assert.DoesNotContain("data-season-batting", html);
+        Assert.DoesNotContain("-withheld", html);
+        Assert.Contains("data-season-batting", html);
         Assert.Equal(
             ["2B", "1", "4", "0", "4", "0", "0", "1.000", "0", "0", "0"],
             HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-fielding")));

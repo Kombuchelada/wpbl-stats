@@ -9,11 +9,26 @@ namespace WpblStats.Data;
 /// provider flags as counting toward standings contribute, matching the standings
 /// computation.
 /// <para>
-/// Batting and pitching are summed from the <em>derived</em> per-game lines, so a
-/// quarantined game is excluded structurally: it has no derived lines to aggregate.
-/// Fielding is summed from the <em>official</em> ones, because there is no fielding
-/// derivation and never will be from this feed — which is why it needs its own finality
-/// gate and why a quarantine does not reach it. See <see cref="RecomputeFieldingAsync"/>.
+/// All three families are summed from per-game lines the site publishes, and none of them
+/// is filtered by whether a derivation succeeded. Batting and pitching read
+/// <see cref="PublishedBattingLine"/> and <see cref="PublishedPitchingLine"/>, whose rows
+/// are the derivation's where reconciliation proved it and the league's where it could not
+/// (ADR-0011); fielding reads the official lines directly, because there is no fielding
+/// derivation and never will be from this feed. A quarantined game therefore contributes
+/// to every total here, which it did not before ADR-0011 — what varies is which record
+/// each line came from, and that is <c>PublishedLines.Choose</c>'s to decide, once, at
+/// ingest.
+/// </para>
+/// <para>
+/// The consequence is that all three need <see cref="Game.CountsTowardSeasonTotals"/>
+/// asked for explicitly. Batting and pitching used to inherit finality: the derived lines
+/// only ever exist for a final game, so a filter on <see cref="Game.CountsInStandings"/>
+/// was enough.
+/// A published line is written under the same finality rule at ingest, but the rule now
+/// lives there rather than in the shape of the data, and <see cref="Game.Status"/> comes
+/// from the games index while the lines come from a box score — two different ingest runs,
+/// which can disagree until the second catches up. See <see cref="RecomputeFieldingAsync"/>
+/// for the gate all three now share.
 /// </para>
 /// </summary>
 public sealed class SeasonAggregator(WpblDbContext db)
@@ -27,18 +42,21 @@ public sealed class SeasonAggregator(WpblDbContext db)
     }
 
     /// <summary>
-    /// Fielding, summed from the <em>official</em> per-game lines — the one season total
-    /// on this site not built from a derivation, because fielding is taken and not
-    /// rebuilt (see <see cref="FieldingLine"/>). Two consequences follow from that, and
-    /// both are deliberate:
+    /// Fielding, summed from the <em>official</em> per-game lines — the one season total on
+    /// this site read straight off the league's record, because fielding is taken and not
+    /// rebuilt (see <see cref="FieldingLine"/>). Two consequences follow, and both are
+    /// deliberate:
     /// <list type="bullet">
-    /// <item>A quarantined game still contributes. The other two are filtered
-    /// structurally, by a derived line that a quarantine deleted; there is no such row
-    /// here to be missing, and nothing to withhold when nothing was ours to prove.</item>
-    /// <item>Finality has to be asked for. The derived lines only ever exist for a final
-    /// game, so their aggregates got the gate free; official lines are written from the
-    /// first in-progress snapshot, and without this a game would accumulate into a season
-    /// total while it was still being played.</item>
+    /// <item>A quarantined game still contributes, and nothing here withholds when nothing
+    /// was ours to prove. ADR-0011 made that the rule for the other two families as well,
+    /// which is why this stopped being the exception it was written as.</item>
+    /// <item>Finality has to be asked for. Official lines are written from a game's first
+    /// in-progress snapshot, so without this a game would accumulate into a season total
+    /// while it was still being played. Batting and pitching now ask the same question for
+    /// their own reason — see the class comment — and the shape below is the one they
+    /// reuse: load on <see cref="Game.CountsInStandings"/>, which the database can be
+    /// asked, then filter in memory on <see cref="Game.CountsTowardSeasonTotals"/>, which
+    /// it cannot.</item>
     /// </list>
     /// </summary>
     private async Task RecomputeFieldingAsync(CancellationToken cancellationToken)
@@ -108,11 +126,16 @@ public sealed class SeasonAggregator(WpblDbContext db)
 
     private async Task RecomputeBattingAsync(CancellationToken cancellationToken)
     {
-        var lines = await db.DerivedBattingLines
+        var loaded = await db.PublishedBattingLines
             .Include(l => l.Game)
             .Where(l => l.Game!.CountsInStandings)
             .OrderBy(l => l.Game!.ScheduledStart).ThenBy(l => l.GameId)
             .ToListAsync(cancellationToken);
+
+        // Fielding's gate, for fielding's reason applied one table over: see the class
+        // comment. In memory because a status is a prefix of a string the provider writes.
+        var lines = loaded.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
+
         var existing = await db.SeasonBattingLines
             .ToDictionaryAsync(l => (l.SeasonId, l.PlayerId), cancellationToken);
 
@@ -149,11 +172,14 @@ public sealed class SeasonAggregator(WpblDbContext db)
 
     private async Task RecomputePitchingAsync(CancellationToken cancellationToken)
     {
-        var lines = await db.DerivedPitchingLines
+        var loaded = await db.PublishedPitchingLines
             .Include(l => l.Game)
             .Where(l => l.Game!.CountsInStandings)
             .OrderBy(l => l.Game!.ScheduledStart).ThenBy(l => l.GameId)
             .ToListAsync(cancellationToken);
+
+        var lines = loaded.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
+
         var existing = await db.SeasonPitchingLines
             .ToDictionaryAsync(l => (l.SeasonId, l.PlayerId), cancellationToken);
 

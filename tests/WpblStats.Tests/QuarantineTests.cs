@@ -38,7 +38,7 @@ public sealed class QuarantineTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AListedGame_ExplainsItselfAboveTheEvidenceAndNamesWhoIsShort()
+    public async Task AListedGame_ExplainsItselfAboveTheEvidence()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
@@ -58,11 +58,11 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         Assert.True(cause >= 0 && cause < evidence, "The cause must be rendered above the evidence.");
         Assert.Contains("has not been established", section);
 
-        // Named, so a reader who arrived from Gianelloni's page finds her — and told which
-        // of her two lines it is, because the other one published.
-        Assert.Contains("data-quarantine-players=\"1\"", section);
-        Assert.Contains($"/players/{GianelloniId}", section);
-        Assert.Contains("batting", section);
+        // Nobody is named, because nobody is short: under ADR-0011 Gianelloni's batting
+        // publishes the league's figures rather than publishing nothing, and the list this
+        // page kept of who a game leaves out has nothing to list. Rewriting the page into
+        // what it now is — which games publish the league's figures, and why — is #170.
+        Assert.DoesNotContain("data-quarantine-players", section);
 
         // The raw comparisons are kept, demoted beneath the explanation.
         Assert.Contains("derived 3, boxscore 4", section);

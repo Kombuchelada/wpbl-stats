@@ -218,10 +218,14 @@
             .OrderBy(g => g.ScheduledStart).ThenBy(g => g.ProviderId)
             .ToListAsync();
 
-        // Team stats are the sums of the players' derived lines (quarantined games
-        // contribute none), reusing the season-line entities for their rate math.
-        foreach (var line in await Db.DerivedBattingLines.AsNoTracking()
+        // Team stats are the sums of the players' published lines — derived where that was
+        // proved, the league's where it was not (ADR-0011) — reusing the season-line
+        // entities for their rate math. Gated on the same predicate SeasonAggregator uses,
+        // in memory for the same reason: a status is a prefix of a provider string.
+        foreach (var line in (await Db.PublishedBattingLines.AsNoTracking()
+            .Include(l => l.Game)
             .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals))
         {
             _batting.PlateAppearances += line.PlateAppearances;
             _batting.AtBats += line.AtBats;
@@ -239,8 +243,10 @@
             _batting.SacrificeHits += line.SacrificeHits;
         }
 
-        foreach (var line in await Db.DerivedPitchingLines.AsNoTracking()
+        foreach (var line in (await Db.PublishedPitchingLines.AsNoTracking()
+            .Include(l => l.Game)
             .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals))
         {
             _pitching.Outs += line.Outs;
             _pitching.Hits += line.Hits;

@@ -73,14 +73,26 @@ public sealed class WithheldSeason
 /// The games a stat line was withheld from (CONTEXT.md, "Withheld line"). The atom is one
 /// player's batting or pitching in one game, and the test is a subtraction we already
 /// store: <c>BattingLines</c> and <c>PitchingLines</c> hold the provider's official lines
-/// and are written for every snapshot, while the derived lines beside them hold only what
-/// reconciled. A player with an official line for a final game and no derived one beside
-/// it is a line the site could not prove.
+/// and are written for every snapshot, while the published lines beside them hold what the
+/// site actually stands behind. A player with an official line for a final game and
+/// nothing published beside it is a line no reader is being shown.
 ///
 /// It exists as a module rather than a query on each page because of the two conditions
 /// that subtraction needs and no page would think to add — the game has to be one a
 /// season total is built from, and the official line has to say she did something. Both
 /// are below, in one place, which is the point (#80, #81).
+///
+/// <para>
+/// <strong>Under ADR-0011 this finds nothing, and that is the intended state.</strong> The
+/// subtraction used to run against the <em>derived</em> lines, so it named every line a
+/// derivation could not prove; those lines now publish the league's own figures instead of
+/// publishing nothing, and a published row exists wherever the official line says she did
+/// something. Pointing it at the published tables is what makes every surface built on it
+/// go quiet at once — the season notes, the leaderboard markers, and
+/// <see cref="QualifyingGames"/>, whose bar would otherwise still be discounted for games
+/// that now count in the numerator above it. The module and its callers are left standing
+/// for issue #170 to replace with page-level disclosure and issue #171 to remove.
+/// </para>
 /// </summary>
 public static class WithheldLines
 {
@@ -182,7 +194,7 @@ public static class WithheldLines
 
     /// <summary>
     /// The subtraction itself, over a set of games already gated: an official line saying
-    /// she did something, with no derived line of the same family beside it.
+    /// she did something, with nothing published of the same family beside it.
     /// </summary>
     private static async Task<IReadOnlyList<WithheldLine>> LinesAsync(
         WpblDbContext db,
@@ -201,22 +213,22 @@ public static class WithheldLines
             ? await OfficialBattingAsync(db, gameIds, playerId, cancellationToken)
             : await OfficialPitchingAsync(db, gameIds, playerId, cancellationToken);
 
-        var derived = family == StatFamily.Batting
-            ? await ProvedAsync(
-                db.DerivedBattingLines.AsNoTracking()
+        var published = family == StatFamily.Batting
+            ? await PublishedAsync(
+                db.PublishedBattingLines.AsNoTracking()
                     .Where(l => gameIds.Contains(l.GameId))
                     .Where(l => playerId == null || l.PlayerId == playerId)
-                    .Select(l => new Proved(l.GameId, l.PlayerId)),
+                    .Select(l => new Published(l.GameId, l.PlayerId)),
                 cancellationToken)
-            : await ProvedAsync(
-                db.DerivedPitchingLines.AsNoTracking()
+            : await PublishedAsync(
+                db.PublishedPitchingLines.AsNoTracking()
                     .Where(l => gameIds.Contains(l.GameId))
                     .Where(l => playerId == null || l.PlayerId == playerId)
-                    .Select(l => new Proved(l.GameId, l.PlayerId)),
+                    .Select(l => new Published(l.GameId, l.PlayerId)),
                 cancellationToken);
 
         return official
-            .Where(o => !derived.Contains(new Proved(o.GameId, o.PlayerId)))
+            .Where(o => !published.Contains(new Published(o.GameId, o.PlayerId)))
             .Select(o => new WithheldLine
             {
                 Game = byId[o.GameId],
@@ -267,10 +279,10 @@ public static class WithheldLines
             .ToList();
     }
 
-    /// <summary>One line the site did prove — the other side of the subtraction.</summary>
-    private readonly record struct Proved(int GameId, int PlayerId);
+    /// <summary>One line the site does publish — the other side of the subtraction.</summary>
+    private readonly record struct Published(int GameId, int PlayerId);
 
-    private static async Task<HashSet<Proved>> ProvedAsync(
-        IQueryable<Proved> lines, CancellationToken cancellationToken) =>
+    private static async Task<HashSet<Published>> PublishedAsync(
+        IQueryable<Published> lines, CancellationToken cancellationToken) =>
         (await lines.ToListAsync(cancellationToken)).ToHashSet();
 }

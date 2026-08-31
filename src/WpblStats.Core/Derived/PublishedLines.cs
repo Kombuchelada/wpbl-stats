@@ -186,9 +186,9 @@ public static class PublishedLines
     /// <para>
     /// <c>WithheldLines</c> asks the same question of the same rows with six categories
     /// rather than twelve, from before the official line carried the other nine (issue
-    /// #137). The two disagree only about a line whose entire content is a stolen base, a
-    /// sacrifice or a hit by pitch; they meet when the readers move onto this table and
-    /// that module goes (issues #167, #171).
+    /// #137). Its six are a subset of these twelve, which is why that module finds nothing
+    /// now that it subtracts the published rows rather than the derived ones (issue #167):
+    /// anything it would call withheld has a row here. It goes with issue #171.
     /// </para>
     /// </summary>
     private static bool DidSomething(BoxscoreBattingLine official) =>

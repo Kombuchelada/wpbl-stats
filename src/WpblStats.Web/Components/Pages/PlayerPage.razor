@@ -393,8 +393,15 @@
     private SeasonPitchingLine? _seasonPitching;
     private SeasonFieldingLine? _seasonFielding;
     private LeagueLeads? _leads;
-    private IReadOnlyList<DerivedBattingLine> _battingLog = [];
-    private IReadOnlyList<DerivedPitchingLine> _pitchingLog = [];
+
+    /// <summary>
+    /// The lines she publishes for each game, whichever record they came from (ADR-0011):
+    /// the derivation where it was proved, the league's box score where it was not. The
+    /// same rows the season table above her is summed from, so the log and the total
+    /// cannot disagree about which games she played.
+    /// </summary>
+    private IReadOnlyList<PublishedBattingLine> _battingLog = [];
+    private IReadOnlyList<PublishedPitchingLine> _pitchingLog = [];
 
     /// <summary>
     /// The official per-game fielding lines, not derived ones — there are none, and there
@@ -478,13 +485,13 @@
         _seasonFielding = fieldingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId);
 
-        _battingLog = await Db.DerivedBattingLines.AsNoTracking()
+        _battingLog = await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
-        _pitchingLog = await Db.DerivedPitchingLines.AsNoTracking()
+        _pitchingLog = await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)

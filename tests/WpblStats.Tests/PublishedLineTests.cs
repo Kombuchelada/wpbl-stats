@@ -9,8 +9,9 @@ namespace WpblStats.Tests;
 /// <summary>
 /// The line that actually publishes (ADR-0011, issue #166): derived where reconciliation
 /// proved it, the league's own figures where it could not. Every test here is about the
-/// choice itself — which record won, and what the row it produced holds — never about a
-/// reader, because nothing reads these rows yet.
+/// choice itself — which record won, and what the row it produced holds — and none of them
+/// about a reader; what the aggregates and the pages built on these rows do with them is
+/// <c>PublishedFigureTests</c>.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class PublishedLineTests(PostgresFixture postgres)
