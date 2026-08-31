@@ -19,6 +19,8 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<TrackingActivity> TrackingActivities => Set<TrackingActivity>();
     public DbSet<DerivedBattingLine> DerivedBattingLines => Set<DerivedBattingLine>();
     public DbSet<DerivedPitchingLine> DerivedPitchingLines => Set<DerivedPitchingLine>();
+    public DbSet<PublishedBattingLine> PublishedBattingLines => Set<PublishedBattingLine>();
+    public DbSet<PublishedPitchingLine> PublishedPitchingLines => Set<PublishedPitchingLine>();
     public DbSet<SeasonBattingLine> SeasonBattingLines => Set<SeasonBattingLine>();
     public DbSet<SeasonPitchingLine> SeasonPitchingLines => Set<SeasonPitchingLine>();
     public DbSet<SeasonFieldingLine> SeasonFieldingLines => Set<SeasonFieldingLine>();
@@ -127,6 +129,29 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);
             line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+        });
+
+        modelBuilder.Entity<PublishedBattingLine>(line =>
+        {
+            line.HasIndex(l => new { l.GameId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+            // As a string, like every other enum stored here: which record a figure came
+            // from is the thing this table exists to say, and a reader at the psql prompt
+            // should not have to look up what 1 means.
+            line.Property(l => l.Source).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<PublishedPitchingLine>(line =>
+        {
+            line.HasIndex(l => new { l.GameId, l.PlayerId }).IsUnique();
+            line.HasOne(l => l.Game).WithMany().HasForeignKey(l => l.GameId);
+            line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            line.HasOne(l => l.Player).WithMany().HasForeignKey(l => l.PlayerId);
+            line.Property(l => l.Source).HasConversion<string>();
         });
 
         modelBuilder.Entity<SeasonBattingLine>(line =>

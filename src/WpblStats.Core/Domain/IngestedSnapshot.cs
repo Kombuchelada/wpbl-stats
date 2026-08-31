@@ -27,8 +27,14 @@ public class IngestedSnapshot
     /// is a whole table rather than columns on one, so without the bump every game played
     /// so far would have no fielding row at all rather than a zeroed one.
     /// </para>
+    /// <para>
+    /// 5 — the published lines (ADR-0011, issue #166), which are written from the payload
+    /// at ingest and so exist for no game already ledgered. Two whole tables this time,
+    /// and the readers that move onto them next would otherwise find a season's worth of
+    /// games with no published line at all — a short total rather than a missing column.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public int Id { get; set; }
 
