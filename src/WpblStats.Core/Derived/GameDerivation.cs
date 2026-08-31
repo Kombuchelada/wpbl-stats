@@ -213,7 +213,15 @@ public static class GameDerivation
                     Pitcher().Strikeouts++;
                     // A dropped third strike can put the batter on ("reached first...");
                     // otherwise the strikeout is the out.
-                    if (batterClause.Contains("reached"))
+                    //
+                    // Reaching is not the end of the clause, though: "struck out swinging,
+                    // reached first on an error by c, out at second p to ss" puts her on
+                    // and then retires her, all three events in the batter's own clause
+                    // rather than in the trailing runner clauses the out would normally
+                    // arrive in (caveat 15). Missing it left Peyton Coria an out short in
+                    // `aqe6d881m2xt0khm` and every play after it in the half-inning with
+                    // it. Same shape, and the same guard, as a hit stretched into an out.
+                    if (batterClause.Contains("reached") && !ThrownOutStretchingPattern.IsMatch(batterClause))
                         Reached(play.BatterName);
                     else
                         Outs(1);
@@ -256,6 +264,15 @@ public static class GameDerivation
                     Outs(1); // The batter; runners out come from the trailing segments.
                     RunnerSegments(segments.Skip(1));
                     break;
+                case "out" when BatterInterferencePattern.IsMatch(batterClause):
+                    // The batter is out for interfering with the catcher, and it is charged
+                    // to her as an at-bat. Its own branch rather than a widening of the
+                    // `out at` discriminator below: that one reads *where* a fielder retired
+                    // her, and this clause names no base because no throw was made.
+                    PlateAppearance(atBat: true, batterClause);
+                    Outs(1);
+                    RunnerSegments(segments.Skip(1));
+                    break;
                 case "out" when IsBattingOut(batterClause):
                     // The batter herself retired on the play — "Skylar Kaplan out at first
                     // 1b to p" (#101). It is an ordinary plate appearance wearing the
@@ -272,6 +289,16 @@ public static class GameDerivation
                     break;
                 case "unknown" when PlacedRunnerPattern.IsMatch(batterClause):
                     PlaceRunner(batterClause);
+                    RunnerSegments(segments.Skip(1));
+                    break;
+                case "unknown" when CatchersInterferencePattern.IsMatch(batterClause):
+                    // The batter is awarded first for the catcher's interference. Not an
+                    // at-bat and not a walk — the only batting counter it moves is the
+                    // plate appearance — but she is on, and on somebody's account: without
+                    // the `Reached` the run she goes on to score has no responsible pitcher
+                    // and says so in the reader's face (`aqe6d881m2xt0khm`, seq 53 and 56).
+                    PlateAppearance(atBat: false, batterClause);
+                    Reached(play.BatterName);
                     RunnerSegments(segments.Skip(1));
                     break;
                 case "unknown" when ReachedOnErrorPattern.IsMatch(batterClause):
@@ -752,6 +779,16 @@ public static class GameDerivation
         private static readonly Regex RbiPattern = new(@", (?:(?<count>\d+) )?RBI\b", RegexOptions.Compiled);
         private static readonly Regex DoublePlayPattern = new(@"\b(?:grounded|lined|flied|popped|hit) into (?:double|triple) play\b", RegexOptions.Compiled);
         private static readonly Regex ReachedOnErrorPattern = new(@"^.+? reached (?:\w+ )?on an? (?:\w+ )?error\b", RegexOptions.Compiled);
+        /// <summary>
+        /// The two interference calls, which the feed spells in the batter's clause and
+        /// types differently from each other: batter's interference arrives as event_type
+        /// <c>out</c> and catcher's as <c>unknown</c>, alongside the substitutions. They are
+        /// opposites in the box — one retires the batter and charges her an at-bat, the
+        /// other puts her on and charges her nothing — so they get a branch each rather
+        /// than one pattern spelling "interference".
+        /// </summary>
+        private static readonly Regex BatterInterferencePattern = new(@"^.+? out on batter's interference\b", RegexOptions.Compiled);
+        private static readonly Regex CatchersInterferencePattern = new(@"^.+? reached on catcher's interference\b", RegexOptions.Compiled);
         private static readonly Regex ScoredPattern = new(@"^" + Name + @" scored\b(?<rest>.*)$", RegexOptions.Compiled);
         private static readonly Regex StolePattern = new(@"^" + Name + @" stole (?<base>second|third|home)\b", RegexOptions.Compiled);
         /// <summary>A steal the runner scored on, both in one clause (caveat 15).</summary>

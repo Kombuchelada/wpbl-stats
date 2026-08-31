@@ -208,6 +208,77 @@ public sealed class ReconciliationTests
     }
 
     [Fact]
+    public void BattersInterference_RetiresTheBatterAndChargesHerTheAtBat()
+    {
+        // 2026-08-22 NY @ LA, sequence 60: "Adelaide Frank out on batter's interference."
+        // Typed `out`, like a batter thrown out on the bases, but naming no base — nobody
+        // threw anywhere — so the `out at` discriminator did not recognize it and the
+        // clause fell through to the baserunning branch and was reported unread.
+        //
+        // Everything the game was quarantined for is downstream of that one clause: the
+        // out, Frank's at-bat, and Jaida Lee's batter faced, plus the outs field of the
+        // very next play disagreeing once the half-inning was an out short.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-n89hf3ji823n4p07-20260823T225755Z.json")));
+
+        Assert.Equal(3, Batting(derived, "Adelaide Frank").AtBats);
+        Assert.Equal(0, Batting(derived, "Adelaide Frank").Hits);
+
+        var lee = Pitching(derived, "Jaida Lee");
+        Assert.Equal(11, lee.Outs);
+        Assert.Equal(12, lee.BattersFaced);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void CatchersInterference_PutsTheBatterOnWithoutAnAtBat()
+    {
+        // 2026-08-28 BOS @ SF, sequence 53: "Jua Park reached on catcher's interference."
+        // The opposite call to the one above and the opposite line: she is awarded first,
+        // it is neither an at-bat nor a walk, and the only batting counter it moves is the
+        // plate appearance. It arrives typed `unknown`, in among the substitutions.
+        //
+        // The `Reached` is the half that shows: three plays later Park scores, and without
+        // a pitcher on the hook for her the reader was told so in as many words — "no
+        // pitcher is responsible for Jua Park's run".
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-aqe6d881m2xt0khm-20260829T021349Z.json")));
+
+        var park = Batting(derived, "Jua Park");
+        Assert.Equal(2, park.AtBats);
+        Assert.Equal(1, park.Walks);
+        Assert.Equal(2, park.Runs);
+
+        var benach = Pitching(derived, "Paloma Benach");
+        Assert.Equal(10, benach.BattersFaced);
+        Assert.Equal(5, benach.Runs);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void ADroppedThirdStrikeReachedAndThenThrownOut_StillCountsTheOut()
+    {
+        // Same game, sequence 95: "Suzuka Yamamoto struck out swinging, reached first on
+        // an error by c, out at second p to ss." Three events in the batter's own clause.
+        // The dropped-third-strike branch stopped at the middle one and put her on, so the
+        // out she was then thrown out for went nowhere and Peyton Coria finished an out
+        // short of her two innings — the same shape as a hit stretched into an out, and it
+        // now uses the same guard.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-aqe6d881m2xt0khm-20260829T021349Z.json")));
+
+        var yamamoto = Batting(derived, "Suzuka Yamamoto");
+        Assert.Equal(1, yamamoto.AtBats);
+        Assert.Equal(0, yamamoto.Hits);
+        Assert.Equal(1, yamamoto.Strikeouts);
+
+        var coria = Pitching(derived, "Peyton Coria");
+        Assert.Equal(6, coria.Outs);
+        Assert.Equal(3, coria.Strikeouts);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
     public void TheReliefStintNoPlayNames_IsAttributedFromTheAppearanceOrder()
     {
         // Same game, the defect that kept it quarantined for five days (#89). The feed's
