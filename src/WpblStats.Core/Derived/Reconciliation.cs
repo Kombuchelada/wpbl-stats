@@ -19,7 +19,7 @@ public static class Reconciliation
 {
     public static ReconciliationReport Reconcile(BoxscorePayload payload)
     {
-        var derived = GameDerivation.Derive(payload);
+        var (derived, reattributions) = SubstitutedBatters.Settle(payload, GameDerivation.Derive(payload));
         var discrepancies = derived.Problems.Select(Discrepancy.ForGame).ToList();
 
         foreach (var team in new[] { payload.AwayTeam!, payload.HomeTeam! })
@@ -35,7 +35,12 @@ public static class Reconciliation
             ComparePitching(team, derived, discrepancies);
         }
 
-        return new ReconciliationReport { Derived = derived, Discrepancies = discrepancies };
+        return new ReconciliationReport
+        {
+            Derived = derived,
+            Discrepancies = discrepancies,
+            Reattributions = reattributions,
+        };
     }
 
     private static void CompareTeam(BoxscoreTeam team, DerivedTeamTotals derived, List<Discrepancy> discrepancies)
@@ -190,6 +195,15 @@ public sealed class ReconciliationReport
 {
     public required DerivedGame Derived { get; init; }
     public required IReadOnlyList<Discrepancy> Discrepancies { get; init; }
+
+    /// <summary>
+    /// What the official box score decided that the play-by-play could not — one sentence
+    /// per plate appearance moved between two players, empty in every ordinary game. A
+    /// game that reconciles because of one is disclosed, never silent: see
+    /// <see cref="SubstitutedBatters"/> and ADR-0010.
+    /// </summary>
+    public IReadOnlyList<string> Reattributions { get; init; } = [];
+
     public bool IsClean => Discrepancies.Count == 0;
 
     /// <summary>

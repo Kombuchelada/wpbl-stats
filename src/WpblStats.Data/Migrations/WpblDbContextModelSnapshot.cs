@@ -389,6 +389,10 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.PrimitiveCollection<List<string>>("Reattributions")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<DateTimeOffset?>("ScheduledStart")
                         .HasColumnType("timestamp with time zone");
 

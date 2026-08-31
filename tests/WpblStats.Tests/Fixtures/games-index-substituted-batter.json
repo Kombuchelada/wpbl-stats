@@ -1,0 +1,146 @@
+{
+ "count": 1,
+ "games": [
+  {
+   "game_id": "swof9w8fb4z5n6yz",
+   "provider": "presto",
+   "season_id": "c9sgab9f9yx00z75",
+   "home_team_id": "9f08or2mffx81409",
+   "away_team_id": "vhubhz8li07tmgq8",
+   "home_team_name": "Boston Hunters",
+   "away_team_name": "San Francisco Firebells",
+   "home_team_url": "https://www.womensprobaseballleague.com/teams/boston/",
+   "away_team_url": "https://www.womensprobaseballleague.com/teams/san-francisco/",
+   "game_type": "regular",
+   "venue": "",
+   "counts_in_standings": true,
+   "status": "Final",
+   "scheduled_start": "2026-08-22T18:00:00Z",
+   "completed_at": "2026-08-22T20:52:40Z",
+   "updated_at": "2026-08-22T20:52:40Z",
+   "presto_data": {
+    "tba": false,
+    "city": "",
+    "links": null,
+    "notes": "",
+    "ranks": {
+     "divisionAway": null,
+     "divisionHome": null,
+     "nationalAway": null,
+     "nationalHome": null,
+     "regionalAway": null,
+     "regionalHome": null,
+     "conferenceAway": null,
+     "conferenceHome": null
+    },
+    "score": {
+     "away": "12",
+     "home": "5"
+    },
+    "teams": {
+     "awayTeam": {
+      "logo": "https://static.prestosports.com/action/sports/logos?rpi=WPBL004&sport=bsb",
+      "season": {
+       "sport": {
+        "sportId": "bsb",
+        "rpiSport": {
+         "id": "d5e8rraweyackhgj",
+         "name": "Baseball",
+         "seasonSportId": "bsb"
+        },
+        "statcode": 1,
+        "sportName": "Baseball"
+       },
+       "endDate": "2026-11-15T05:00:00",
+       "seasonId": "c9sgab9f9yx00z75",
+       "startDate": "2026-03-01T05:00:00",
+       "seasonName": "Womens Pro Baseball League 2026",
+       "organization": {
+        "id": "468csop8qp31ntwr",
+        "name": "Other (unaffiliated) pro baseball leagues",
+        "shortName": "OPB"
+       },
+       "previousSeasonId": ""
+      },
+      "teamId": "vhubhz8li07tmgq8",
+      "seasonId": "c9sgab9f9yx00z75",
+      "teamName": "San Francisco Firebells",
+      "apiAccess": [
+       "READ"
+      ]
+     },
+     "homeTeam": {
+      "logo": "https://static.prestosports.com/action/sports/logos?rpi=WPBL001&sport=bsb",
+      "season": {
+       "sport": {
+        "sportId": "bsb",
+        "rpiSport": {
+         "id": "d5e8rraweyackhgj",
+         "name": "Baseball",
+         "seasonSportId": "bsb"
+        },
+        "statcode": 1,
+        "sportName": "Baseball"
+       },
+       "endDate": "2026-11-15T05:00:00",
+       "seasonId": "c9sgab9f9yx00z75",
+       "startDate": "2026-03-01T05:00:00",
+       "seasonName": "Womens Pro Baseball League 2026",
+       "organization": {
+        "id": "468csop8qp31ntwr",
+        "name": "Other (unaffiliated) pro baseball leagues",
+        "shortName": "OPB"
+       },
+       "previousSeasonId": ""
+      },
+      "teamId": "9f08or2mffx81409",
+      "seasonId": "c9sgab9f9yx00z75",
+      "teamName": "Boston Hunters",
+      "apiAccess": [
+       "READ"
+      ]
+     }
+    },
+    "venue": "",
+    "status": "Final",
+    "address": "",
+    "eventId": "swof9w8fb4z5n6yz",
+    "sportId": "bsb",
+    "zipCode": "",
+    "seasonId": "c9sgab9f9yx00z75",
+    "timeZone": "America/Chicago",
+    "eventType": {
+     "isNeutral": false,
+     "isOverall": true,
+     "noContest": false,
+     "isDivision": false,
+     "isNational": false,
+     "isRegional": false,
+     "statsCount": true,
+     "isSuspended": false,
+     "isConference": false,
+     "isPostSeason": false,
+     "isWeatherDelay": false
+    },
+    "statusCode": 0,
+    "stateCountry": "",
+    "eventTypeCode": "regular",
+    "startDateTime": "2026-08-22T18:00:00",
+    "timeZoneDisplay": "CDT",
+    "lastUpdatedDateTime": "2026-08-22T20:52:40",
+    "eventTypeDescription": "Regular Season"
+   },
+   "state": {
+    "game_id": "swof9w8fb4z5n6yz",
+    "status": "Final",
+    "home_score": 5,
+    "away_score": 12,
+    "inning": 0,
+    "half": "",
+    "outs": 0,
+    "batter_id": "",
+    "updated_at": "2026-08-22T20:52:40Z"
+   }
+  }
+ ]
+}

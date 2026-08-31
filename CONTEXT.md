@@ -65,6 +65,18 @@ and the game's boxscore still serves it. What is withheld is our own reconstruct
 the site says so wherever a total is short because of one.
 _Avoid_: dropped, suppressed, hidden, missing
 
+**Reattribution**:
+A plate appearance the official box score credits to a different player than the
+play-by-play named, moved to the player the box score names. It happens where the feed goes
+on naming a batter who was substituted out of her spot (caveat 47), and only where a team's
+disagreement is exactly a swap between two players a substitution row of the same game links
+— any residue and the game is quarantined instead. Nothing about the play changes and no
+figure is invented: what the box score supplies is the name on events that are still every
+one of them derived from the narrative. It is the one place the site's stat lines do not
+follow the play-by-play, so the game's own page says so (ADR-0010). Not a **Correction**,
+which supplies a value we could not derive and is still #78's.
+_Avoid_: correction, fix, override (the box score decides a name, not a number)
+
 **Superseded entry**:
 A schedule entry the provider abandoned and replaced. Shortly before first pitch it stops
 updating the entry a fixture was scheduled under, mints a new game id for the game that is

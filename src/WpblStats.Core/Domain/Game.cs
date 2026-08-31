@@ -179,5 +179,13 @@ public class Game
 
     public bool IsQuarantined => QuarantineReasons.Count > 0;
 
+    /// <summary>
+    /// Plate appearances the official box score credits to a different player than the
+    /// play-by-play named, one sentence each, and empty on every ordinary game. A game
+    /// reconciles on the strength of these, so the game's own page says so out loud —
+    /// see <see cref="Derived.SubstitutedBatters"/> and ADR-0010.
+    /// </summary>
+    public List<string> Reattributions { get; set; } = [];
+
     public bool IsSuperseded => SupersededByGameId is not null;
 }
