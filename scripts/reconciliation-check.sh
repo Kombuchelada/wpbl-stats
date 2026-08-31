@@ -24,13 +24,18 @@
 #   whose cause `QuarantineCauses` cannot attribute — a bare `derived 9, boxscore
 #   6`, or team totals that disagree without naming a player — used to be caught
 #   by the archive gate, which refused to ship until somebody worked it out.
-#   ADR-0011 narrowed that gate to the shapes attributable to this site's own
-#   reading, so the ambiguous ones now pass, and their figures publish as the
+#   ADR-0011 narrows that gate to the shapes attributable to this site's own
+#   reading, so the ambiguous ones pass, and their figures publish as the
 #   league's while nobody has established whose reading is wrong. That is
-#   deliberate; what is not acceptable is nobody being told. This sweep is now
+#   deliberate; what is not acceptable is nobody being told. This sweep is then
 #   the only thing that says so, for roughly half of all real disagreements, and
 #   it looks for them on every game, window or no window — waiting cannot fix a
 #   parser.
+#
+#   The narrowing itself is issue #168's and lands beside this. This half is
+#   written to be correct either way: while the gate is still wide, an
+#   unattributed disagreement is reported here *and* blocks the deploy, which is
+#   noisier than the end state and never quieter.
 #
 # WHY TWO SWITCHES AND NOT ONE
 #   This was the open question in #169 and the answer is two, one per finding.
@@ -188,10 +193,6 @@ query() {
     docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB" -qtAX -F'|' -v ON_ERROR_STOP=1 -c "$1"
 }
 
-# `|` is the field separator and a newline ends a row, so a reason string
-# carrying either would silently split into columns that are not there. Neither
-# has ever appeared in one; this costs nothing and does not depend on that
-# holding.
 ended_column="to_char(COALESCE(g.\"CompletedAt\", g.\"ScheduledStart\") AT TIME ZONE 'UTC',
                       'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
 
@@ -207,22 +208,44 @@ ORDER BY 2;"
 
 # Built from ATTRIBUTED_FRAGMENTS above rather than written out again, so the
 # list has one home and the test that guards it has one thing to read.
+#
+# `strpos(reason, 'x') > 0` and not `reason LIKE '%x%'`. LIKE would give `_` and
+# `%` their wildcard meaning inside a fragment, and a future fragment holding an
+# `_` would then over-match silently — the exact failure mode the note above
+# ATTRIBUTED_FRAGMENTS says this duplication has to be protected from, and one no
+# test comparing the two files could see. strpos is a plain literal search, which
+# is also precisely what QuarantineCauses does: `reason.Contains(fragment,
+# StringComparison.Ordinal)`.
+#
+# Apostrophes are doubled rather than rejected: QuarantineCauses' prose already
+# contains "a player's name", so a fragment acquiring one is a question of when.
 attributed=""
 for fragment in "${ATTRIBUTED_FRAGMENTS[@]}"; do
     [ -z "$attributed" ] || attributed="$attributed
          OR "
-    attributed="${attributed}reason LIKE '%${fragment}%'"
+    attributed="${attributed}strpos(reason, '${fragment//\'/\'\'}') > 0"
 done
 
 # No window clause, on purpose: an unattributed disagreement is not waiting for
 # a provider correction, so a game one day old is as much a finding as one a
 # month old. The first reason is carried into the alert because the shape is
 # where whoever reads it starts.
+#
+# This reproduces QuarantineCauses.Classify and not .Explain: Explain overlays a
+# curated note keyed on the game id, so a game somebody has already worked out by
+# hand would still be reported here as unattributed. The Notes map is empty today
+# and has held exactly one entry ever, so this is latent rather than wrong — but
+# it is the thing to fix first if notes come back.
+#
+# `|` is the field separator psql is called with and a newline ends a row, so a
+# reason carrying either would split into columns that are not there. Neither has
+# ever appeared in one; stripping them costs nothing and does not depend on that
+# holding. CR as well as LF, or a stray carriage return rides into the body.
 sql_unattributed="
 SELECT g.\"ProviderId\",
        $ended_column,
        cardinality(g.\"QuarantineReasons\"),
-       replace(replace(g.\"QuarantineReasons\"[1], '|', '/'), chr(10), ' ')
+       translate(g.\"QuarantineReasons\"[1], '|' || chr(10) || chr(13), '/  ')
 FROM \"Games\" g
 WHERE cardinality(g.\"QuarantineReasons\") > 0
   AND NOT EXISTS (SELECT 1

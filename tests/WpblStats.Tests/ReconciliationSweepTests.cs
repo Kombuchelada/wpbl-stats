@@ -206,8 +206,9 @@ public sealed class ReconciliationSweepTests : IAsyncLifetime
         var sweep = Assert.Single(Sweep());
         Assert.Equal("success", sweep.Type);
         // The green ping still has to account for it, or a game inside the window looks
-        // like no game at all.
-        Assert.Contains("1", sweep.Body);
+        // like no game at all. Asserted as the whole sentence: "1" alone also appears in
+        // "12-day", so the digit passes with nothing quarantined.
+        Assert.Contains("1 quarantined, all still inside the 12-day watch window", sweep.Body);
     }
 
     [Fact]
@@ -396,6 +397,42 @@ public sealed class ReconciliationSweepTests : IAsyncLifetime
 
         Assert.Contains("UNATTRIBUTED_HEALTHCHECK_URL", output);
         Assert.Contains("nothing is watching", output);
+    }
+
+    [Fact]
+    public async Task AReasonCarryingSqlPunctuation_IsMatchedLiterallyAndReachesTheAlertIntact()
+    {
+        // The matching is `strpos`, not `LIKE`, so `_` and `%` are ordinary characters on
+        // both sides — the same literal, ordinal Contains that QuarantineCauses does. An
+        // apostrophe has to survive the trip too: QuarantineCauses' own prose already says
+        // "a player's name", so a fragment or a reason acquiring one is a matter of when.
+        await Quarantine(
+            "qik38y6p8336rqzc",
+            daysAgo: 1,
+            "a player's line: derived 100% of 9_at-bats, boxscore 6 | see play 41");
+
+        var (exit, _) = Run();
+
+        Assert.Equal(0, exit);
+        var unattributed = Assert.Single(Unattributed());
+        Assert.Equal("fail", unattributed.Type);
+        // `|` is the field separator psql was called with, so it is stripped rather than
+        // allowed to split the row into columns that are not there.
+        Assert.Contains("a player's line: derived 100% of 9_at-bats, boxscore 6", unattributed.Body);
+    }
+
+    [Fact]
+    public async Task AReasonThatOnlyLooksLikeAnAttributedOne_IsStillAFinding()
+    {
+        // `no_boxscore entry` is one character from the attributed fragment `no boxscore
+        // entry`, and under `LIKE '%no boxscore entry%'` the `_` in a *fragment* would
+        // wildcard. Matching literally is what keeps a near-miss a finding instead of
+        // silently excusing it.
+        await Quarantine("8alsgvzc90ypwphl", daysAgo: 1, "Devon Ilagan has no_boxscore entry anywhere");
+
+        Run();
+
+        Assert.Equal("fail", Assert.Single(Unattributed()).Type);
     }
 
     [Fact]

@@ -481,16 +481,20 @@ notification. Every body from this switch opens `PAST WINDOW —`.
 New with ADR-0011 and issue #169. A disagreement whose cause `QuarantineCauses` cannot
 attribute — a bare `derived 9, boxscore 6`, or team totals that disagree without naming a
 player — used to be caught by the archive gate, which refused to ship until somebody worked
-it out. ADR-0011 narrowed that gate to the shapes attributable to *this site's own reading*
+it out. ADR-0011 narrows that gate to the shapes attributable to *this site's own reading*
 (`matches no rostered player`, `is on neither roster`, `no boxscore entry`), so the
-ambiguous ones now pass the gate, and the affected lines publish the league's official
-figures while nobody has established whose reading is wrong.
+ambiguous ones pass the gate, and the affected lines publish the league's official figures
+while nobody has established whose reading is wrong.
 
-That is the intended trade and it is what makes this switch load-bearing: **it is now the
+That is the intended trade and it is what makes this switch load-bearing: **it becomes the
 only thing in the system that says a parser bug shipped**, for the roughly half of
 disagreement shapes that carry no cause (ADR-0005). It reports on any game, window or no
 window — waiting cannot fix a parser. Every body from this switch opens `UNATTRIBUTED —`
 and ends with what to do about it.
+
+The gate narrowing itself is issue #168 and lands separately. Until it does, an
+unattributed disagreement is both reported here and still blocking the deploy — noisier
+than the end state, never quieter, so the order the two land in does not matter.
 
 `team totals` is treated as *unattributed* on purpose. It classifies to prose, but the
 prose says a play "was read wrong without it being clear which": it names no party, and
@@ -529,6 +533,36 @@ crash means "nothing was looked at" while showing "all clear".
 
 Both switches are pinged on every run, `/start` then green or `/fail`, so both remain
 dead-man's switches for a sweep that stops sweeping.
+
+ADR-0011's consequence paragraph on this ("`scripts/reconciliation-check.sh` sends one
+summary to one switch, so either the wording separates them or…") was written before the
+question was settled and assumes one switch. #169 settled it as two, and did the wording as
+well. The ADR is not wrong about what it asked for, but a reader arriving from it should
+know the premise moved.
+
+### What two switches does *not* fix
+
+Splitting the switches stops the past-window finding masking the unattributed one. It does
+**not** stop an unattributed finding masking *another* unattributed finding: game A goes red
+on Monday, game B joins it on Tuesday, and Tuesday's `/fail` lands on a check that is
+already down, so it mails nobody. That is the same trap the quarantine switch section calls
+"the second game is the trap, and the re-arm is the answer" — and re-arming is rejected here
+for the reason given above, that these are standing conditions and a nightly re-arm would
+mail every night about a game nobody can fix today.
+
+The mitigation is that every body lists the **whole** current set, not the delta, so a human
+opening the standing alert sees game B. The gap is that nothing new arrives to make them
+open it. Stated rather than solved: a delta-aware re-arm needs the sweep to remember what it
+reported last night, which is state this script does not have and which is not worth
+inventing before a second unattributed game has ever coexisted with a first.
+
+### One more latent gap
+
+The predicate reproduces `QuarantineCauses.Classify`, not `.Explain`. `Explain` overlays a
+curated note keyed on game id, so a game whose cause a person has already worked out by hand
+would still be reported here as unattributed. The notes map is empty today and has held
+exactly one entry ever (ADR-0005, self-expiring), so this is latent — but it is the first
+thing to fix if curated notes come back.
 
 ### The one duplication to watch
 
@@ -771,7 +805,8 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do seven checks. Five are wired and
+1. **healthchecks.io** — the account exists, and so do six checks; a seventh is specified
+   below and **has not been created yet**. Five are wired and
    reporting. *wpbl quarantine session* is not wired to anything and is not meant to be:
    `scripts/quarantine-stall-alert.sh` creates it through the API the first time an
    investigation needs a human, so on a season where none does it sits in `new`, which is
