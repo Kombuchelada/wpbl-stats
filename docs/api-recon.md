@@ -1422,6 +1422,31 @@ turns up a new one, record it here — code comments cite these items by name.
     plays are exempted, read off the payload the same way, and lifts the exemption by
     itself if the provider ever republishes the play.
 
+47. **After a substitution the feed can go on naming the player who left.** Both the play's
+    `batter_name` and its narrative keep the departed player's name, while the league's own
+    box score credits the one who came in. Two games:
+
+    - `swof9w8fb4z5n6yz` seq 106, `Ela Day-Bédard struck out swinging (2-2 FBKBFS)`, after
+      `Liz Gilder to p for Ela Day-Bédard.` at seq 78. The box splits them by the kind of
+      strikeout — Ela's one is `kl` (seq 49, looking), Gilder's is `so` with no `kl`, and
+      seq 106 is swinging.
+    - `zpp9h33tj77csmoq` seq 99, `Amira Hondras singled to left field (3-2 BKBKB)`, after
+      `Mo'ne Davis to cf for Amira Hondras.` at seq 52. Davis entered in the 4th, so the
+      other single under Hondras's name (seq 16, top 2) cannot be hers.
+
+    The batting order does not settle it on its own. In `zpp9h33tj77csmoq` the order says
+    spot 5 was due at seq 74 *and* seq 99, and the box score gives seq 74's called strikeout
+    to Hondras — so a reader following the order alone moves a strikeout that is correctly
+    attributed today. Neither does the substitution timeline: fourteen roster-move rows
+    touch four players in that game, two of them the malformed `/  for <Name>.` form with
+    the subject dropped (caveat 1), so lineup occupancy is never provably complete.
+
+    What settles it is the official line, and that is what this site now follows where a
+    team's disagreement is exactly a swap between two players a substitution row of the same
+    game names together — see ADR-0010 for the conditions and their cost, and
+    `SubstitutedBatters` for the rule. The play is unchanged and no figure is invented; the
+    box score supplies the name. Every game it fires on discloses it on its own page.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only

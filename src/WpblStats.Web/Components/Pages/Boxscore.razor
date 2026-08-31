@@ -203,6 +203,21 @@ else
         <StatLegend Keys="LegendKeys" />
     }
 
+    @* Disclosed on the game's own page, and above the play-by-play on purpose: this is the
+       one place the site's rebuilt stat lines do not follow the narrative printed a screen
+       below them, and a reader who spots that deserves to have been told first rather than
+       to have caught us (ADR-0010). Empty on every ordinary game. *@
+    @if (_game.Reattributions.Count > 0)
+    {
+        <section data-reattributions="@_game.Reattributions.Count">
+            <h2>Where this page follows the box score</h2>
+            @foreach (var reattribution in _game.Reattributions)
+            {
+                <p>@reattribution</p>
+            }
+        </section>
+    }
+
     @if (_plays.Count > 0)
     {
         <section>

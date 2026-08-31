@@ -155,6 +155,80 @@ public sealed class ReconciliationTests
             "mksw641s8uwrx6vp", report.Discrepancies.Select(d => d.Description).ToList()));
     }
 
+    [Fact]
+    public void TheBatterWhoHadBeenSubstitutedOut_IsCreditedAsTheBoxScoreHasIt()
+    {
+        // 2026-08-22 SF @ BOS. Seq 78 is `Liz Gilder to p for Ela Day-Bédard.`, and from
+        // there the feed goes on naming Ela: seq 106 reads `Ela Day-Bédard struck out
+        // swinging`, and its `batter_name` says the same (caveat 47). The official line
+        // splits them by the kind of strikeout — Ela's one is `kl`, at seq 49, looking —
+        // so the at-bat and the strikeout are Gilder's.
+        //
+        // Derived from the narrative alone: Gilder 1 AB and 0 SO against a boxscore 2 and
+        // 1, Ela 4 and 2 against 3 and 1. The box score decides the name and nothing else
+        // (ADR-0010), so what moves is one at-bat and one strikeout, and the team's totals
+        // never change.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-swof9w8fb4z5n6yz-20260822T205836Z.json")));
+
+        var gilder = Batting(report.Derived, "Liz Gilder");
+        Assert.Equal(2, gilder.AtBats);
+        Assert.Equal(1, gilder.Strikeouts);
+        var ela = Batting(report.Derived, "Ela Day-Bédard");
+        Assert.Equal(3, ela.AtBats);
+        Assert.Equal(1, ela.Strikeouts);
+
+        Assert.True(report.IsClean);
+        var disclosure = Assert.Single(report.Reattributions);
+        Assert.Contains("1 AB, 1 SO", disclosure);
+        Assert.Contains("Liz Gilder to p for Ela Day-Bédard.", disclosure);
+    }
+
+    [Fact]
+    public void TheSubstituteWithNoDerivedLineAtAll_IsGivenOne()
+    {
+        // 2026-08-27 LA @ NY, the same defect where the player coming in has no line of her
+        // own to correct: every trip Mo'ne Davis took is under Amira Hondras's name, so the
+        // derivation produces no Davis at all. Seq 99's single, and the run it became at
+        // seq 101, are hers — she entered at seq 52 (`Mo'ne Davis to cf for Amira
+        // Hondras.`), which rules out the other single under Hondras's name in the 2nd.
+        //
+        // The batting order agrees at seq 99 and is not what decides it: the order says
+        // spot 5 was also due at seq 74, where the box score keeps the strikeout on
+        // Hondras. Following the order there would move a figure that is right today, which
+        // is why the rule reads the official line and not the lineup (ADR-0010, caveat 47).
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-zpp9h33tj77csmoq-20260828T015849Z.json")));
+
+        var davis = Batting(report.Derived, "Mo'ne Davis");
+        Assert.Equal(1, davis.AtBats);
+        Assert.Equal(1, davis.Hits);
+        Assert.Equal(1, davis.Runs);
+        Assert.Equal(1, davis.PlateAppearances);
+
+        var hondras = Batting(report.Derived, "Amira Hondras");
+        Assert.Equal(4, hondras.AtBats);
+        Assert.Equal(1, hondras.Hits);
+        Assert.Equal(0, hondras.Runs);
+
+        Assert.True(report.IsClean);
+        Assert.Contains("1 AB, 1 R, 1 H", Assert.Single(report.Reattributions));
+    }
+
+    [Fact]
+    public void AGameWhoseFiguresDoNotSwapCleanly_IsNotReattributed()
+    {
+        // The guard, stated on a game that is quarantined for something else: the corrupted
+        // clause of caveat 46 leaves Samaria Benitez a run short with nobody holding it, so
+        // there is no pair and no swap, and the box score decides nothing. Reattribution is
+        // for one shape only — anything with a residue in it stays quarantined (ADR-0010).
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-mksw641s8uwrx6vp-20260830T222855Z.json")));
+
+        Assert.Empty(report.Reattributions);
+        Assert.False(report.IsClean);
+    }
+
     [Theory]
     [InlineData("boxscore-7sh6ncqvuaz87451-20260815T020439Z.json")]
     [InlineData("boxscore-7sh6ncqvuaz87451-20260821T144538Z.json")]

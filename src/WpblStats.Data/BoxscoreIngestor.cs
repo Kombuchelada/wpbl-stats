@@ -160,6 +160,7 @@ public sealed class BoxscoreIngestor(
         {
             var report = Reconciliation.Reconcile(payload);
             game.QuarantineReasons = report.Discrepancies.Select(d => d.Description).ToList();
+            game.Reattributions = report.Reattributions.ToList();
             derived = report.Publishable;
 
             if (!report.IsClean && !wasQuarantined)
@@ -178,6 +179,7 @@ public sealed class BoxscoreIngestor(
             // A final game the provider has un-finalised: rare, but it lifts a quarantine
             // as surely as a corrected snapshot does, and the switch has to hear about it.
             game.QuarantineReasons = [];
+            game.Reattributions = [];
         }
 
         _quarantineChanged = game.IsQuarantined != wasQuarantined;

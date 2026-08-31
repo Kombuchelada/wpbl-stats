@@ -32,6 +32,14 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
     private const string TeamTotalBoxscore = "boxscore-corrupted-team-hits.json";
     private const string SfBosGameId = "qk2oug9ikob2a1hl";
 
+    // 2026-08-22 SF @ BOS: the game whose feed goes on naming Ela Day-Bédard after Liz
+    // Gilder replaced her, so the official line decides one at-bat and one strikeout. Its
+    // index snapshot holds that game alone — the season index of the other fixtures here
+    // predates it by three weeks.
+    private const string SubstitutedBatterSnapshot = "games-index-substituted-batter.json";
+    private const string SubstitutedBatterBoxscore = "boxscore-swof9w8fb4z5n6yz-20260822T205836Z.json";
+    private const string SubstitutedBatterGameId = "swof9w8fb4z5n6yz";
+
     private const string WhitmoreId = "5htcb87cbshse09e";
     private const string GianelloniId = "v3d0akr1chosb9hc";
 
@@ -148,6 +156,33 @@ public sealed class WithheldLineTests(PostgresFixture postgres)
         // The batting board is built from the same two games and is complete, so it claims
         // nothing — the two families are disclosed independently all the way up.
         Assert.DoesNotContain("data-leaderboard-withheld", await site.GetPageAsync("/leaders/batting?players=all"));
+    }
+
+    [Fact]
+    public async Task AGameReconciledOnTheBoxScoresAuthority_SaysSoOnItsOwnPage()
+    {
+        // The other side of withholding: a game that publishes, but only because the
+        // official box score settled a name the play-by-play got wrong (caveat 47). It is
+        // the one place the site's rebuilt lines do not follow the narrative the same page
+        // renders below them, so the page has to say which trip moved and why — a reader
+        // who reads `Ela Day-Bédard struck out swinging` at seq 106 and then finds the at-bat
+        // on Liz Gilder's line must have been told first, not left to catch us (ADR-0010).
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(SubstitutedBatterSnapshot);
+        await site.IngestBoxscoreAsync(SubstitutedBatterBoxscore);
+
+        var html = await site.GetPageAsync($"/games/{SubstitutedBatterGameId}");
+
+        Assert.Contains("data-reattributions=\"1\"", html);
+        Assert.Contains("Liz Gilder", html);
+        Assert.Contains("on the official box score&#x27;s authority", html);
+        Assert.Contains("Liz Gilder to p for Ela Day-B", html);
+
+        // And it publishes: nothing is withheld, and the game is not in quarantine.
+        var game = await site.QueryAsync(db => db.Games.AsNoTracking()
+            .SingleAsync(g => g.ProviderId == SubstitutedBatterGameId));
+        Assert.Empty(game.QuarantineReasons);
+        Assert.Single(game.Reattributions);
     }
 
     [Fact]
