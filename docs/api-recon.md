@@ -1357,6 +1357,35 @@ turns up a new one, record it here — code comments cite these items by name.
     the three that renumbered — and seq 71 there happens to have survived, reworded rather
     than moved, because its game's insertion fell later. That is luck, not a property.
 
+43. **The two interference calls are typed differently from each other, and neither is
+    typed usefully.** Found 2026-08-31 while working the quarantine list. Batter's
+    interference arrives as `event_type: "out"` — `Adelaide Frank out on batter's
+    interference (1-2 FKB).` (`n89hf3ji823n4p07`, seq 60) — and catcher's interference as
+    `event_type: "unknown"`, in among the substitutions — `Jua Park reached on catcher's
+    interference (2-0 BB); …` (`aqe6d881m2xt0khm`, seq 53).
+
+    The typing is the trap in both directions. `out` reads like a batter retired on the
+    bases, but the clause names no base, because nobody threw anywhere — so a discriminator
+    built on `out at <base>` does not fire and the whole clause goes unread. `unknown` is
+    the type the feed already uses for roster moves and baserunning annotations, none of
+    which carry a stat, so a catch-all there swallows the one entry in it that does.
+
+    They also score as opposites, which is why they want a branch each rather than one
+    pattern spelling `interference`: batter's interference retires the batter and **is
+    charged as an at-bat**; catcher's interference awards her first and is **neither an
+    at-bat nor a walk**, moving no batting counter but the plate appearance. Both are a
+    batter faced for the pitcher, and the batter awarded first is a runner the pitcher is
+    on the hook for — miss that and the run she scores has no responsible pitcher.
+
+44. **A dropped third strike can carry three events in the batter's own clause.**
+    `Suzuka Yamamoto struck out swinging, reached first on an error by c, out at second p
+    to ss (2-2 BFBFFS); …` (`aqe6d881m2xt0khm`, seq 95): struck out, reached, and was then
+    thrown out — all before the first `;`, where a runner's out would normally arrive as a
+    trailing clause of its own. A reader that stops at `reached` puts her on and never
+    counts the out, which leaves the pitcher an out short and every play after it in the
+    half-inning disagreeing with the `outs` field. Same shape as a hit stretched into an
+    out (caveat 15), and it takes the same guard.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
