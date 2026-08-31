@@ -1386,6 +1386,23 @@ turns up a new one, record it here — code comments cite these items by name.
     half-inning disagreeing with the `outs` field. Same shape as a hit stretched into an
     out (caveat 15), and it takes the same guard.
 
+45. **So can a fielder's choice — and that closes the family.** `Alyssa Zettlemoyer
+    reached on a fielder's choice, out at second 2b to ss (0-0); Kylee Lahners advanced to
+    second.` (`zpp9h33tj77csmoq`, seq 26): the batter reached and was retired inside her
+    own clause, while the runner the fielder's choice would normally retire advances in a
+    trailing clause of her own and scores on the next play. The feed's own `outs` field
+    agrees the out is the batter's — 1 before this play, 2 before the next. Counting no out
+    ran the half-inning an out short from there on and left Ayami Sato a third of an inning
+    short of the box score.
+
+    That is the fourth event type to wear caveat 15's shape, after `single`, `double` and
+    the dropped third strike of caveat 44, and scanning the newest snapshot of every
+    archived game for `, out at <base>` in a batter clause says those four are the whole
+    population (2026-08-31: 10 strikeouts, 6 singles, 1 double, 1 fielder's choice). So the
+    guard now lives once in `GameDerivation.ReachedOrRetired` rather than in a copy per
+    branch — a fifth event type that puts a batter on needs to route through it, not to
+    grow its own.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only

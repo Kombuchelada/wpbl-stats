@@ -212,17 +212,12 @@ public static class GameDerivation
                     Batter().Strikeouts++;
                     Pitcher().Strikeouts++;
                     // A dropped third strike can put the batter on ("reached first...");
-                    // otherwise the strikeout is the out.
-                    //
-                    // Reaching is not the end of the clause, though: "struck out swinging,
-                    // reached first on an error by c, out at second p to ss" puts her on
-                    // and then retires her, all three events in the batter's own clause
-                    // rather than in the trailing runner clauses the out would normally
-                    // arrive in (caveat 15). Missing it left Peyton Coria an out short in
-                    // `aqe6d881m2xt0khm` and every play after it in the half-inning with
-                    // it. Same shape, and the same guard, as a hit stretched into an out.
-                    if (batterClause.Contains("reached") && !ThrownOutStretchingPattern.IsMatch(batterClause))
-                        Reached(play.BatterName);
+                    // otherwise the strikeout is the out. Reaching is not the end of the
+                    // clause, though — "struck out swinging, reached first on an error by
+                    // c, out at second p to ss" puts her on and then retires her — so the
+                    // reaching case goes through the shared guard.
+                    if (batterClause.Contains("reached"))
+                        ReachedOrRetired(batterClause);
                     else
                         Outs(1);
                     RunnerSegments(segments.Skip(1));
@@ -255,7 +250,10 @@ public static class GameDerivation
                     break;
                 case "fielders_choice":
                     PlateAppearance(atBat: true, batterClause);
-                    Reached(play.BatterName);
+                    // The fielder's choice usually retires a runner, in a trailing clause
+                    // of its own — but it can also retire the batter inside her own, which
+                    // is the shared guard's shape (caveat 45).
+                    ReachedOrRetired(batterClause);
                     RunnerSegments(segments.Skip(1));
                     break;
                 case "out" when DoublePlayPattern.IsMatch(batterClause):
@@ -354,19 +352,33 @@ public static class GameDerivation
                 // The batter's own run; charged to the pitcher who served it.
                 ScoreRun(_play.BatterName, PitcherOnTheMound(), unearned: batterClause.Contains("unearned"), countedInRunsScored: false);
             }
-            else if (ThrownOutStretchingPattern.IsMatch(batterClause))
-            {
-                // "Maggie Foxx singled down the lf line, out at second lf to ss" — the
-                // hit stands and the batter is out stretching it, in one batter clause
-                // rather than the trailing runner clause the out would normally arrive
-                // in (caveat 15). Missing the out leaves the half-inning an out short
-                // for every play after it.
-                Outs(1);
-            }
             else
             {
-                Reached(_play.BatterName);
+                // The hit stands whether or not she was then retired stretching it.
+                ReachedOrRetired(batterClause);
             }
+        }
+
+        /// <summary>
+        /// Puts the batter on, unless her own clause goes on to retire her: "Maggie Foxx
+        /// singled down the lf line, out at second lf to ss" is a hit and an out in one
+        /// batter clause, rather than in the trailing runner clause an out would normally
+        /// arrive in (caveat 15). Missing the out leaves the half-inning an out short for
+        /// every play after it.
+        /// </summary>
+        /// <remarks>
+        /// One guard rather than a copy per branch: the feed has now put this shape on
+        /// four of the event types that put a batter on — `single` and `double` (caveat
+        /// 15), `strikeout` on a dropped third strike (caveat 44), and `fielders_choice`
+        /// (caveat 45) — and scanning the archive says those four are the whole
+        /// population. A fifth routes through here rather than growing its own copy.
+        /// </remarks>
+        private void ReachedOrRetired(string batterClause)
+        {
+            if (ThrownOutStretchingPattern.IsMatch(batterClause))
+                Outs(1);
+            else
+                Reached(_play.BatterName);
         }
 
         private void PlateAppearance(bool atBat, string batterClause)
