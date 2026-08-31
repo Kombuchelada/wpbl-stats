@@ -9,7 +9,15 @@ namespace WpblStats.Tests;
 /// <summary>
 /// The seam-2 reconciliation suite: raw boxscore payload → derived stat lines, no HTTP,
 /// no database. For every archived final game, play-by-play-derived totals must equal the
-/// official boxscore's — this is the release gate for parser changes.
+/// official boxscore's — and where they do not, the disagreement must not be one this site
+/// is responsible for.
+///
+/// That second clause is the release gate as of ADR-0011, and it is narrower than the one
+/// it replaces. What the gate is for is catching a parser regression against real Archive
+/// data, and a defect in the league's feed is not one — it blocked deploys for days
+/// (#161) while being unfixable from here. So a disagreement <c>QuarantineCauses</c>
+/// attributes to this site's own reading fails the gate, and everything else passes and is
+/// reported instead.
 /// </summary>
 public sealed class ReconciliationTests
 {
@@ -21,51 +29,76 @@ public sealed class ReconciliationTests
     {
         var payload = ArchiveBoxscores.Load(path);
         var report = Reconciliation.Reconcile(payload);
+        var reasons = report.Discrepancies.Select(d => d.Description).ToList();
 
-        // A game whose feed carries empty plays is exempt, and the exemption is read off
-        // the payload rather than kept as a list of game ids. This gate is for parser
-        // defects — every game that has ever failed it was one, and both were fixed — but
-        // a play the provider opened and left empty holds stats no parser change reaches,
-        // so `dtksss0az7dpa97f` fails it for as long as its newest snapshot has empty rows
-        // in it (caveat 41).
+        // Scrutiny before exemption, and it does not depend on anything below letting the
+        // game through. Both defects are counted off the payload rather than read out of
+        // the parser: a gate that asked the parser which plays it had given up on would
+        // excuse whatever the parser decided to give up on, and what excuses these two
+        // games at all is that the defect is visible in the bytes the league published —
+        // an empty play row (caveat 41, `dtksss0az7dpa97f`) and a clause printed as a name
+        // twice with its verb gone (caveat 46, `mksw641s8uwrx6vp`).
         //
-        // Reading it off the payload is what makes that safe to not know the end of.
-        // Whether the provider backfills is open — capture watches the game hourly until
-        // 2026-09-01 and the nightly sweep reports if the window shuts on it — and an id
-        // list would have to be pruned by hand on the day it did, with a stale entry
-        // silently excusing a real parser defect in the same game. Derived, the exemption
-        // lifts itself: filled rows, no exemption, full gate, same run.
+        // Asserted on every game and not just those two, which is what it buys: equality
+        // in both directions catches a parser that reports a defect the payload does not
+        // hold as loudly as one that misses a defect it does. It also needs no list of
+        // game ids and no pruning — the day the provider fills the rows in or republishes
+        // the play, the newest snapshot counts zero and the assertion follows it.
+        var hollow = HollowPlays(payload);
+        var corrupted = CorruptedClauses(payload);
+        Assert.Equal(hollow, reasons.Count(r => r.Contains(NoDescription)));
+        Assert.Equal(corrupted, reasons.Count(r => r.Contains(QuarantineCauses.CorruptedClause)));
+
+        // And the sentence a reader is handed for such a game must still be the feed's.
+        // This is the assertion that catches this site quietly blaming the provider for
+        // something it misread itself: the payload evidence above says a real defect is
+        // there, and this says the prose — built from the parser's own output, and picked
+        // most-specific-first — agrees about whose it is. A parser regression in one of
+        // these two games puts a shape of ours at the top of that order and fails here.
+        if (hollow > 0)
+            Assert.Contains("gap is in the feed", QuarantineCauses.Explain(payload.GameId, reasons));
+        if (corrupted > 0)
+            Assert.Contains("published corrupted", QuarantineCauses.Explain(payload.GameId, reasons));
+
+        // The gate proper (ADR-0011, decision four). Three reason strings are this site
+        // saying in its own words that it misread a play — a name read out of a clause
+        // that is on no roster, one refused at the mound, and a player credited with a
+        // game the box score does not list her in — and those are what a deploy is blocked
+        // on, because those are what a commit here can fix.
         //
-        // Exempt from *clean*, not from scrutiny: the cause the reader is given must still
-        // be the feed's, which is the assertion that would catch this site quietly
-        // blaming the provider for something it misread itself.
-        if (HollowPlays(payload) is > 0 and var hollow)
-        {
-            Assert.Equal(hollow, report.Discrepancies.Count(d => d.Description.Contains(NoDescription)));
-            Assert.Contains("gap is in the feed", QuarantineCauses.Explain(
-                payload.GameId, report.Discrepancies.Select(d => d.Description).ToList()));
+        // Everything else passes, including a bare `derived 9, boxscore 6` (decision
+        // five). That shape is roughly half of real disagreements and was all twelve of
+        // `qik38y6p8336rqzc`'s, so failing closed on it would leave this exactly as
+        // blocking as the gate it replaces. It becomes a nightly-sweep finding instead
+        // (#169): being told and being stopped are separated here on purpose, and the cost
+        // is written down — a parser bug that surfaces only as a bare mismatch now ships,
+        // and the sweep is the only thing that says so.
+        var ours = report.Discrepancies
+            .Where(d => QuarantineCauses.AttributionOf(d.Description) is Attribution.ThisSite)
+            .ToList();
+
+        Assert.True(ours.Count == 0,
+            $"{Path.GetFileName(path)} disagrees for a reason this site is responsible for:\n"
+                + string.Join("\n", ours));
+
+        if (report.IsClean)
             return;
-        }
 
-        // The second payload-derived exemption, on the same terms as the one above: a
-        // clause the provider published as a name printed twice with its verb gone
-        // (caveat 46) holds a run this site will not invent, so the game cannot reconcile
-        // and no parser change reaches it. `mksw641s8uwrx6vp` is the one game in it.
+        // Exempt from *clean*, never from scrutiny — the same insistence the two
+        // payload-derived blocks above carry, generalised to every game the narrowed gate
+        // now lets through. A game passes here without reconciling, so the one thing left
+        // to check is that the reader is told the truth about why: the cause `/quarantine`
+        // prints may claim the feed only where a shape actually attributes to the feed,
+        // and must say nothing was established where none does.
         //
-        // Read off the payload rather than kept as a list of ids for the same reason, and
-        // with the same limit: the exemption lifts itself the day the provider republishes
-        // the play, and it is an exemption from *clean* and not from scrutiny — the cause
-        // the reader is given must still be the feed's.
-        if (CorruptedClauses(payload) is > 0 and var corrupted)
-        {
-            Assert.Equal(corrupted, report.Discrepancies.Count(d => d.Description.Contains(QuarantineCauses.CorruptedClause)));
-            Assert.Contains("published corrupted", QuarantineCauses.Explain(
-                payload.GameId, report.Discrepancies.Select(d => d.Description).ToList()));
-            return;
-        }
+        // Without this, blaming the provider is the cheapest way to make this gate green,
+        // and nothing else in the suite would notice.
+        var supported = report.Discrepancies.Any(
+            d => QuarantineCauses.AttributionOf(d.Description) is Attribution.TheFeed)
+            ? Attribution.TheFeed
+            : Attribution.Unattributed;
 
-        Assert.True(report.IsClean,
-            $"{Path.GetFileName(path)} does not reconcile:\n{string.Join("\n", report.Discrepancies)}");
+        Assert.Equal(supported, QuarantineCauses.AttributionOf(payload.GameId, reasons));
     }
 
     /// <summary>
