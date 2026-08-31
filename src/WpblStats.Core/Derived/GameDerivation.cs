@@ -519,6 +519,21 @@ public static class GameDerivation
                 // and the two are the same string: a play that announces one has only ever
                 // the one clause, which is what makes it a roster move at all (#147).
             }
+            else if (DoubledPhrasePattern.IsMatch(segment))
+            {
+                // "Samaria Benitez Samaria Benitez" — a clause the provider published with
+                // its verb gone and the name printed twice where the sentence should have
+                // been (caveat 46). Reported apart from an unrecognized clause because the
+                // two say opposite things about whose defect it is: an unrecognized clause
+                // is a form this parser has not learned, and this one is not a form at all.
+                //
+                // Whatever the clause recorded stays unrecorded. `mksw641s8uwrx6vp` reads
+                // like a run — the play carries `2 RBI` against a single `scored` clause,
+                // and everything reconciles if this one is `Samaria Benitez scored` — but
+                // deriving that reads a run out of an RBI count, which is correcting the
+                // feed rather than explaining it (ADR-0005).
+                Problem($"the provider published a corrupted clause '{segment}' — a name repeated with no verb");
+            }
             else
             {
                 Problem($"unrecognized narrative clause '{segment}'");
@@ -867,6 +882,15 @@ public static class GameDerivation
             @"^" + Name + @" to (?<position>p|c|1b|2b|3b|ss|lf|cf|rf|dh)(?: for .+)?$", RegexOptions.Compiled);
 
         private static readonly Regex MalformedRosterMovePattern = new(@"^/\s+for .+$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// A clause that is one phrase printed twice and nothing else — the corrupted form
+        /// of caveat 46. Deliberately this narrow: a clause the parser cannot read is
+        /// normally a grammar it has not learned yet, and every previous one has been, so
+        /// the only shape allowed to be called the provider's is one that no clause of the
+        /// grammar could ever take.
+        /// </summary>
+        private static readonly Regex DoubledPhrasePattern = new(@"^(?<phrase>.+) \k<phrase>$", RegexOptions.Compiled);
     }
 
     /// <summary>

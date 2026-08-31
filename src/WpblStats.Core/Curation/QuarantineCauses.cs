@@ -71,6 +71,19 @@ public static class QuarantineCauses
                 "The gap is in the feed, not in this site's reading of it, and the lines " +
                 "stay withheld unless the league fills them in.";
 
+        // Also ahead of "team totals", and for the same reason: a corrupted clause takes a
+        // run or an out out of the derivation and the only trace downstream is a total
+        // coming up short, which classifies as this site having misread a play it cannot
+        // name. Here the play can be named and the clause quoted.
+        if (Any(reasons, CorruptedClause))
+            return "The league's play-by-play has a clause in it that was published " +
+                "corrupted — a player's name printed twice with the verb that said what " +
+                "she did missing — so whatever that clause recorded was never published. " +
+                "The rebuilt lines are short by exactly what it held. The defect is in the " +
+                "feed, not in this site's reading of it, and this site explains a gap like " +
+                "that rather than guessing at the missing words, so the lines stay withheld " +
+                "unless the league republishes the play.";
+
         if (Any(reasons, "carries a stat line but no id"))
             return "The league's box score lists a player with a stat line and no identifier, " +
                 "so there is nobody to match her rebuilt line against. The gap is in the feed.";
@@ -84,6 +97,14 @@ public static class QuarantineCauses
             "play-by-play and does not match the official box score, and until it is known " +
             "which of the two is wrong the lines they name stay withheld.";
     }
+
+    /// <summary>
+    /// The fragment of the wording <c>GameDerivation</c> reports caveat 46's corrupted
+    /// clause with. Public because the reconciliation gate exempts such a game from
+    /// reconciling and asserts on this cause instead, so the two read the same string and
+    /// fail together rather than one of them going quiet.
+    /// </summary>
+    public const string CorruptedClause = "published a corrupted clause";
 
     private static bool Any(IReadOnlyList<string> reasons, string fragment) =>
         reasons.Any(reason => reason.Contains(fragment, StringComparison.Ordinal));

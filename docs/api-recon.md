@@ -1403,6 +1403,25 @@ turns up a new one, record it here — code comments cite these items by name.
     branch — a fifth event type that puts a batter on needs to route through it, not to
     grow its own.
 
+46. **A clause can arrive with its verb gone and the name printed twice.** `Caitlin Eynon
+    doubled down the lf line, 2 RBI (0-2 KFF); Sarah Edwards advanced to third; Jamie
+    Mackay scored; Samaria Benitez Samaria Benitez.` (`mksw641s8uwrx6vp`, seq 10). The last
+    clause is not a grammar this parser has not learned — it is not a clause at all, and no
+    form in caveat 15's grammar could ever take that shape. Everything in the game
+    reconciles if it is `Samaria Benitez scored`, and the play's own `2 RBI` against a
+    single `scored` clause says the same, but reading a run out of an RBI count is
+    correcting the feed rather than explaining it (ADR-0005). So the run is not derived, the
+    four figures it leaves short stay withheld — Benitez's R, Emi Saiki's R and ER, and the
+    Queens' team R — and what the reader is given instead is the clause quoted and named as
+    the provider's.
+
+    Detected as one phrase printed twice and nothing wider, deliberately: every
+    unreadable clause before this one turned out to be a form worth learning, so the only
+    shape allowed to be blamed on the provider is one the grammar cannot produce. The
+    reconciliation gate exempts such a game from reconciling the way caveat 41's empty
+    plays are exempted, read off the payload the same way, and lifts the exemption by
+    itself if the provider ever republishes the play.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
