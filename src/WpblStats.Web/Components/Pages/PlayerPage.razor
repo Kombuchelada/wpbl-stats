@@ -81,15 +81,11 @@
    notice does not try to say which — that is what the page it links to is for. *@
 <LeagueFiguresNotice Games="_leagueFigures" />
 
-@* Three things a page with no table can be saying, where it used to say one (#83). A
-   player whose only appearance in a family was withheld did appear, and a withheld line
-   need never come back (#78) — so both halves of the old sentence were false for her,
-   while /quarantine named her and linked here. The withheld case is disclosed per family
-   like every other disclosure on this page, and the other two are one sentence about the
-   whole page which only renders when nothing was withheld: a reader never meets a
-   disclosure and a denial of it stacked. *@
-@if (_seasonBatting is null && _seasonPitching is null && _seasonFielding is null
-     && _battingWithheld.Count == 0 && _pitchingWithheld.Count == 0)
+@* Two things a page with no table can be saying, where it used to say one (#83). The
+   third — a player whose only appearance in a family could not be proved — went with the
+   withholding it described (#171): her line publishes the league's figures now, so she
+   has a season line and a table like anybody else. *@
+@if (_seasonBatting is null && _seasonPitching is null && _seasonFielding is null)
 {
     @* The fielding half of this sentence is now nearly always a table instead (#127):
        a player who only took the field has a season fielding line, so the gate above
@@ -98,25 +94,16 @@
        not called final. That is still "appeared", and still not something to show. *@
     <p data-player-no-stats="@(_appeared ? "fielding" : "none")">
         @(_appeared
-            ? "No stats yet — she has appeared only in the field, or her games await reconciliation."
+            ? "No stats yet — she has appeared only in the field, or her games are not final yet."
             : "No stats yet — she is on no stat line the site holds.")
     </p>
-}
-
-@if (_seasonBatting is null && _battingWithheld.Count > 0)
-{
-    <WithheldNote Id="batting-withheld-only" Hook="data-batting-withheld-only" Games="BattingWithheldGames">
-        No batting to show: her only time at the plate this season was in
-        @Display.Games(BattingWithheldGames.Count), and her batting there could not be proved
-        against the official box score, so it is withheld.
-    </WithheldNote>
 }
 
 @if (_seasonBatting is { } batting)
 {
     <h2 class="batting">Season batting</h2>
     <StatTable Label="Season batting">
-        <table class="batting" data-season-batting aria-describedby="@(_battingWithheld.Count > 0 ? "season-batting-withheld" : null)">
+        <table class="batting" data-season-batting>
             <thead>
                 <tr>
                     <th scope="col">G</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
@@ -148,15 +135,6 @@
         </table>
     </StatTable>
 
-    @if (_battingWithheld.Count > 0)
-    {
-        <WithheldNote Id="season-batting-withheld" Hook="data-season-batting-withheld" Games="BattingWithheldGames">
-            Excludes @Display.Games(BattingWithheldGames.Count): her batting there could not be
-            proved against the official box score, so it is withheld. Her rate stats would
-            move if that changes.
-        </WithheldNote>
-    }
-
     <h2 class="batting">Batting game log</h2>
     <StatTable Label="Batting game log">
         <table class="batting" data-batting-log>
@@ -167,14 +145,8 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in LogRows(_battingLog, _battingWithheld, l => l.Game!))
+                @foreach (var line in _battingLog)
                 {
-                    if (row.Line is not { } line)
-                    {
-                        <WithheldLogRow Line="row.Withheld!" StatColumns="10" />
-                        continue;
-                    }
-
                     <tr data-log-game-id="@line.Game!.ProviderId">
                         <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
                         <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
@@ -195,20 +167,11 @@
     </StatTable>
 }
 
-@if (_seasonPitching is null && _pitchingWithheld.Count > 0)
-{
-    <WithheldNote Id="pitching-withheld-only" Hook="data-pitching-withheld-only" Games="PitchingWithheldGames">
-        No pitching to show: her only time on the mound this season was in
-        @Display.Games(PitchingWithheldGames.Count), and her pitching there could not be
-        proved against the official box score, so it is withheld.
-    </WithheldNote>
-}
-
 @if (_seasonPitching is { } pitching)
 {
     <h2 class="pitching">Season pitching</h2>
     <StatTable Label="Season pitching">
-        <table class="pitching" data-season-pitching aria-describedby="@(_pitchingWithheld.Count > 0 ? "season-pitching-withheld" : null)">
+        <table class="pitching" data-season-pitching>
             <thead>
                 <tr>
                     <th scope="col">G</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
@@ -231,20 +194,6 @@
         </table>
     </StatTable>
 
-    @if (_pitchingWithheld.Count > 0)
-    {
-        @* Attached to the table it is about, not to the page: her batting above may be
-           complete and provably so, and a page-level banner would put it under the same
-           doubt (#80). It says the count as fact and hedges only the consequence — we
-           know exactly how many games are missing, and nothing about where the numbers
-           would land if they arrived. *@
-        <WithheldNote Id="season-pitching-withheld" Hook="data-season-pitching-withheld" Games="PitchingWithheldGames">
-            Excludes @Display.Games(PitchingWithheldGames.Count): her pitching there could not
-            be proved against the official box score, so it is withheld. Her rate stats
-            would move if that changes.
-        </WithheldNote>
-    }
-
     <h2 class="pitching">Pitching game log</h2>
     <StatTable Label="Pitching game log">
         <table class="pitching" data-pitching-log>
@@ -254,14 +203,8 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in LogRows(_pitchingLog, _pitchingWithheld, l => l.Game!))
+                @foreach (var line in _pitchingLog)
                 {
-                    if (row.Line is not { } line)
-                    {
-                        <WithheldLogRow Line="row.Withheld!" StatColumns="6" />
-                        continue;
-                    }
-
                     <tr data-log-game-id="@line.Game!.ProviderId">
                         <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
                         <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
@@ -281,8 +224,7 @@
 @* Fielding sits outside the batting/pitching axis rather than beside it as a third stat
    family (CONTEXT.md, "Fielding line"). It carries no family hue — ADR-0004 reserves that
    as a deliberate act, not a drift — so the heading and the table are bare elements and
-   take the house style, which is what element-first is for. It has no withheld note
-   either: nothing here was ever ours to prove. *@
+   take the house style, which is what element-first is for. *@
 @if (_seasonFielding is { } fielding)
 {
     <h2>Season fielding</h2>
@@ -322,11 +264,10 @@
                 </tr>
             </thead>
             <tbody>
-                @* Its own row hook, not the two logs' shared data-log-game-id. That one has
-                   always meant "a game she has a line of ours for", and tests lean on its
-                   absence to prove a game was withheld — a fielding row is present in
-                   exactly the games those rows are missing from, so sharing the hook would
-                   quietly retire the assertion rather than answer it. *@
+                @* Its own row hook, not the two logs' shared data-log-game-id. That one
+                   means "a game she has a batting or pitching line in", and a fielder can
+                   have a row here and none there — sharing the hook would make the two
+                   indistinguishable to a test asking which. *@
                 @foreach (var line in _fieldingLog)
                 {
                     <tr data-fielding-log-game-id="@line.Game!.ProviderId">
@@ -410,8 +351,8 @@
     private IReadOnlyList<PublishedPitchingLine> _pitchingLog = [];
 
     /// <summary>
-    /// The official per-game fielding lines, not derived ones — there are none, and there
-    /// is no reconciliation to interleave a withheld row into (see <c>FieldingLine</c>).
+    /// The official per-game fielding lines. There are no derived ones and no
+    /// reconciliation over them at all (see <c>FieldingLine</c>).
     /// </summary>
     private IReadOnlyList<FieldingLine> _fieldingLog = [];
 
@@ -422,28 +363,6 @@
     /// anything this page can list games for, and /about says it once instead.
     /// </summary>
     private IReadOnlyList<Game> _leagueFigures = [];
-
-    /// <summary>
-    /// The games each season line is short — she has an official line for them and we
-    /// could not prove our own (#80). Held per family, and disclosed per family: a page
-    /// that said "some of this is missing" would put her exact batting under the same
-    /// doubt as her short pitching. Where the family has a season line, each also stands
-    /// in for itself in the game log below, so the absence is visible where a reader
-    /// looks for the game rather than only in a total. Where it has none, there is no
-    /// table and no log to stand in — the whole disclosure is the note above them (#83).
-    /// </summary>
-    private IReadOnlyList<WithheldLine> _battingWithheld = [];
-    private IReadOnlyList<WithheldLine> _pitchingWithheld = [];
-
-    private IReadOnlyList<Game> BattingWithheldGames => WithheldLine.Games(_battingWithheld);
-    private IReadOnlyList<Game> PitchingWithheldGames => WithheldLine.Games(_pitchingWithheld);
-
-    /// <summary>
-    /// A game log row: a line the site proved, or an appearance it could not prove one for.
-    /// Exactly one of the two is set; <see cref="Game"/> is what orders them against each
-    /// other, which is all the two shapes have in common.
-    /// </summary>
-    private sealed record LogRow<TLine>(Game Game, TLine? Line, WithheldLine? Withheld) where TLine : class;
 
     /// <summary>The platforms she has an account on, built once — the markup asks twice.</summary>
     private IReadOnlyList<(string Platform, string Url)> _socials = [];
@@ -512,8 +431,8 @@
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
-        // The official lines, and every one of them: unlike the two logs above there is no
-        // withheld counterpart to interleave, because none of this was derived.
+        // The official lines, and every one of them: none of this was ever derived, so
+        // unlike the two logs above there is no second record it could have come from.
         var fieldingLog = await Db.FieldingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
@@ -527,37 +446,10 @@
         // it sits under count the same games by construction rather than by comment.
         _fieldingLog = fieldingLog.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
 
-        // A player whose every appearance in a family was withheld has no season line to
-        // take the season from — and she is exactly the player this has to answer for
-        // (#83) — so the season falls back to the newest one she is on a box score for.
-        // Both questions the empty state asks come off the same load, and it is only run
-        // when there is no season line, which is the only time either arises.
-        var appearances = latestSeasonId == 0 ? await AppearancesAsync(_player.Id) : [];
-        _appeared = appearances.Count > 0;
+        // Which of the two empty states she is in, and only asked when there is no season
+        // line of any kind — the only time either can arise.
+        _appeared = latestSeasonId == 0 && await HasAppearedAsync(_player.Id);
 
-        // Only the seasons a season total is built from can be short of anything, so the
-        // fallback applies WithheldLines' own gate — otherwise a player carded in a game
-        // in progress would take the season from it, find nothing withheld there, and be
-        // told she had merely fielded in the season we are holding her line back from.
-        var withheldSeasonId = latestSeasonId != 0
-            ? latestSeasonId
-            : appearances.Where(a => a.Counted).Select(a => a.SeasonId).DefaultIfEmpty(0).Max();
-
-        // Asked for both families whatever she has published — the gap #83 closed was
-        // asking only where there was already a table to hang the answer under. The
-        // finality gate stays in WithheldLines, so a game still being played answers
-        // empty here as everywhere.
-        if (withheldSeasonId != 0)
-        {
-            _battingWithheld = await WithheldLines.ForPlayerAsync(
-                Db, _player.Id, withheldSeasonId, StatFamily.Batting);
-            _pitchingWithheld = await WithheldLines.ForPlayerAsync(
-                Db, _player.Id, withheldSeasonId, StatFamily.Pitching);
-        }
-
-        // The season the page renders, not the one withholding was dated from: every table
-        // and log above is filtered to latestSeasonId, so a notice counting a game outside
-        // it would name games no row here comes from.
         _leagueFigures = await LeagueFigures.BehindPlayerAsync(Db, _player.Id, latestSeasonId);
 
         // Last statement in the method, and it must stay last: it is what tells the
@@ -565,48 +457,22 @@
         _loaded = true;
     }
 
-    /// <summary>One game the league put her on a stat line in, and whether it is one a season total is built from.</summary>
-    private readonly record struct Appearance(int SeasonId, bool Counted);
-
     /// <summary>
-    /// Every game she is on an official box-score line of any kind in. Official lines
-    /// rather than derived ones on purpose: the player this answers for is the one whose
-    /// derived line was withheld, so asking what we rebuilt would say no every time it
-    /// mattered. <c>Counted</c> is <see cref="WithheldLines"/>' own predicate, evaluated
-    /// here because a status is a string the provider writes and not a database concept.
+    /// Whether the league has put her on an official box-score line of any kind. Official
+    /// lines rather than published ones on purpose: this is only asked when she has no
+    /// season line at all, which for a batter or a pitcher means her games are not final
+    /// yet — and the published tables are empty until they are.
     /// <para>
-    /// A fielding line counts as an appearance too. It is only reached when nothing
-    /// rendered, which for a fielder means her games are not final yet — and telling a
-    /// woman who has taken the field that she is on no line the site holds would be a
-    /// plain untruth about a row the site is holding.
+    /// A fielding line counts as an appearance too: telling a woman who has taken the
+    /// field that she is on no line the site holds would be a plain untruth about a row
+    /// the site is holding.
     /// </para>
     /// </summary>
-    private async Task<IReadOnlyList<Appearance>> AppearancesAsync(int playerId)
-    {
-        var games = await Db.Games.AsNoTracking()
-            .Where(g => Db.BattingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
+    private Task<bool> HasAppearedAsync(int playerId) =>
+        Db.Games.AsNoTracking()
+            .AnyAsync(g => Db.BattingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
                 || Db.PitchingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
-                || Db.FieldingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id))
-            .Select(g => new { g.SeasonId, g.Status, g.CountsInStandings })
-            .ToListAsync();
-
-        return games
-            .Select(g => new Appearance(
-                g.SeasonId, g.CountsInStandings && GameStatus.IsFinal(g.Status)))
-            .ToList();
-    }
-
-    /// <summary>
-    /// The game log in date order: every line the site proved, and every appearance it
-    /// could not, interleaved. Merged here rather than by the query because the two come
-    /// from different tables and only their order in the season relates them.
-    /// </summary>
-    private static IEnumerable<LogRow<TLine>> LogRows<TLine>(
-        IEnumerable<TLine> proved, IEnumerable<WithheldLine> withheld, Func<TLine, Game> game)
-        where TLine : class =>
-        proved.Select(line => new LogRow<TLine>(game(line), line, null))
-            .Concat(withheld.Select(line => new LogRow<TLine>(line.Game, null, line)))
-            .OrderBy(row => row.Game.ScheduledStart);
+                || Db.FieldingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id));
 
     private MarkupString BattingCell(Func<SeasonBattingLine, int> stat) =>
         Display.StatCell(stat(_seasonBatting!).ToString(), _leads!.LeadsBatting(_seasonBatting!, stat));

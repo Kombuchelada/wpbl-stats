@@ -5,20 +5,24 @@ using WpblStats.Core.Curation;
 
 namespace WpblStats.Data;
 
-/// <summary>One game currently holding stat lines back, as the switch reports it.</summary>
+/// <summary>
+/// One game disagreeing for a reason this site may have to answer for, as the switch
+/// reports it (<see cref="QuarantineCauses.MayBeThisSites"/>).
+/// </summary>
 public readonly record struct QuarantinedGame(string ProviderId, string Cause);
 
 /// <summary>
-/// Told when the set of quarantined games changes, so somebody hears about it the same
-/// day rather than on the site's footer whenever they next look (issue #103).
+/// Told when the set of games disagreeing for a reason that may be this site's changes, so
+/// somebody hears about it the same day rather than on the site's footer whenever they next
+/// look (issue #103).
 /// </summary>
 public interface IQuarantineSwitch
 {
     /// <summary>
-    /// Reports the current state — every game holding lines back, or none. A whole state
-    /// rather than the one game that changed, because a switch carries a condition: with
-    /// two games quarantined and one lifting, it has to stay red and say which game it is
-    /// still red about.
+    /// Reports the current state — every game that may be disagreeing on our account, or
+    /// none. A whole state rather than the one game that changed, because a switch carries
+    /// a condition: with two games in that state and one clearing, it has to stay red and
+    /// say which game it is still red about.
     /// </summary>
     /// <returns>
     /// Whether the report reached the switch — true when there is no switch to reach, so a
@@ -31,6 +35,16 @@ public interface IQuarantineSwitch
 /// <summary>
 /// Reads the current state out of the database, so both callers ask the same question of
 /// the same place rather than each assembling a list.
+///
+/// <para>
+/// Narrower than "every game that disagrees" since ADR-0011, and the narrowing is
+/// <see cref="QuarantineCauses.MayBeThisSites"/>: a disagreement the classifier lays at
+/// the league's own play-by-play withholds nothing, is explained on <c>/quarantine</c>,
+/// and has no repair on this side of the feed, so it is not what this switch is for. The
+/// site's own footer still counts every game publishing the league's figures — what
+/// changed is what is worth an email and a session on Homelab within seconds of ingest,
+/// not what a reader is told.
+/// </para>
 /// </summary>
 public static class QuarantineState
 {
@@ -38,13 +52,15 @@ public static class QuarantineState
         WpblDbContext db, CancellationToken cancellationToken = default)
     {
         // The same in-memory filter /quarantine and the footer notice use: the season is
-        // ~32 games, and a list-count predicate is not worth teaching the provider.
+        // ~32 games, and a list-count predicate is not worth teaching the provider. The
+        // attribution has to be decided here regardless — it is prose matching, which is
+        // the classifier's and not the database's.
         var games = await db.Games.AsNoTracking()
             .Select(g => new { g.ProviderId, g.QuarantineReasons })
             .ToListAsync(cancellationToken);
 
         return games
-            .Where(g => g.QuarantineReasons.Count > 0)
+            .Where(g => QuarantineCauses.MayBeThisSites(g.ProviderId, g.QuarantineReasons))
             .Select(g => new QuarantinedGame(
                 g.ProviderId, QuarantineCauses.Explain(g.ProviderId, g.QuarantineReasons)))
             .ToList();
@@ -52,11 +68,11 @@ public static class QuarantineState
 }
 
 /// <summary>
-/// The healthchecks.io switch for quarantine. It is the second watcher with something to
-/// *say* rather than only to fall silent (deploy/MONITORING.md), and the only one that
-/// lives inside the thing it watches: the transition into quarantine is a fact only the
-/// ingestor holds, and silence here is already covered by capture's dead-man's switch and
-/// the nightly reconciliation sweep.
+/// The healthchecks.io switch for a disagreement that may be this site's. It is the second
+/// watcher with something to *say* rather than only to fall silent (deploy/MONITORING.md),
+/// and the only one that lives inside the thing it watches: the transition is a fact only
+/// the ingestor holds, and silence here is already covered by capture's dead-man's switch
+/// and the nightly reconciliation sweep.
 ///
 /// Every report states the whole current set rather than the one game that changed, so the
 /// switch always describes the condition it is red about.
@@ -161,30 +177,49 @@ public sealed class QuarantineSwitch(
     }
 
     /// <summary>
-    /// What healthchecks.io quotes in the notification email. Named games with their
-    /// causes and their links, in the shape <c>scripts/reconciliation-check.sh</c>
-    /// already uses, so the two alerts about the same subject read alike.
-    /// </summary>
-    /// <summary>
     /// The body of a re-arm's green ping, which is an "is UP" email somebody will read
     /// seconds before the "is DOWN" that follows it. It says why, so the pair reads as one
     /// event rather than as a switch that flapped.
     /// </summary>
+    /// <remarks>
+    /// The first six words are a wire protocol, not prose: <c>scripts/quarantine-watch.sh</c>
+    /// matches on <c>Clearing to report a new quarantine</c> to know that a green ping is
+    /// the half of a re-arm and not an all-clear. The two deploy to different machines, so
+    /// rewording this without the poller means one poll reads the re-arm as "nothing is
+    /// quarantined", wipes its state file, and re-investigates every open game on the next
+    /// one.
+    /// </remarks>
     private static string ReArmBody(IReadOnlyList<QuarantinedGame> quarantined) =>
-        $"Clearing to report a new quarantine — {quarantined.Count} games are now holding stat " +
-        "lines back, and the alert that follows this one names them. Nothing has been resolved.";
+        $"Clearing to report a new quarantine — {quarantined.Count} games now disagree for a " +
+        "reason that may be this site's, and the alert that follows this one names them. " +
+        "Nothing has been resolved.";
 
+    /// <summary>
+    /// What healthchecks.io quotes in the notification email. Named games with their
+    /// causes and their links, in the shape <c>scripts/reconciliation-check.sh</c>
+    /// already uses, so the two alerts about the same subject read alike.
+    /// </summary>
     private static string Body(IReadOnlyList<QuarantinedGame> quarantined)
     {
+        // Not "no quarantined games": since #171 this switch is green over a game that
+        // disagrees for a defect in the league's own play-by-play, and /quarantine lists
+        // it. An all-clear that overclaimed would be read as "the site agrees with the box
+        // score everywhere", which is a different and stronger thing.
         if (quarantined.Count == 0)
-            return "No quarantined games.";
+            return "No game disagrees for a reason that may be this site's.";
 
         var games = string.Join("\n", quarantined.Select(g =>
             $"{g.ProviderId} — {g.Cause} https://wpblstats.com/games/{g.ProviderId}"));
 
-        var count = quarantined.Count == 1 ? "1 game is" : $"{quarantined.Count} games are";
+        // No " — " anywhere but on a game's own line: that separator is how
+        // scripts/quarantine-watch.sh picks the games out of this body, so a dash in the
+        // prose above them would be read as a game id and investigated.
+        var count = quarantined.Count == 1 ? "1 game disagrees" : $"{quarantined.Count} games disagree";
         return $"""
-                {count} holding stat lines back from season totals and leaderboards:
+                {count} with the official box score for a reason that may be this site's
+                reading rather than the league's. The lines involved publish the league's own
+                figures meanwhile, so nothing is missing from the site; what is open is
+                whether this site misread the play-by-play:
 
                 {games}
 

@@ -159,6 +159,22 @@ page half an ingest poll early and is held for the same minute as everything els
 second rule does not grow as routes are added — it is defined by not being a route — so
 Decision 3's real commitment, that the rule list never tracks the route list, still holds.
 
+**Amended 2026-08-31 by #171: a game that disagrees with the official box score is now
+settled.** `Settlement.IsSettled` excluded one, on the grounds that its numbers were being
+held back and were therefore expected to change. ADR-0011 stopped holding them back — the
+lines a disagreement names publish the league's own figures — so what was left was a game
+the league had finished with, carrying a report about this site's reading of it, and
+settledness is a claim about the first and not the second (CONTEXT.md, "Settled"). Three
+things follow. Such a game's own page, and its teams', move up a tier; a season whose only
+unsettled games were these ones now settles, which is decision 1's minimum working as
+designed. Nothing is observable today, because decision 7 ships the tiers uniform at 60
+seconds. And `SettledSeasonOver` loses the accidental protection it had — a new
+disagreement used to unsettle the season under a page held on that tier, and now nothing
+does, so a completed season can have a line flip between the two records under a
+year-long page. The parser half of that is a deploy, and decision 4 keeps purge-on-deploy
+available for exactly this; the provider-republishes half is not, and is the case to answer
+before the tiers widen (#120). The note on `PageFreshness.EdgeTtls` carries the same list.
+
 **ADR-0002's claim that "the edge cache is the scaling story for reference pages" is not
 retracted, but it was aspirational when written** and is what this ADR makes true. The
 topology decision there — one droplet, Compose, behind Cloudflare — is untouched.

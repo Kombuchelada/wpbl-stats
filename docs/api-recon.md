@@ -441,6 +441,15 @@ evidence of a bad source.
 **This section is the living registry of provider quirks.** When implementation work
 turns up a new one, record it here — code comments cite these items by name.
 
+**Reading the older caveats after ADR-0011 (2026-08-31).** Many of them below end with some
+form of "the game quarantines" or "those lines are withheld", which was true when they were
+written and describes a response the site no longer has. Read it as: the lines a
+disagreement names publish the league's own figures instead of this site's, `/quarantine`
+lists the game and explains the defect, and nothing is missing from any total. What each
+caveat says about the *feed* is untouched, which is what this registry is for; only the
+consequence sentence has aged. Entries have not been rewritten one by one, because the
+observation is the durable part and the response is in the ADR.
+
 1. **`event_type: "unknown"` mostly means "not a batting outcome."** 30 of 108 plays carry
    it, but ~22 are roster moves (`Jacqui Reynolds to p for Rakyung Kim.`,
    `Elodie Ciamarro pinch hit for Keira Izumi.`, `Katherine Murphy to lf.`) and ~5 are

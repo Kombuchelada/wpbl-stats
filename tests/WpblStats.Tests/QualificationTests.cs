@@ -7,45 +7,48 @@ namespace WpblStats.Tests;
 /// page. What is pinned here is the rule (#82), not how many players are either side of
 /// it — those counts move with every game, so a test written against them would record
 /// one afternoon rather than a decision.
+///
+/// <para>
+/// The rule had a second half until #171: a game the site could not prove came off the
+/// player's denominator, because withholding her line had taken her numerator away with
+/// it. ADR-0011 publishes the league's figures for such a line, so no numerator is short
+/// and there is one bar per team again. What is left to pin is that the bar is the team's
+/// completed games and that a bar of zero is not a way onto a board.
+/// </para>
 /// </summary>
 public sealed class QualificationTests
 {
     [Fact]
-    public void AGameTheSiteWithheld_ComesOffHerDenominator()
+    public void ABarOfOneTeamGame_IsThreePointOnePlateAppearances()
     {
-        Assert.Equal(3, Qualification.GamesMeasuredAgainst(teamGames: 4, withheldGames: 1));
+        // 3.1 PA per team game, so four games asks 12.4 and three asks 9.3: a hitter with
+        // ten is on the board at three and off it at four.
+        Assert.False(Qualification.BatterQualifies(10, 4));
+        Assert.True(Qualification.BatterQualifies(10, 3));
+    }
+
+    [Fact]
+    public void ThePitchingBar_IsOneInningPerTeamGame()
+    {
+        // Eleven outs is three and two thirds: short of four innings, past three.
+        Assert.False(Qualification.PitcherQualifies(11, 4));
+        Assert.True(Qualification.PitcherQualifies(11, 3));
     }
 
     [Fact]
     public void AGameSheSatOut_StillCountsAgainstHer()
     {
-        // The subtraction is never told how many games she played, and that is the whole
-        // of the distinction: the threshold measures opportunity, and a bench player had
-        // it. Only a game the site could not prove is ours to take back.
-        Assert.Equal(4, Qualification.GamesMeasuredAgainst(teamGames: 4, withheldGames: 0));
+        // The threshold is never told how many games she played, and that is the whole of
+        // the distinction: it measures opportunity, and a bench player had it. Nothing is
+        // taken back on her behalf — since ADR-0011 every game her team completed is a
+        // game her line is published for, proved or the league's.
+        Assert.False(Qualification.BatterQualifies(3, 4));
     }
 
     [Fact]
-    public void AWithheldGame_LowersHerBarByExactlyThatGame()
+    public void NoTeamGameYet_IsABarOfZero_AndStillNotAWayOntoABoard()
     {
-        // Four team games is 12.4 PA, three is 9.3. A hitter with the 10 plate appearances
-        // the site could prove is short of the first bar and past the second — she is on
-        // the board because the game we could not prove is no longer counted against her.
-        Assert.False(Qualification.BatterQualifies(10, Qualification.GamesMeasuredAgainst(4, 0)));
-        Assert.True(Qualification.BatterQualifies(10, Qualification.GamesMeasuredAgainst(4, 1)));
-
-        // Pitching is the same subtraction over its own family's withheld games: 11 outs
-        // is short of four innings and past three.
-        Assert.False(Qualification.PitcherQualifies(11, Qualification.GamesMeasuredAgainst(4, 0)));
-        Assert.True(Qualification.PitcherQualifies(11, Qualification.GamesMeasuredAgainst(4, 1)));
-    }
-
-    [Fact]
-    public void EveryGameWithheld_LeavesNoBarAtAll()
-    {
-        // Her team's whole schedule withheld leaves nothing to measure her against, which
-        // is the honest answer: we have suppressed the whole of her opportunity.
-        Assert.Equal(0, Qualification.GamesMeasuredAgainst(teamGames: 3, withheldGames: 3));
+        // Opening night, before anything is final: everybody's denominator is zero.
         Assert.True(Qualification.BatterQualifies(1, 0));
 
         // But a bar of zero is not a way onto the board with nothing on your line. A pinch

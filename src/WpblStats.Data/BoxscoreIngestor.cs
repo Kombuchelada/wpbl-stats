@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using WpblStats.Core.Archive;
+using WpblStats.Core.Curation;
 using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
@@ -15,7 +16,8 @@ namespace WpblStats.Data;
 /// deleted, so post-hoc corrections replace stale rows instead of leaving them behind.
 /// </summary>
 /// <param name="quarantineSwitch">
-/// Told when a game enters or leaves quarantine. Optional, and absent by default: a
+/// Told when a game starts or stops disagreeing for a reason that may be this site's
+/// (<see cref="QuarantineCauses.MayBeThisSites"/>). Optional, and absent by default: a
 /// caller with nobody watching it — a test, a local run, the startup catch-up that would
 /// otherwise re-announce a whole replayed archive — passes nothing and pings nothing.
 /// </param>
@@ -23,8 +25,11 @@ public sealed class BoxscoreIngestor(
     WpblDbContext db, ILogger<BoxscoreIngestor>? logger = null, IQuarantineSwitch? quarantineSwitch = null)
 {
     /// <summary>
-    /// Set when this snapshot moved the game into or out of quarantine, so the switch is
-    /// told about a change rather than about every hourly re-ingest of a final game.
+    /// Set when this snapshot moved the game into or out of the set the switch reports, so
+    /// the switch is told about a change rather than about every hourly re-ingest of a
+    /// final game. Measured on the reported set and not on "does it disagree at all": a
+    /// game that acquires a defect of the league's has changed nothing the switch would
+    /// say, and reporting it would re-ping the same state.
     /// </summary>
     private bool _quarantineChanged;
 
@@ -159,7 +164,13 @@ public sealed class BoxscoreIngestor(
         // game is re-ingested on every snapshot the reconciliation watch takes — hourly,
         // for as many days as Capture__ReconciliationDays — so reporting the state would
         // repeat one quarantine a few hundred times and bury the night it happened.
+        //
+        // Two transitions, deliberately not one. The log records any game that starts or
+        // stops disagreeing, whoever the classifier blames, because the log is the record
+        // of what the ingest found. The switch hears only about the half that may be this
+        // site's (#171), because that is what somebody has to act on.
         var wasQuarantined = game.IsQuarantined;
+        var wasOurs = QuarantineCauses.MayBeThisSites(game.ProviderId, game.QuarantineReasons);
 
         DerivedGame? derived = null;
         PublishedGame? published = null;
@@ -195,7 +206,8 @@ public sealed class BoxscoreIngestor(
             game.Reattributions = [];
         }
 
-        _quarantineChanged = game.IsQuarantined != wasQuarantined;
+        _quarantineChanged =
+            QuarantineCauses.MayBeThisSites(game.ProviderId, game.QuarantineReasons) != wasOurs;
 
         var battingLines = await db.DerivedBattingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
             .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);

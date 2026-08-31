@@ -7,9 +7,9 @@ namespace WpblStats.Core.Domain;
 /// <c>DerivedFieldingLine</c> beside it and never will be from this feed. Play narratives
 /// name a fielder loosely and often not at all ("grounded out to short", "flied into
 /// double play"), so a putout cannot be rebuilt from them — which means there is nothing
-/// for Reconciliation to prove and nothing that can be withheld. A quarantined game still
-/// has these rows, because what quarantine doubts is our own reconstruction and this is
-/// not one.
+/// for Reconciliation to prove and no <c>LineSource</c> to record. These figures are the
+/// league's in every game, which is the standing property `/about` states once rather than
+/// anything a page discloses game by game (ADR-0011).
 /// </para>
 /// <para>
 /// The provider always sends <c>po</c>, <c>a</c> and <c>e</c> — including at zero, unlike

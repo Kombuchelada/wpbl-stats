@@ -69,7 +69,7 @@
     </p>
     <p style="max-inline-size: var(--measure-prose)">
         <code>--measure-prose</code> — one column of running sentences: the deck under a
-        headline, a player bio, the footer disclaimer, a credit line, a withheld note.
+        headline, a player bio, the footer disclaimer, a credit line, a page notice.
         This paragraph is set at it, so the line ends where those do.
     </p>
     <dl style="max-inline-size: var(--measure-pairs)">
@@ -159,8 +159,7 @@
             @* Label, name, the team she plays for as a side note, then the figure. *@
             <li class="batting"><a href="/styleguide">AVG</a><a href="/styleguide">Example Leader</a><small>Boston Hunters</small><span>.412</span></li>
             <li class="batting"><a href="/styleguide">HR</a><a href="/styleguide">Example Slugger</a><small>San Francisco Firebells</small><span>12</span></li>
-            @* The third tile carries the marker a leader whose own total is short gets. *@
-            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><small>New York Heights</small><span>1.98</span><a class="withheld-marker" href="/styleguide">short one game<span class="visually-hidden"> — Example Ace's total excludes a game the site could not prove</span></a></li>
+            <li class="pitching"><a href="/styleguide">ERA</a><a href="/styleguide">Example Ace</a><small>New York Heights</small><span>1.98</span></li>
         </ul>
     </div>
 </section>
@@ -175,7 +174,7 @@
     </p>
     <h2 class="pitching">Family coding — pitching</h2>
     <StatTable Label="Sample pitching table">
-        <table class="pitching" aria-describedby="styleguide-withheld-note">
+        <table class="pitching">
             <thead>
                 <tr>
                     <th scope="col">Pitcher</th><th scope="col">IP</th><th scope="col">ERA</th><th scope="col">SO</th>
@@ -189,51 +188,20 @@
                     <th scope="row">Example Ace</th><td>24.1</td>
                     <td><strong>1.98</strong></td><td>31</td>
                 </tr>
-                @* A game log's placeholder row: the appearance, in date order, with
-                   dashes where the numbers it could not prove would have been. *@
-                <tr>
-                    <th scope="row">
-                        Example Ace
-                        <a class="withheld-marker" href="/styleguide">withheld<span class="visually-hidden"> — this game's line could not be proved, so it is not shown</span></a>
-                    </th>
-                    <td>—</td><td>—</td><td>—</td>
-                </tr>
             </tbody>
         </table>
     </StatTable>
-    <p id="styleguide-withheld-note" class="withheld-note">
-        Excludes one game: her pitching there could not be proved against the official box
-        score, so it is withheld. Her rate stats would move if that changes.
-        <a href="/styleguide">What could not be proved</a>.
-    </p>
-    <p class="withheld-note">
-        2 players on this board have season totals built from fewer games than the league
-        has played — their rows are marked. The order here would change if those games
-        reconcile. One player is missing from this board entirely: every line the site
-        could have shown her is withheld.
-        <a href="/styleguide">What could not be proved</a>.
-    </p>
-    @* The same note carrying a page's whole statement about a family rather than a
-       footnote to one: a player whose only appearance in it was withheld has no season
-       line, so there is no table for a caveat to sit under (#83). *@
-    <p class="withheld-note">
-        No pitching to show: her only time on the mound this season was in one game, and
-        her pitching there could not be proved against the official box score, so it is
-        withheld.
-        <a href="/styleguide">What could not be proved</a>.
-    </p>
-    @* The page-level disclosure, which is a different thing from the three notes above and
-       is deliberately louder than them: it sits at the top of a page rather than under one
-       table, it is met before the numbers rather than after them, and it is the whole of
-       what ADR-0011 says about where a figure came from. The three above are the withheld
-       era's, and go with issue #171. *@
+    @* The page-level disclosure, and since #171 the only one: three per-table notes and
+       two row markers stood here until every line published from one record or the other.
+       It sits at the top of a page rather than under one table, it is met before the
+       numbers rather than after them, and it is the whole of what ADR-0011 says about
+       where a figure came from. *@
     <p class="page-notice">
         Some of the figures on this page are the league's own. In 2 games the play-by-play
         could not be proved against the official box score, so the lines involved publish
         the league's figures rather than publishing nothing.
         <a href="/styleguide">Which games, and why</a>.
     </p>
-
 </section>
 
 <section data-styleguide-identity>

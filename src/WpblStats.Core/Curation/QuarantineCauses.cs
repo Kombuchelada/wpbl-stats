@@ -61,6 +61,35 @@ public static class QuarantineCauses
             : Classify(reasons)?.Attribution ?? Attribution.Unattributed;
 
     /// <summary>
+    /// Whether a game's disagreement is one this site may still have to answer for: laid at
+    /// <see cref="Attribution.ThisSite"/>, or at nobody, which is the shape where whose
+    /// reading is wrong has not been worked out yet. False for a game with nothing
+    /// disagreeing at all, and false for the league's own defect.
+    ///
+    /// <para>
+    /// This is the quarantine switch's threshold and the investigation session's (#171).
+    /// Before ADR-0011 every disagreement held stat lines back, so every one of them was
+    /// worth an email within seconds and a session on Homelab. Now a defect in the league's
+    /// play-by-play costs a reader nothing — the lines it names publish the league's own
+    /// figures, and <c>/quarantine</c> explains why — so there is nothing for an
+    /// investigation to establish and nothing a commit here could fix. What is left is the
+    /// half that may be ours, and for the unattributed part of it working out which is
+    /// exactly what the session is for.
+    /// </para>
+    ///
+    /// <para>
+    /// Note-aware, unlike the archive gate's <see cref="AttributionOfShape"/>, and
+    /// deliberately: what a note can do here is stop an investigation into a question a
+    /// person has already answered, which is the opposite of unblocking a release on their
+    /// say-so. The switch names the game with <see cref="Explain"/>'s sentence beside it,
+    /// so both come from the same layer and the alert cannot blame the feed while the
+    /// reader is told this site misread the play.
+    /// </para>
+    /// </summary>
+    public static bool MayBeThisSites(string gameProviderId, IReadOnlyList<string> reasons) =>
+        reasons.Count > 0 && AttributionOf(gameProviderId, reasons) is not Attribution.TheFeed;
+
+    /// <summary>
     /// Whose reading one disagreement's shape attributes it to, on its own — no notes, no
     /// game. This is what the archive gate reads (ADR-0011): a shape it cannot place is
     /// <see cref="Attribution.Unattributed"/> and passes, because roughly half of real

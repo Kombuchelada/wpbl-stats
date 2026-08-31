@@ -1,10 +1,10 @@
 namespace WpblStats.Core.Domain;
 
 /// <summary>
-/// One player's season batting aggregate, recomputed in full from derived per-game
+/// One player's season batting aggregate, recomputed in full from published per-game
 /// lines after each ingest (the dataset is tiny; recomputation beats incremental
-/// bookkeeping). Quarantined games contribute nothing: they have no derived lines.
-/// Rate stats are computed, not stored.
+/// bookkeeping). Every final game she appeared in contributes, whichever record each of
+/// those lines came from (ADR-0011). Rate stats are computed, not stored.
 /// </summary>
 public class SeasonBattingLine
 {

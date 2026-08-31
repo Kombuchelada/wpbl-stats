@@ -163,11 +163,18 @@ public sealed class PageFreshnessHeaderTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// A quarantined game is one the site is waiting on a corrected snapshot for, so it is
-    /// not settled however final the league says it is.
+    /// A disagreement used to unsettle the game it was recorded against, on the grounds
+    /// that its numbers were being held back until a corrected snapshot arrived. Since
+    /// ADR-0011 nothing is held back: the lines it names publish the league's own figures,
+    /// which is the league's business finished and not this site's reading of it — and
+    /// settledness is a claim about the first (CONTEXT.md, "Settled").
+    ///
+    /// What can still move those figures is a change to this site's parser, and that is
+    /// true of every clean game too; it ships as a deploy, and a deploy can purge
+    /// (ADR-0007, decision four).
     /// </summary>
     [Fact]
-    public async Task AQuarantinedGameIsNotSettled()
+    public async Task AGameThatDisagreesIsStillSettled()
     {
         await using var site = await StartIngestedAsync(postgres);
         await site.ExecuteAsync(async db =>
@@ -176,7 +183,7 @@ public sealed class PageFreshnessHeaderTests(PostgresFixture postgres)
             game.QuarantineReasons = ["Boston's hits disagree: ours 8, theirs 9"];
         });
 
-        Assert.Equal(FreshnessTier.Live, await TierAsync(site, $"/games/{SettledGameId}"));
+        Assert.Equal(FreshnessTier.SettledThisSeason, await TierAsync(site, $"/games/{SettledGameId}"));
     }
 
     /// <summary>

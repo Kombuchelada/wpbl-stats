@@ -6,14 +6,16 @@ namespace WpblStats.Core.Derived;
 /// <summary>
 /// Proves a game's play-by-play-derived stat lines against the official boxscore
 /// totals. Any discrepancy — including anything the derivation itself could not
-/// interpret — means something in the game may not be published: it is withheld and
-/// listed for the operator instead. A wrong number never publishes silently.
+/// interpret — means a derived line is not proved, and an unproved line does not publish:
+/// the league's own figure publishes in its place (ADR-0011). A rebuilt number never
+/// publishes unproved.
 ///
 /// Every discrepancy is raised against a <see cref="Subject"/>, and that is what decides
-/// how much is withheld. One that names a player takes only her batting or her pitching
-/// for this game out; one that names the game — a clause the derivation could not read, a
+/// how many lines fall back. One that names a player takes only her batting or her pitching
+/// for this game; one that names the game — a clause the derivation could not read, a
 /// stat line with no id to key on, a team total that will not add up — means the narrative
-/// itself was not understood, and no line in the game is trustworthy (#80).
+/// itself was not understood, and no line in the game is trustworthy (#80), so the whole
+/// game publishes the league's.
 /// </summary>
 public static class Reconciliation
 {
@@ -24,7 +26,7 @@ public static class Reconciliation
 
         foreach (var team in new[] { payload.AwayTeam!, payload.HomeTeam! })
         {
-            // Nothing to key a withheld line on, so this one is about the whole game.
+            // Nothing to key a line on, so this one is about the whole game.
             foreach (var name in team.UnidentifiedPlayers)
                 discrepancies.Add(
                     Discrepancy.ForGame($"Boxscore player '{name}' carries a stat line but no id"));
@@ -86,10 +88,11 @@ public static class Reconciliation
 
         // Game-scoped for all that it names somebody: an orphan is a player the boxscore
         // does not list at all, so we have credited a game to someone who was not in it
-        // and every line around her is suspect. It is also undisclosable — a withheld
-        // line is found by the official line standing where a derived one should be, and
-        // an orphan has no official line — so withholding hers alone would be the silent
-        // hole this change exists to avoid.
+        // and every line around her is suspect. There is also nothing to fall back to for
+        // her — a fallback line is the official line standing where a derived one should
+        // be, and an orphan has no official line — so refusing hers alone would be the
+        // silent hole this change exists to avoid (ADR-0011: such a game can be blocking
+        // the release gate with every figure it publishes still proved).
         foreach (var orphan in derivedById.Values.Where(b => team.Players.All(p => p.PlayerId != b.PlayerProviderId)))
             discrepancies.Add(Discrepancy.ForGame(
                 $"{orphan.PlayerName} has derived batting stats but no boxscore entry"));
@@ -221,17 +224,17 @@ public sealed class ReconciliationReport
             if (Discrepancies.Any(d => d.IsGameScoped))
                 return null;
 
-            var withheld = Discrepancies
+            var unproved = Discrepancies
                 .Select(d => (d.PlayerProviderId, d.Family))
                 .ToHashSet();
 
             return new DerivedGame
             {
                 Batting = Derived.Batting
-                    .Where(b => !withheld.Contains((b.PlayerProviderId, StatFamily.Batting)))
+                    .Where(b => !unproved.Contains((b.PlayerProviderId, StatFamily.Batting)))
                     .ToList(),
                 Pitching = Derived.Pitching
-                    .Where(p => !withheld.Contains((p.PlayerProviderId, StatFamily.Pitching)))
+                    .Where(p => !unproved.Contains((p.PlayerProviderId, StatFamily.Pitching)))
                     .ToList(),
 
                 // Carried unchanged: both are properties of the whole game, and reaching

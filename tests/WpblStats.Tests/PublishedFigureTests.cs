@@ -164,13 +164,13 @@ public sealed class PublishedFigureTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// Nothing on the site says a line is being held back, because none is. This is the
-    /// state #170 puts the page-level notice into, and until it lands a page carrying the
-    /// league's figures says nothing about them — which is deliberate and is why the
-    /// assertion is here rather than left implicit (issue #167).
+    /// Nothing on the site says a line is being held back, because none is. The markup that
+    /// used to say it is gone with #171, and this is what stops it coming back: the page
+    /// notice (#170) is the site's whole disclosure, and a per-row or per-table marker
+    /// beside it would be the doubt ADR-0011 decided not to spend.
     /// </summary>
     [Fact]
-    public async Task AQuarantinedGame_LeavesNothingWithheldAnywhere()
+    public async Task AGameThatDisagrees_LeavesNothingMarkedAsHeldBack()
     {
         await using var site = await StartAsync(TeamHits);
 
@@ -318,25 +318,53 @@ public sealed class PublishedFigureTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// The module the old disclosure was built on finds nothing once every line publishes,
-    /// which is what makes every surface reading it go quiet at once rather than one at a
-    /// time. Read straight off <see cref="WithheldLines"/> rather than a page, because the
-    /// point is the subtraction and not any one thing rendered from it (issues #170, #171).
+    /// Nothing is withheld anywhere, stated as the subtraction the retired
+    /// <c>WithheldLines</c> module was: an official line saying she did something in a game
+    /// a season total counts, with no published line of the same family beside it. That
+    /// module found nothing once every line published, which is what let #171 delete it and
+    /// every surface built on it at once; this is the invariant it was measuring, kept
+    /// after it.
+    ///
+    /// <para>
+    /// The "did something" test here is the six counting stats the module used rather than
+    /// the twelve <c>PublishedLines</c> asks about, and deliberately: an assertion that
+    /// recomputed the production rule the way production computes it could never disagree
+    /// with it. Six is a subset of twelve, so anything this finds is a real hole.
+    /// </para>
     /// </summary>
     [Fact]
-    public async Task NothingIsWithheldAnywhere_OnceEveryLinePublishes()
+    public async Task NoOfficialAppearance_IsMissingFromThePublishedTables()
     {
         await using var site = await StartWithRematchAsync();
 
-        var withheld = await site.QueryAsync(async db =>
+        var missing = await site.QueryAsync(async db =>
         {
-            var seasonIds = await db.Games.AsNoTracking().Select(g => g.SeasonId).Distinct().ToListAsync();
-            var batting = await WithheldLines.ForSeasonsAsync(db, seasonIds, StatFamily.Batting);
-            var pitching = await WithheldLines.ForSeasonsAsync(db, seasonIds, StatFamily.Pitching);
-            return batting.Lines.Concat(pitching.Lines).ToList();
+            var counted = await db.Games.AsNoTracking().ToListAsync();
+            var countedIds = counted.Where(g => g.CountsTowardSeasonTotals).Select(g => g.Id).ToHashSet();
+
+            var batting = (await db.BattingLines.AsNoTracking().ToListAsync())
+                .Where(l => countedIds.Contains(l.GameId))
+                .Where(l => l.AtBats + l.Runs + l.Hits + l.RunsBattedIn + l.Walks + l.Strikeouts > 0)
+                .Select(l => (l.GameId, l.PlayerId, Family: StatFamily.Batting));
+
+            var pitching = (await db.PitchingLines.AsNoTracking().ToListAsync())
+                .Where(l => countedIds.Contains(l.GameId))
+                .Where(l => Innings.ToOuts(l.InningsPitched)
+                    + l.Hits + l.Runs + l.EarnedRuns + l.Walks + l.Strikeouts > 0)
+                .Select(l => (l.GameId, l.PlayerId, Family: StatFamily.Pitching));
+
+            var published = (await db.PublishedBattingLines.AsNoTracking()
+                    .Select(l => new { l.GameId, l.PlayerId }).ToListAsync())
+                .Select(l => (l.GameId, l.PlayerId, Family: StatFamily.Batting))
+                .Concat((await db.PublishedPitchingLines.AsNoTracking()
+                        .Select(l => new { l.GameId, l.PlayerId }).ToListAsync())
+                    .Select(l => (l.GameId, l.PlayerId, Family: StatFamily.Pitching)))
+                .ToHashSet();
+
+            return batting.Concat(pitching).Where(line => !published.Contains(line)).ToList();
         });
 
-        Assert.Empty(withheld);
+        Assert.Empty(missing);
     }
 
     /// <summary>

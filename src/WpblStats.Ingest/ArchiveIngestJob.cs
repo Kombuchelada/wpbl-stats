@@ -171,17 +171,24 @@ public sealed class ArchiveIngestJob(
     }
 
     /// <summary>
-    /// Re-runs boxscore ingest over the snapshot each quarantined game is holding, once per
+    /// Re-runs boxscore ingest over the snapshot each disagreeing game is holding, once per
     /// process start. A deployed derivation or parser fix changes what those bytes reduce
     /// to, and nothing else would notice: the snapshot is ledgered, so no poll re-reads it,
-    /// and the game sits quarantined with its lines withheld until the provider happens to
-    /// publish another one (issue #72). Quarantined games are a naturally tiny set, so this
-    /// costs a handful of reads on a start that has nothing to fix.
+    /// and the game would go on disagreeing until the provider happened to publish another
+    /// one (issue #72). Such games are a naturally tiny set, so this costs a handful of
+    /// reads on a start that has nothing to fix.
+    /// <para>
+    /// Since ADR-0011 this is the only route by which a published line changes its source:
+    /// a fix deployed here re-derives the game and the lines that now prove flip from the
+    /// league's figures back to this site's. That is a deploy, which is the one moment
+    /// ADR-0007 leaves a cache purge available — see <c>Settlement.IsSettled</c>, which no
+    /// longer treats a disagreeing game as unsettled.
+    /// </para>
     /// </summary>
     /// <remarks>
     /// Deliberately no quarantine switch: this runs before the drain, where the same
-    /// reasoning that gates <see cref="_caughtUp"/> applies — the sync afterwards states
-    /// what is quarantined once, rather than mailing per game as they are re-derived.
+    /// reasoning that gates <see cref="_caughtUp"/> applies — the sync afterwards states the
+    /// whole condition once, rather than mailing per game as they are re-derived.
     /// </remarks>
     private async Task RederiveQuarantinedGamesAsync(CancellationToken cancellationToken)
     {
@@ -204,7 +211,7 @@ public sealed class ArchiveIngestJob(
                 // Loud but non-fatal, like every other per-snapshot failure here: a game
                 // whose snapshot has been swept out of the Archive, or a payload the new
                 // code chokes on, must not cost the poll loop. Nothing is retried — the
-                // game stays quarantined, which is where it already was.
+                // game goes on disagreeing, which is where it already was.
                 logger.LogError(ex, "Could not re-derive quarantined game {GameId} from {Key}", game.ProviderId, game.Key);
                 continue;
             }

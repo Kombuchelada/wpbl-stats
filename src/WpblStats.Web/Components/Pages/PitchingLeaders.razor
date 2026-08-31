@@ -31,7 +31,7 @@
 <LeagueFiguresNotice Games="_leagueFigures" />
 
 <StatTable Label="Pitching leaders">
-    <table class="pitching" data-leaderboard="pitching" aria-describedby="@(PlayersShort > 0 || _playersAbsent > 0 ? "pitching-leaderboard-withheld" : null)">
+    <table class="pitching" data-leaderboard="pitching">
         <thead>
             <tr>
                 @foreach (var column in Columns)
@@ -46,14 +46,9 @@
         <tbody>
             @foreach (var row in _rows)
             {
-                var shortBy = _withheld.ForPlayer(row.PlayerId);
                 <tr data-leaderboard-player-id="@row.Player!.ProviderId">
                     <th scope="row">
                         <a href="/players/@row.Player!.ProviderId">@Display.PlayerLabel(row.Player!)</a>
-                        @if (shortBy.Count > 0)
-                        {
-                            <WithheldRowMarker Games="shortBy" Subject="@Display.PlayerLabel(row.Player!)" />
-                        }
                     </th>
                     @foreach (var column in Columns.Skip(1))
                     {
@@ -64,9 +59,6 @@
         </tbody>
     </table>
 </StatTable>
-
-<LeaderboardWithheldNote Id="pitching-leaderboard-withheld" PlayersShort="PlayersShort" PlayersAbsent="_playersAbsent"
-                         Games="WithheldLine.Games(_withheld.Lines)" />
 
 <StatLegend Keys="LegendKeys" />
 
@@ -105,29 +97,11 @@
     private IReadOnlyList<SeasonPitchingLine> _rows = [];
 
     /// <summary>
-    /// Every pitching line the site could not prove, across the seasons this board renders
-    /// (#81). The pitching counterpart of the batting board's, and the hole is wider here:
-    /// a season pitching total is a handful of starts, so one withheld game is a large
-    /// fraction of a row.
-    /// </summary>
-    private WithheldSeason _withheld = WithheldSeason.None(StatFamily.Pitching);
-
-    /// <summary>
     /// The games behind this board whose pitching lines are the league's own, for the one
     /// notice the page carries (ADR-0011). Scoped to this family: the other board's
     /// fallbacks are not a claim about any figure here.
     /// </summary>
     private IReadOnlyList<Game> _leagueFigures = [];
-
-    /// <summary>
-    /// Pitchers with a withheld line and no season line at all, so no row here can carry
-    /// the disclosure. Counted before qualification filters the board — a pitcher kept off
-    /// by the innings threshold is a different thing, and her threshold already discounts
-    /// the games we withheld from her (#82).
-    /// </summary>
-    private int _playersAbsent;
-
-    private int PlayersShort => _rows.Count(row => _withheld.ForPlayer(row.PlayerId).Count > 0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -144,18 +118,17 @@
             .Include(l => l.Team)
             .ToListAsync();
 
-        _withheld = await WithheldLines.ForSeasonsAsync(
-            Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Pitching);
-
         _leagueFigures = await LeagueFigures.BehindSeasonsAsync(
             Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Pitching);
 
-        _playersAbsent = _withheld.PlayerIds.Except(lines.Select(l => l.PlayerId)).Count();
-
         if (!ShowAll)
         {
-            var qualifying = QualifyingGames.From(await TeamGames.CountAsync(Db), _withheld);
-            lines = lines.Where(qualifying.Qualifies).ToList();
+            // The batting board's note applies here too: one bar, her team's completed
+            // games, with nothing subtracted from it since #171.
+            var teamGames = await TeamGames.CountAsync(Db);
+            lines = lines
+                .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)))
+                .ToList();
         }
 
         _rows = Leaderboards.Sort(lines, _sort, _descending, r => Display.PlayerLabel(r.Player!));

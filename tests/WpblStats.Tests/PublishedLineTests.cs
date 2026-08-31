@@ -75,7 +75,7 @@ public sealed class PublishedLineTests(PostgresFixture postgres)
     /// other line in the game is still derived.
     /// </summary>
     [Fact]
-    public void WithheldLine_PublishesTheLeaguesFiguresForThatLineAlone()
+    public void AnUnprovedLine_PublishesTheLeaguesFiguresForThatLineAlone()
     {
         var published = Choose(GianelloniHits);
 
@@ -180,7 +180,7 @@ public sealed class PublishedLineTests(PostgresFixture postgres)
     /// league's figure for it, and the rest of the game is untouched.
     /// </summary>
     [Fact]
-    public async Task Ingest_PublishesTheLeaguesFigureForAWithheldLine()
+    public async Task Ingest_PublishesTheLeaguesFigureForAnUnprovedLine()
     {
         await using var site = await StartAsync(GianelloniHits);
 

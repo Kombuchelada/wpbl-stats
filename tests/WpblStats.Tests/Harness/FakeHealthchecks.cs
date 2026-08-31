@@ -101,13 +101,21 @@ public sealed class FakeHealthchecks : IAsyncDisposable
             _pings.Add(new RecordedPing(type, body));
     }
 
-    /// <summary>A <c>/fail</c> ping whose body names games, in the switch's own format.</summary>
+    /// <summary>
+    /// A <c>/fail</c> ping whose body names games, in the switch's own format — kept in
+    /// step with <c>QuarantineSwitch.Body</c> by hand, because what the poller parses is
+    /// the body and not the class. The parsing rests on one thing: a game's line is the
+    /// only one carrying <c>" — "</c>.
+    /// </summary>
     public void Fail(params (string GameId, string Cause)[] games)
     {
         var lines = games.Select(g => $"{g.GameId} — {g.Cause} https://wpblstats.com/games/{g.GameId}");
-        var count = games.Length == 1 ? "1 game is" : $"{games.Length} games are";
+        var count = games.Length == 1 ? "1 game disagrees" : $"{games.Length} games disagree";
         Ping("fail", $"""
-                      {count} holding stat lines back from season totals and leaderboards:
+                      {count} with the official box score for a reason that may be this site's
+                      reading rather than the league's. The lines involved publish the league's own
+                      figures meanwhile, so nothing is missing from the site; what is open is
+                      whether this site misread the play-by-play:
 
                       {string.Join("\n", lines)}
 
@@ -116,13 +124,17 @@ public sealed class FakeHealthchecks : IAsyncDisposable
     }
 
     /// <summary>The green ping a game reconciling sends.</summary>
-    public void Clear() => Ping("success", "No quarantined games.");
+    public void Clear() => Ping("success", "No game disagrees for a reason that may be this site's.");
 
-    /// <summary>The green half of a re-arm, which resolves nothing and says so.</summary>
+    /// <summary>
+    /// The green half of a re-arm, which resolves nothing and says so. Its first six words
+    /// are what the poller matches on, so they are the one part of this that is a protocol.
+    /// </summary>
     public void ReArm(int count) => Ping(
         "success",
-        $"Clearing to report a new quarantine — {count} games are now holding stat lines back, " +
-        "and the alert that follows this one names them. Nothing has been resolved.");
+        $"Clearing to report a new quarantine — {count} games now disagree for a reason that " +
+        "may be this site's, and the alert that follows this one names them. Nothing has been " +
+        "resolved.");
 
     public static async Task<FakeHealthchecks> StartAsync()
     {

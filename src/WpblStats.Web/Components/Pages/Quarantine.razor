@@ -5,17 +5,17 @@
 @using WpblStats.Data
 @inject WpblDbContext Db
 
-@* The URL is unchanged, and that is a decision rather than an omission (#170, #88).
+@* The URL is unchanged, and that is a decision rather than an omission (#170, #88, #171).
    Nothing on this site purges (ADR-0007), so a 301 is indefinite in every client that saw
-   it and no server-side change retracts one — which makes a permanent redirect issued from
-   a decision still in motion the exact trap #88 records. This page's vocabulary is still
-   moving: issue #171 retires the quarantine *state* and rewrites CONTEXT.md's entry for the
-   word, so a rename today would be the first of two. There is also nothing to protect by
-   redirecting: /quarantine is excluded from /sitemap.xml and carries no ranking signal, so
-   the only cost of keeping it is that the path is named after a state the page no longer
-   describes. Deep links to it — /quarantine#<game id>, built in the one shared helper in
-   Display — keep working through the rename that eventually happens, because the section
-   ids are the game's provider id and not the page's name. *@
+   it and no server-side change retracts one — which makes a permanent redirect the exact
+   trap #88 records. The vocabulary has now settled: CONTEXT.md's entry for the word says
+   that *quarantine* names the machinery around a disagreement and no state a game can be
+   in, and the code, this URL and the healthchecks switch keep it on those terms. There is
+   nothing to protect by redirecting either — /quarantine is excluded from /sitemap.xml and
+   carries no ranking signal — so the only cost of keeping it is a path named after the
+   answer the site used to give. Deep links to it — /quarantine#<game id>, built in the one
+   shared helper in Display — would survive a rename regardless, because the section ids are
+   the game's provider id and not the page's name. *@
 
 <PageTitle>Where the figures are the league's — WPBL stats</PageTitle>
 <PageMetadata Title="Where the figures are the league's"

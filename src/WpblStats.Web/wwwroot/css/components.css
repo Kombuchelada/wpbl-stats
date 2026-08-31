@@ -250,62 +250,19 @@
     }
 
     /* The page-level disclosure that some figures here are the league's own (ADR-0011).
-       Not the credit-line weight of .withheld-note below: that one qualifies the table it
-       sits under and is met after the number, while this is met before every number on the
-       page and is the contract the site offers in place of having proved them. So it takes
-       body size on a raised surface, with the accent rule down its leading edge that is the
-       one interactive colour this site spends. Prose measure like every other running
-       sentence, and no negative pull — nothing above it is a scrolling table. */
+       The site's only disclosure now (#171), and it is met before every number on the page
+       rather than under one table, because it is the contract the site offers in place of
+       having proved them. So it takes body size on a raised surface, with the accent rule
+       down its leading edge that is the one interactive colour this site spends — not the
+       credit-line weight the per-table notes it replaced were set in. Prose measure like
+       every other running sentence, and no negative pull: nothing above it is a scrolling
+       table. */
     .page-notice {
         background: var(--surface-alt);
         border-inline-start: var(--space-3xs) solid var(--accent);
         margin-block: var(--space-md);
         max-inline-size: var(--measure-prose);
         padding: var(--space-xs) var(--space-sm);
-    }
-
-    /* What a table is short, said under the table it is short on (CONTEXT.md,
-       "Withheld line"). Meta about the numbers rather than one of them, so it reads
-       at the credit line's weight — the data above stays the loudest thing on the
-       page even when it is incomplete. */
-    .withheld-note {
-        color: var(--text-muted);
-        font-size: var(--text-sm);
-        margin-block-start: calc(var(--space-xs) * -1);
-        max-inline-size: var(--measure-prose);
-    }
-
-    /* The pull above closes the gap a scrolling table wrapper leaves under itself, so a
-       caveat sits with the table it is about. Under the leaders strip there is no such
-       gap — the tiles end where the grid ends — and the same negative margin lifts the
-       note onto the bottom row of cards. It gets an ordinary gap instead. */
-    .leaders-strip .withheld-note {
-        margin-block-start: var(--space-sm);
-    }
-
-    /* The same disclosure where there is no room for a sentence: on a leaderboard row, a
-       leaders-strip tile, or a game log's placeholder. It has to be findable beside the
-       number it qualifies without competing with it, so it reads at the note's size and
-       keeps its link colour — it is the way to the explanation, not a warning sign.
-
-       On a strip tile the marker is a flex item on its own line, which is where this size
-       is the right one. */
-    .withheld-marker {
-        font-size: var(--text-sm);
-        white-space: nowrap;
-    }
-
-    /* In a table it is neither of those things. It trails a name on the same line, where
-       --text-sm is larger than the agate the cell is set in — a caveat printed bigger
-       than the figure it qualifies reads as the louder of the two, which is backwards.
-       It takes the cell's size and is told apart by its link colour instead.
-
-       The margin is structural, not taste: Razor drops whitespace between two elements,
-       so the marker renders hard against the last letter of the name unless the gap is
-       in the stylesheet. */
-    :is(td, th) .withheld-marker {
-        font-size: inherit;
-        margin-inline-start: var(--space-xs);
     }
 
     /* The score, above the box score that explains it. This is the one number on the

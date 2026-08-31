@@ -43,42 +43,9 @@
                         <small data-leader-team="@leader.Team.ProviderId">@Display.TeamLabel(leader.Team)</small>
                     }
                     <span>@leader.Value</span>
-                    @if (leader.Withheld.Count > 0)
-                    {
-                        <WithheldRowMarker Games="leader.Withheld" Subject="@Display.PlayerLabel(leader.Player)" />
-                    }
                 </li>
             }
         </ul>
-
-        @* The strip claims six league leads, and a lead is a claim about every player's
-           total rather than only about the six shown — so the disclosure is about the
-           whole set the six were picked from, not just the marked tiles (#81). *@
-        @if (_playersShort > 0 || _playersAbsent > 0)
-        {
-            <p class="withheld-note" data-leaders-withheld="@_playersShort" data-leaders-absent="@_playersAbsent">
-                @if (_playersShort > 0)
-                {
-                    <text>
-                        @Display.PlayersLeading(_playersShort) @(_playersShort == 1 ? "has a season total" : "have season totals")
-                        built from fewer games than the league has played — marked here
-                        @(_playersShort == 1 ? "if she leads" : "where one of them leads"). Who leads
-                        would change if those games reconcile.
-                    </text>
-                }
-                @if (_playersAbsent > 0)
-                {
-                    @* Counted apart from the short ones because the sentence above would be
-                       false of her: a player whose every line in a family is withheld has no
-                       season total at all, so she cannot lead anything and cannot be marked. *@
-                    <text>
-                        @Display.PlayersLeading(_playersAbsent) @(_playersAbsent == 1 ? "has no season total" : "have no season totals")
-                        to be ranked by at all.
-                    </text>
-                }
-                <a href="@Display.QuarantineHref(_withheldGames)" data-enhance-nav="false">What could not be proved</a>.
-            </p>
-        }
     </section>
 }
 
@@ -154,22 +121,6 @@
     private IReadOnlyList<Leader> _leaders = [];
 
     /// <summary>
-    /// Players whose season total in either family excludes at least one game — the size
-    /// of the doubt over the strip, whether or not one of them is currently on it.
-    /// </summary>
-    private int _playersShort;
-
-    /// <summary>
-    /// Players with no season total in a family at all, because every line of theirs in it
-    /// is withheld. They can lead nothing and be marked nowhere, so the count is the only
-    /// place they appear.
-    /// </summary>
-    private int _playersAbsent;
-
-    /// <summary>Every game behind the two counts, so a single one deep-links to its explanation.</summary>
-    private IReadOnlyList<Game> _withheldGames = [];
-
-    /// <summary>
     /// The games behind the leaders strip whose lines are the league's own — both families,
     /// because the strip claims a lead in each (ADR-0011).
     /// </summary>
@@ -184,8 +135,7 @@
     /// navigation is; a season line always has a team.
     /// </param>
     private sealed record Leader(
-        string Key, string Label, string BoardHref, Player Player, Team? Team, string Value, string Family,
-        IReadOnlyList<Game> Withheld);
+        string Key, string Label, string BoardHref, Player Player, Team? Team, string Value, string Family);
 
     protected override async Task OnInitializedAsync()
     {
@@ -229,51 +179,36 @@
         var pitching = await Db.SeasonPitchingLines.AsNoTracking()
             .Include(l => l.Player).Include(l => l.Team).ToListAsync();
 
-        // The lines behind every tile, so a leader whose own total is short says so and the
-        // strip can say how many players are in that state at all (#81). Loaded before the
-        // rate-stat tiles are filtered, because they are half of the threshold too (#82).
+        // One bar per family, her team's completed games, with nothing subtracted from it
+        // since #171 — the rate-stat tiles rank the same qualified set the boards do.
+        var qualifiedBatting = batting.Where(l => Qualification.BatterQualifies(
+            l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)));
+        var qualifiedPitching = pitching.Where(l => Qualification.PitcherQualifies(
+            l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
+
         var seasonIds = batting.Select(l => l.SeasonId).Concat(pitching.Select(l => l.SeasonId)).Distinct().ToList();
-        var battingWithheld = await WithheldLines.ForSeasonsAsync(Db, seasonIds, StatFamily.Batting);
-        var pitchingWithheld = await WithheldLines.ForSeasonsAsync(Db, seasonIds, StatFamily.Pitching);
-
-        var battingQualifying = QualifyingGames.From(teamGames, battingWithheld);
-        var pitchingQualifying = QualifyingGames.From(teamGames, pitchingWithheld);
-        var qualifiedBatting = batting.Where(battingQualifying.Qualifies);
-        var qualifiedPitching = pitching.Where(pitchingQualifying.Qualifies);
-
-        // Short and absent are counted separately because only one of the two sentences
-        // under the strip is true of each: a player is short when she still has a total to
-        // be ranked by, and absent when the family was withheld from her entirely.
-        var shortIds = battingWithheld.PlayerIds.Intersect(batting.Select(l => l.PlayerId))
-            .Union(pitchingWithheld.PlayerIds.Intersect(pitching.Select(l => l.PlayerId)));
-        var absentIds = battingWithheld.PlayerIds.Except(batting.Select(l => l.PlayerId))
-            .Union(pitchingWithheld.PlayerIds.Except(pitching.Select(l => l.PlayerId)));
-        _playersShort = shortIds.Count();
-        _playersAbsent = absentIds.Count();
-        _withheldGames = WithheldLine.Games([.. battingWithheld.Lines, .. pitchingWithheld.Lines]);
         _leagueFigures = await LeagueFigures.BehindSeasonsAsync(Db, seasonIds);
 
         var leaders = new List<Leader>();
         Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!, l => l.Team,
-            l => l.BattingAverage, descending: true, l => Display.Rate3(l.BattingAverage), battingWithheld);
+            l => l.BattingAverage, descending: true, l => Display.Rate3(l.BattingAverage));
         Add(leaders, "batting", "hr", "HR", "/leaders/batting?sort=hr&dir=desc", batting, l => l.Player!, l => l.Team,
-            l => l.HomeRuns, descending: true, l => l.HomeRuns.ToString(), battingWithheld);
+            l => l.HomeRuns, descending: true, l => l.HomeRuns.ToString());
         Add(leaders, "batting", "rbi", "RBI", "/leaders/batting?sort=rbi&dir=desc", batting, l => l.Player!, l => l.Team,
-            l => l.RunsBattedIn, descending: true, l => l.RunsBattedIn.ToString(), battingWithheld);
+            l => l.RunsBattedIn, descending: true, l => l.RunsBattedIn.ToString());
         Add(leaders, "batting", "sb", "SB", "/leaders/batting?sort=sb&dir=desc", batting, l => l.Player!, l => l.Team,
-            l => l.StolenBases, descending: true, l => l.StolenBases.ToString(), battingWithheld);
+            l => l.StolenBases, descending: true, l => l.StolenBases.ToString());
         Add(leaders, "pitching", "era", "ERA", "/leaders/pitching?sort=era&dir=asc", qualifiedPitching, l => l.Player!, l => l.Team,
-            l => l.EarnedRunAverage, descending: false, l => Display.Fixed2(l.EarnedRunAverage), pitchingWithheld);
+            l => l.EarnedRunAverage, descending: false, l => Display.Fixed2(l.EarnedRunAverage));
         Add(leaders, "pitching", "so", "SO", "/leaders/pitching?sort=so&dir=desc", pitching, l => l.Player!, l => l.Team,
-            l => l.Strikeouts, descending: true, l => l.Strikeouts.ToString(), pitchingWithheld);
+            l => l.Strikeouts, descending: true, l => l.Strikeouts.ToString());
         return leaders;
     }
 
     private static void Add<TLine>(
         List<Leader> leaders, string family, string key, string label, string boardHref,
         IEnumerable<TLine> lines, Func<TLine, Player> player, Func<TLine, Team?> team,
-        Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format,
-        WithheldSeason withheld)
+        Func<TLine, IComparable?> value, bool descending, Func<TLine, string> format)
     {
         var column = new LeaderboardColumn<TLine>(key, label, descending, value, format);
         var top = Leaderboards
@@ -281,8 +216,7 @@
             .FirstOrDefault();
         if (top is not null)
             leaders.Add(new Leader(
-                key, label, boardHref, player(top), team(top), format(top), family,
-                withheld.ForPlayer(player(top).Id)));
+                key, label, boardHref, player(top), team(top), format(top), family));
     }
 
     // Allowlist rather than "anything but Not Started" — an unrecognized pre-game status

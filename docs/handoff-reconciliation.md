@@ -1,5 +1,15 @@
 # Handoff: the reconciliation process
 
+> **Superseded 2026-08-31 by ADR-0011 and issue #171. Historical record; do not learn the
+> vocabulary from it.** Everything below describes the site as it was when a disagreement
+> withheld stat lines and held a game out of season totals. It no longer does: the lines a
+> disagreement names publish the league's own figures, nothing is held back, and CONTEXT.md
+> no longer carries the **Quarantine** or **Withheld line** entries this document is built
+> on — see **Line source** and **Attribution** instead. What is still worth reading here is
+> the audit method in §9 and the psql recipes in §8. Its own header has asked for its
+> deletion since #79 closed; that is still the right end for it, and this note is the
+> cheaper half of it.
+
 Written 2026-08-09, audited against production the same afternoon (§9). A working document
 for picking this up with no prior context — delete it once #79 is closed and its contents
 have landed in the permanent docs.

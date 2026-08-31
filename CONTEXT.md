@@ -37,44 +37,54 @@ _Avoid_: import, sync, load, ETL
 **Reconciliation**:
 Proving a game's derived lines against the official boxscore totals for the same game.
 The two must agree exactly; anything the derivation could not interpret counts as a
-disagreement. It is a proof, not a repair — it never adjusts a number, it only decides
-whether the numbers may be published. Note the collision with **Reconciliation watch**
-above, which is the provider's word for something else entirely: their late delivery of
-TrackMan measurements. One is our check, the other is their burst.
+disagreement. It is a proof, not a repair — it never adjusts a number, and since ADR-0011
+it does not decide whether a number reaches a reader either: what it decides is a line's
+**Line source**, and what it reports is an **Attribution**. Note the collision with
+**Reconciliation watch** above, which is the provider's word for something else entirely:
+their late delivery of TrackMan measurements. One is our check, the other is their burst.
 _Avoid_: validation, verification, checksum
 
-**Quarantine**:
-What happens to a game whose Reconciliation disagreement names no player — a clause the
-derivation could not read, a stat line with no id to key on, a team total that will not
-add up. The narrative itself was not understood, so no line in the game is trustworthy:
-every one of them is withheld and the game is held out of season totals and leaderboards
-until a later Snapshot reconciles. It is the game-scoped case, not the only one — a
-disagreement that names a player costs only her line (see **Withheld line**) and the rest
-of the game publishes. A quarantined game is not hidden: its boxscore still serves the
-provider's official numbers, and the disagreement is listed for anyone to read. It is a
-statement about our confidence, not about the game: the site would rather say nothing
-than say something wrong.
-_Avoid_: rejected, invalid, failed, excluded (a game is quarantined; its lines are
-withheld)
+**Line source**:
+Which of the two records in a game's boxscore **Snapshot** a published stat line's figures
+came from: this site's derivation off the play-by-play, where **Reconciliation** proved it
+against the official totals, or the league's own line beside it, where it could not
+(ADR-0011). The atom is one player's batting or pitching in one game, so the same player
+can publish a derived batting line and the league's pitching line out of one game, and
+every line has one — which is what makes this the entry that replaced the two the glossary
+carried for a line that published nothing. It is a fact about where a figure came from and
+not about how good it is: the league's figure is the number the league itself publishes,
+and the site's claim about it is made once per page rather than once per figure. It is not
+**Provenance**, which is the other axis — provenance names the captured response, and this
+names which of the two records inside it won. A **Fielding line** has no line source:
+fielding is taken and never derived, so there was only ever one record for it.
+_Avoid_: fallback, unproved, withheld or quarantined (the states this replaced), official
+(both records reach a reader — say _the league's_), provenance
 
-**Withheld line**:
-A derived stat line Reconciliation could not prove, so it is not published. The atom is one
-player's batting or pitching in one game — a player's batting may be published while her
-pitching is withheld. A withheld line is not absent data: the official line for it exists
-and the game's boxscore still serves it. What is withheld is our own reconstruction, and
-the site says so wherever a total is short because of one.
-_Avoid_: dropped, suppressed, hidden, missing
+**Attribution**:
+Whose reading a disagreement is laid at: this site's, the feed's, or nobody's. It is
+decided from the shape of the discrepancy, so roughly half of real disagreements are
+attributed to nobody — a bare `derived 9, boxscore 6` says only that the two differ. What
+publishes does not depend on it (see **Line source**); what depends on it is who is told
+and what is stopped. This site's own reading blocks a release and opens an investigation;
+nobody's is reported by the nightly sweep and blocks nothing; the feed's is explained to a
+reader and is nobody's to fix (ADR-0011). Note the near-collision with **Reattribution**
+below: this is whose reading a disagreement is laid at, that is whose plate appearance a
+play was. Note too that the code, the `/quarantine` URL and the healthchecks switch still
+say *quarantine* — that word now names the machinery around a disagreement and no state a
+game can be in, because no game is held out of anything.
+_Avoid_: fault, blame, quarantine (that is the machinery's name, not a state), severity
 
 **Reattribution**:
 A plate appearance the official box score credits to a different player than the
 play-by-play named, moved to the player the box score names. It happens where the feed goes
 on naming a batter who was substituted out of her spot (caveat 47), and only where a team's
 disagreement is exactly a swap between two players a substitution row of the same game links
-— any residue and the game is quarantined instead. Nothing about the play changes and no
-figure is invented: what the box score supplies is the name on events that are still every
-one of them derived from the narrative. It is the one place the site's stat lines do not
-follow the play-by-play, so the game's own page says so (ADR-0010). Not a **Correction**,
-which supplies a value we could not derive and is still #78's.
+— any residue and the game's lines publish from the league instead. Nothing about the play
+changes and no figure is invented: what the box score supplies is the name on events that
+are still every one of them derived from the narrative. It is the one place the site's stat
+lines do not follow the play-by-play, so the game's own page says so (ADR-0010). It is not
+a correction, which would be a figure supplied by hand that neither record holds: nothing
+does that, and #78 was closed by rewording the promise rather than by building it.
 _Avoid_: correction, fix, override (the box score decides a name, not a number)
 
 **Superseded entry**:
@@ -129,7 +139,7 @@ _Avoid_: detail page, profile page
 **Stat family**:
 One of the two halves every *derived* stat on the site belongs to — batting or pitching.
 The axis is permanent: two leaderboards, two kinds of derived line, two family hues, and
-the atom a **Withheld line** is measured in. It is not a shelf for every kind of statistic:
+the atom a **Line source** is decided for. It is not a shelf for every kind of statistic:
 a **Fielding line** is a third kind of stat and deliberately not a third family, because
 every one of those five things is a consequence of deriving a number, and fielding is
 taken. A page may therefore show three sections while the axis still has two ends.
@@ -141,18 +151,19 @@ assists, errors, and the four the provider sends only when they happen. It is **
 derived**: the play narratives name a fielder loosely and often not at all, so a putout
 cannot be rebuilt from them, which makes it the second thing on the site that is taken
 rather than rebuilt (see **Standings**). Everything else about it follows from that.
-There is nothing for **Reconciliation** to prove, so no fielding line is ever a **Withheld
-line**; a **Quarantine** does not reach it, because what quarantine doubts is our own
-reconstruction and this is not one; and it is not a **Stat family**, so it has no
-leaderboard and no **Family hue**.
+There is nothing for **Reconciliation** to prove, so a fielding line has no **Line
+source** — there is one record for it and it is the league's, in every game, which is why
+that is said once on `/about` rather than counted into any page's notice. It is not a
+**Stat family** either, so it has no leaderboard and no **Family hue**.
 _Avoid_: defence, defensive stats, third family, derived fielding
 
 **Qualified player**:
 A player with enough playing time to be ranked on a rate-stat leaderboard — 3.1 plate
-appearances or 1 inning per game she is **measured against**. That count is her team's
-completed games less the games the site withheld her line of that family from, so two
-players on one team can face different bars. Deliberate: a game she sat out is hers and
-still counts, a game we could not prove is ours and does not. See **Withheld line**.
+appearances or 1 inning for every game her team has completed. A game she sat out counts
+against her: the bar measures opportunity, and she had it. It counted differently until
+ADR-0011, when a game the site could not prove came off her denominator because it had
+taken her numerator with it; every game now publishes a line of one **Line source** or the
+other, so one team's players face one bar again.
 _Avoid_: eligible, ranked, active
 
 **Standings**:
@@ -300,4 +311,12 @@ the number is, so a column carrying it is marked `[Provenance]` and excluded fro
 version's change check: capture stamps a fresh key every poll, and counting that as a
 change advanced the version — and flushed every cached page — once a minute whether or not
 the league was playing (#94, ADR-0007).
-_Avoid_: source, lineage, audit trail
+
+There is a second axis, and it is deliberately not this one. A boxscore Snapshot holds two
+records of the same stat line — the play-by-play the site derives from and the league's own
+box score — so "which captured response produced this number" and "which of the two records
+inside it" are different questions with different answers. The second is a **Line source**,
+it is stored per row rather than per game, and it is disclosed to a reader while provenance
+is not. Neither axis has room for a figure a person supplied: nothing on this site is one,
+and #78 was closed by rewording the promise of one rather than by building it.
+_Avoid_: source (that is a **Line source**, the other axis), lineage, audit trail

@@ -17,9 +17,9 @@ public static class SupersededBoxscoreRedirect
     /// Permanent rather than a 404, because these URLs have been in the sitemap since the
     /// season began and have accumulated ranking signal that belongs to the game a reader
     /// was looking for (issue #21); a 200 on an empty page is the bug this fixes. There is
-    /// no explanatory page in between: unlike a withheld line there is no number in doubt to
-    /// explain, so the disclosure is the provider-quirk registry and the reader just wants
-    /// the box score.
+    /// no explanatory page in between: unlike a line published from the league's own figures
+    /// there is no number here to say anything about, so the disclosure is the provider-quirk
+    /// registry and the reader just wants the box score.
     /// <para>
     /// Middleware rather than something the page does, because Blazor's static SSR answers
     /// <c>NavigationManager</c> with a 302 — the temporary one, which asks a crawler to keep

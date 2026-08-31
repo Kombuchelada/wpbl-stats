@@ -3,14 +3,21 @@
 # quarantine-watch: turn a new quarantine into a Claude Code session on Homelab
 #
 # WHY THIS EXISTS
-#   A quarantined game is a game whose stat lines are being held back from every
-#   season total and leaderboard, and roughly half of them turn out to be this
-#   site's own parser defects rather than bad upstream data (issue #105). The
-#   quarantine switch already says so within seconds — but into an inbox, which
-#   is where the finding then sits until somebody sits down at the repo. This
-#   closes that gap: the same event opens a session that has the repo, the local
-#   Archive and `gh`, and is told to investigate, file what it finds, and push a
-#   notification to the phone.
+#   A game the switch names is one that disagrees with the official box score for
+#   a reason that may be this site's — its own reading, or nobody's yet — and
+#   roughly half of those turn out to be this site's parser rather than bad
+#   upstream data (issue #105). The quarantine switch already says so within
+#   seconds — but into an inbox, which is where the finding then sits until
+#   somebody sits down at the repo. This closes that gap: the same event opens a
+#   session that has the repo, the local Archive and `gh`, and is told to
+#   investigate, file what it finds, and push a notification to the phone.
+#
+#   Nothing is held back while it does. Since ADR-0011 the lines a disagreement
+#   names publish the league's own figures, so what the session is racing is a
+#   possible parser bug and a blocked release, not a hole in the site. That is
+#   also why the switch has stopped naming the games whose defect is the feed's
+#   (issue #171): there is nothing there for a session to establish and nothing
+#   a commit here would fix, and /quarantine already explains them to a reader.
 #
 # NO AI IN THE POLLING PATH — DO NOT "SIMPLIFY" THAT AWAY
 #   Everything in this file is deterministic shell run by a systemd user timer.
@@ -34,8 +41,8 @@
 #   deploy/MONITORING.md already documents for auditing the checks.
 #
 # WHAT COUNTS AS NEW, AND WHY IT IS THE CURRENT SET RATHER THAN THE HISTORY
-#   Each ping body states the *whole* set of games holding lines back, so this
-#   reads the latest ping, diffs the set against the last one it saw, and acts
+#   Each ping body states the *whole* set of games the switch is red about, so
+#   this reads the latest ping, diffs the set against the last one it saw, and acts
 #   only on games that have appeared. Consequences worth stating out loud:
 #
 #     - A game that stays quarantined across polls is investigated once, not
@@ -251,13 +258,13 @@ parse_body() {
 prompt_for() {
     local subject="$1" findings="$2"
     cat <<PROMPT
-$subject on wpblstats.com, so its stat lines are being held back from every season total and leaderboard.
+$subject on wpblstats.com. Nothing is missing from the site because of it: since ADR-0011 the lines a disagreement names publish the league's own figures rather than publishing nothing, and /quarantine lists the game and explains it. What is open is whether this site misread the play-by-play — you were launched because the classification below says it may be ours, and the switch stays silent for a disagreement it can lay at the feed.
 
 This site's own classification of the cause:
 
 $findings
 
-Investigate, starting from that classification rather than from scratch: QuarantineCauses.Explain in src/WpblStats.Core/Curation/QuarantineCauses.cs is what produced it, and it is what /quarantine renders. Roughly half of all causes turn out to be this site's own parser defects rather than bad upstream data, so establish which this is, using the game's snapshots in the Archive and the site itself. Background: deploy/MONITORING.md, section "The quarantine switch is inside the thing it watches, on purpose".
+Investigate, starting from that classification rather than from scratch: QuarantineCauses.Explain in src/WpblStats.Core/Curation/QuarantineCauses.cs is what produced it, and it is what /quarantine renders. Roughly half of all causes carry no attribution at all — a bare figure comparison is structurally ambiguous — so establishing whether this one is this site's parser or the league's data is the whole job, using the game's snapshots in the Archive and the site itself. If it is ours, note in the issue that a deploy blocks on it: reconcile-archive fails the release on exactly the shapes attributed to this site. Background: deploy/MONITORING.md, section "The quarantine switch is inside the thing it watches, on purpose".
 
 The Archive is at $WPBL_DATA_ROOT/backups/wpbl-archive/archive — the second copy of the bucket, pulled again in full moments ago so this game is in it. A game's snapshots are $WPBL_DATA_ROOT/backups/wpbl-archive/archive/rest/boxscore/<game id>/<capture timestamp>.json, newest last, and its websocket frames are under ws/<game id>/. The ./archive inside this checkout is a different thing — a working copy frozen on 2026-08-14 — so read the path above and not that one.
 

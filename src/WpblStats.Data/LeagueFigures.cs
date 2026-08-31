@@ -32,8 +32,9 @@ public sealed record LeagueFigure
 /// recomputing a fallback it could get subtly wrong.
 ///
 /// <para>
-/// This exists as a module for the reason <c>WithheldLines</c> did, and answers a different
-/// question. That one asked what a page is <em>missing</em>, and every surface built on it
+/// This exists as a module for the reason the retired <c>WithheldLines</c> did, and answers
+/// a different question. That one asked what a page was <em>missing</em>, and every surface
+/// built on it
 /// needed a per-player slice, because the disclosure was attached to the row whose total was
 /// short. Nothing is missing now, so nothing is sliced: ADR-0011's third decision puts the
 /// disclosure on the page rather than the figure, and what a page needs is one list of games

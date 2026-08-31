@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 using WpblStats.Data;
 
@@ -18,39 +17,44 @@ public sealed class LeagueLeads
     private readonly IReadOnlyList<SeasonBattingLine> _qualifiedBatting;
     private readonly IReadOnlyList<SeasonPitchingLine> _pitching;
     private readonly IReadOnlyList<SeasonPitchingLine> _qualifiedPitching;
-    private readonly QualifyingGames _battingGames;
-    private readonly QualifyingGames _pitchingGames;
+
+    /// <summary>
+    /// The bar every rate-stat lead is measured against: each team's completed games. One
+    /// dictionary and not one per family since #171 — the two families were asked
+    /// separately when a withheld line came off a player's denominator, and nothing comes
+    /// off it now (ADR-0011).
+    /// </summary>
+    private readonly IReadOnlyDictionary<int, int> _teamGames;
 
     private LeagueLeads(
         IReadOnlyList<SeasonBattingLine> batting,
         IReadOnlyList<SeasonPitchingLine> pitching,
-        QualifyingGames battingGames,
-        QualifyingGames pitchingGames)
+        IReadOnlyDictionary<int, int> teamGames)
     {
         _batting = batting;
         _pitching = pitching;
-        _battingGames = battingGames;
-        _pitchingGames = pitchingGames;
-        _qualifiedBatting = batting.Where(battingGames.Qualifies).ToList();
-        _qualifiedPitching = pitching.Where(pitchingGames.Qualifies).ToList();
+        _teamGames = teamGames;
+        _qualifiedBatting = batting.Where(Qualifies).ToList();
+        _qualifiedPitching = pitching.Where(Qualifies).ToList();
     }
 
-    public static async Task<LeagueLeads> ComputeAsync(WpblDbContext db, int seasonId)
-    {
-        var teamGames = await TeamGames.CountAsync(db);
-        return new LeagueLeads(
-            await db.SeasonBattingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
+    public static async Task<LeagueLeads> ComputeAsync(WpblDbContext db, int seasonId) =>
+        new(await db.SeasonBattingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
             await db.SeasonPitchingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
-            QualifyingGames.From(teamGames, await WithheldLines.ForSeasonAsync(db, seasonId, StatFamily.Batting)),
-            QualifyingGames.From(teamGames, await WithheldLines.ForSeasonAsync(db, seasonId, StatFamily.Pitching)));
-    }
+            await TeamGames.CountAsync(db));
+
+    private bool Qualifies(SeasonBattingLine line) =>
+        Qualification.BatterQualifies(line.PlateAppearances, _teamGames.GetValueOrDefault(line.TeamId));
+
+    private bool Qualifies(SeasonPitchingLine line) =>
+        Qualification.PitcherQualifies(line.Outs, _teamGames.GetValueOrDefault(line.TeamId));
 
     public bool LeadsBatting(SeasonBattingLine line, Func<SeasonBattingLine, int> stat) =>
         stat(line) > 0 && _batting.All(other => stat(other) <= stat(line));
 
     public bool LeadsQualifiedBatting(SeasonBattingLine line, Func<SeasonBattingLine, double?> stat) =>
         stat(line) > 0
-        && _battingGames.Qualifies(line)
+        && Qualifies(line)
         && _qualifiedBatting.All(other => (stat(other) ?? double.MinValue) <= stat(line));
 
     public bool LeadsPitching(SeasonPitchingLine line, Func<SeasonPitchingLine, int> stat) =>
@@ -59,6 +63,6 @@ public sealed class LeagueLeads
     /// <summary>ERA/WHIP-shaped leads: the lowest qualified value, zero included.</summary>
     public bool LeadsQualifiedPitchingLow(SeasonPitchingLine line, Func<SeasonPitchingLine, double?> stat) =>
         stat(line) is not null
-        && _pitchingGames.Qualifies(line)
+        && Qualifies(line)
         && _qualifiedPitching.All(other => (stat(other) ?? double.MaxValue) >= stat(line));
 }

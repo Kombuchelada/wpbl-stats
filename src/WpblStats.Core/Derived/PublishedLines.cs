@@ -184,11 +184,11 @@ public static class PublishedLines
     /// category is in, so a line whose only entry is a hit by pitch or a sacrifice still
     /// counts as an appearance.
     /// <para>
-    /// <c>WithheldLines</c> asks the same question of the same rows with six categories
-    /// rather than twelve, from before the official line carried the other nine (issue
-    /// #137). Its six are a subset of these twelve, which is why that module finds nothing
-    /// now that it subtracts the published rows rather than the derived ones (issue #167):
-    /// anything it would call withheld has a row here. It goes with issue #171.
+    /// The retired <c>WithheldLines</c> asked the same question of the same rows with six
+    /// categories rather than twelve, from before the official line carried the other nine
+    /// (issue #137). Six is a subset of these twelve, which is why it found nothing once it
+    /// subtracted the published rows (issue #167) and why deleting it changed no figure
+    /// (issue #171). <c>PublishedFigureTests</c> keeps that subtraction as an assertion.
     /// </para>
     /// </summary>
     private static bool DidSomething(BoxscoreBattingLine official) =>
