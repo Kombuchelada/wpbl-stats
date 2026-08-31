@@ -1,10 +1,10 @@
 # What watches what
 
-Nine things can fail quietly enough that nobody would notice for days: the site, capture,
+Ten things can fail quietly enough that nobody would notice for days: the site, capture,
 the nightly database dump, the nightly Archive pull, a game that has just stopped
-reconciling, a game that will never reconcile, the investigation a quarantine opens, the
-disk, and the CPU. Each has exactly one watcher, and every watcher but two is outside the
-thing it watches.
+reconciling, a game that will never reconcile, a game this site may be misreading, the
+investigation a quarantine opens, the disk, and the CPU. Each has exactly one watcher, and
+every watcher but two is outside the thing it watches.
 
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
@@ -14,17 +14,23 @@ thing it watches.
 | The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
 | A game has become quarantined | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** — and [an investigation on Homelab](#a-quarantine-also-opens-an-investigation-on-homelab) |
 | A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | healthchecks.io, on silence **or on a finding** |
+| This site may be misreading a game, and nothing has established that it is | Dead-man's switch on **its own check**, pinged nightly by the same sweep | healthchecks.io, on silence **or on a finding** |
 | The investigation a quarantine opened is stuck, or never started | Claude Code's `Notification` hook inside the session, and the poller that launches it | healthchecks.io, **on a finding only** |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
 
-The fifth, sixth and seventh are the only ones that alert on something they *found* rather
-than only on silence, and the fifth and seventh are the two that watch from inside. Each
+The fifth through eighth are the only ones that alert on something they *found* rather
+than only on silence, and the fifth and eighth are the two that watch from inside. Each
 has its own section below: [the quarantine
 switch](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose), [the reconciliation
-sweep](#the-reconciliation-sweep-has-something-to-say-too), and [the investigation a
+sweep](#the-reconciliation-sweep-has-two-findings-and-two-switches), and [the investigation a
 quarantine opens](#a-quarantine-also-opens-an-investigation-on-homelab), which carries its
 own watcher because nothing outside it can tell a stalled session from a thinking one.
+
+Rows six and seven are one script and two checks, which is the only place on this page
+where a watcher is split. That is deliberate and the reasoning is in the sweep's section:
+they report opposite things, and a `/fail` against a check that is already down mails
+nobody.
 
 The two DO alerts are Terraform's ([`terraform/monitoring.tf`](../terraform/monitoring.tf))
 and are live. They go to the DigitalOcean account's own email, because the API refuses any
@@ -443,11 +449,12 @@ transcript is the one named above. What still wants a person is only the standin
 reading each real investigation's transcript, so anything it had to ask for lands in the
 settings file rather than in an answer.
 
-## The reconciliation sweep has something to say too
+## The reconciliation sweep has two findings and two switches
 
-`scripts/reconciliation-check.sh`, 05:00 UTC nightly from root's crontab on the droplet,
-switch **wpbl reconciliation**. It is the second watcher with a finding to report, and
-like the first the exception is narrow enough to be worth stating precisely.
+`scripts/reconciliation-check.sh`, 05:00 UTC nightly from root's crontab on the droplet.
+It is the second watcher with a finding to report, and since ADR-0011 it has **two**
+findings that mean opposite things, on two checks: **wpbl reconciliation** and **wpbl
+unattributed disagreement**.
 
 A quarantined game is not an emergency. The provider revises play-by-play for days after a
 game is final, so a game that fails to reconcile tonight often reconciles by itself — the
@@ -458,15 +465,80 @@ says so when it heals is a notification, and one that mails until a human interv
 mistake the access-log section below refuses to make. Quarantine is also *reported* on the
 site itself — the footer of every page carries a count linking to `/quarantine`.
 
-What is worth an alert is the terminal case. Capture stops listening to a game
-`Capture__ReconciliationDays` after it completes, and once it has, no correction the
-provider ever publishes will be captured. A game still quarantined at that moment is not
-waiting for anything: its lines are permanently absent from every season total, and the
-only remaining repair is a parser change made against snapshots already in the Archive.
-Nothing errors when that happens and nothing stops running — the site just quietly holds a
-game back forever — so silence is not a sufficient alarm here, and the sweep pings `/fail`
-on a finding as well as on a failure. The ping body names the games, and healthchecks.io
-quotes it in the notification.
+### Finding one: past the window — switch *wpbl reconciliation*
+
+The terminal case. Capture stops listening to a game `Capture__ReconciliationDays` after it
+completes, and once it has, no correction the provider ever publishes will be captured. A
+game still quarantined at that moment is not waiting for anything, and the only remaining
+repair is a parser change made against snapshots already in the Archive. Nothing errors
+when that happens and nothing stops running — the site just quietly holds a game back — so
+silence is not a sufficient alarm here, and the sweep pings `/fail` on a finding as well as
+on a failure. The ping body names the games, and healthchecks.io quotes it in the
+notification. Every body from this switch opens `PAST WINDOW —`.
+
+### Finding two: an unattributed disagreement — switch *wpbl unattributed disagreement*
+
+New with ADR-0011 and issue #169. A disagreement whose cause `QuarantineCauses` cannot
+attribute — a bare `derived 9, boxscore 6`, or team totals that disagree without naming a
+player — used to be caught by the archive gate, which refused to ship until somebody worked
+it out. ADR-0011 narrowed that gate to the shapes attributable to *this site's own reading*
+(`matches no rostered player`, `is on neither roster`, `no boxscore entry`), so the
+ambiguous ones now pass the gate, and the affected lines publish the league's official
+figures while nobody has established whose reading is wrong.
+
+That is the intended trade and it is what makes this switch load-bearing: **it is now the
+only thing in the system that says a parser bug shipped**, for the roughly half of
+disagreement shapes that carry no cause (ADR-0005). It reports on any game, window or no
+window — waiting cannot fix a parser. Every body from this switch opens `UNATTRIBUTED —`
+and ends with what to do about it.
+
+`team totals` is treated as *unattributed* on purpose. It classifies to prose, but the
+prose says a play "was read wrong without it being clear which": it names no party, and
+ADR-0011 deliberately leaves it out of the narrowed gate, so nothing else would ever
+mention it.
+
+### Why two switches and not one
+
+This was the open question in #169. `heartbeat /fail` holds a switch down until a later run
+finds nothing, which is right for both findings taken alone — neither condition clears by
+itself. The problem is that **healthchecks.io notifies on a change of *status*, not on a
+ping**: a `/fail` against a check that is already down mails nobody. This project has been
+bitten by that twice, once on the quarantine switch and once badly enough that
+`scripts/quarantine-stall-alert.sh` re-arms green-then-red on every alert to work around
+it.
+
+Share one switch and the arithmetic is: a past-window game is a standing condition that can
+sit there for weeks — `dtksss0az7dpa97f` and `mksw641s8uwrx6vp` sat there for most of
+August — it holds the switch down, and every unattributed finding arriving underneath it is
+silent. That inverts the two in exactly the wrong direction. Past the window is the quiet
+one: the provider has stopped correcting a game, which is a curation decision nobody has to
+make tonight. Unattributed is the loud one, and after ADR-0011 nothing else says it.
+
+Re-arming a single switch (green, then red, on every finding, the way
+`quarantine-stall-alert.sh` does) was the alternative that keeps one switch and dodges the
+masking. It was rejected: this sweep's findings are standing conditions rather than events,
+so re-arming would mail every night about the same unfixable game — and a switch that mails
+nightly about something nobody can act on today is how people learn to ignore the ones that
+matter, which is the same argument the access-log section below makes for having no switch
+at all.
+
+What two costs: one more check to create by hand, one more line in `reconciliation.env`,
+and two alerts instead of one on a night the whole run fails. That last is accepted
+deliberately — a run that died looked for neither finding, and a switch left green after a
+crash means "nothing was looked at" while showing "all clear".
+
+Both switches are pinged on every run, `/start` then green or `/fail`, so both remain
+dead-man's switches for a sweep that stops sweeping.
+
+### The one duplication to watch
+
+The sweep is SQL and cannot call `QuarantineCauses`, so the six reason-string fragments it
+attributes on are written out a second time, in `ATTRIBUTED_FRAGMENTS` at the top of the
+script. A renamed fragment would not error — it would silently reclassify an attributed
+game as unattributed, or the reverse — so
+`ReconciliationSweepTests.TheFragmentsItAttributesOn_AreTheOnesQuarantineCausesActuallyUses`
+asserts every fragment still appears in `src/WpblStats.Core/Curation/QuarantineCauses.cs`.
+Change one there and that test is what tells you to change it here.
 
 **`RECONCILIATION_DAYS` in `/etc/wpbl/reconciliation.env` must match the *running*
 capture's `Capture__ReconciliationDays`** — the sweep is asserting a fact about when
@@ -685,13 +757,13 @@ a few reconnects prove the socket is real, then capture settles in to wait.
 
 ## The two accounts a human had to create
 
-Six of the eight watchers needed an account before they were anything but code — four
+Seven of the nine watchers needed an account before they were anything but code — five
 dead-man's switches and the quarantine switch on healthchecks.io, and the uptime monitor
 on UptimeRobot — and neither
 service can be signed up for unattended. Both accounts now exist; what follows is what each
 one holds, and how to check it is still what it should be.
 
-### The four dead-man's switches and the quarantine switch (#44)
+### The five dead-man's switches and the quarantine switch (#44)
 
 Nothing here waits on the site being public. A dead-man's switch is an **outbound** ping
 from the machine doing the work, so it needs no public DNS, no open port and no reachable
@@ -699,11 +771,12 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do six checks. Five are wired and
-   reporting. The sixth, *wpbl quarantine session*, is not wired to anything and is not
-   meant to be: `scripts/quarantine-stall-alert.sh` creates it through the API the first
-   time an investigation needs a human, so on a season where none does it sits in `new`,
-   which is correct.
+1. **healthchecks.io** — the account exists, and so do seven checks. Five are wired and
+   reporting. *wpbl quarantine session* is not wired to anything and is not meant to be:
+   `scripts/quarantine-stall-alert.sh` creates it through the API the first time an
+   investigation needs a human, so on a season where none does it sits in `new`, which is
+   correct. *wpbl unattributed disagreement* is the newest and is **the one outstanding
+   dashboard step** — see its entry below.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
@@ -723,11 +796,23 @@ created until the site was public.
      managed block so a `tf-sync.sh` run does not clobber it.
    - *wpbl reconciliation* — ✅ wired, cron `0 5 * * *` **UTC**, grace 2 hours.
      `RECONCILIATION_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env` on the droplet.
-     Unlike the three above it also pings `/fail` on a *finding* — see
-     [its section](#the-reconciliation-sweep-has-something-to-say-too).
+     Unlike the three above it also pings `/fail` on a *finding* — the "past the window"
+     one, and since #169 only that one; see
+     [its section](#the-reconciliation-sweep-has-two-findings-and-two-switches).
      It was created paused, because a check with no cron behind it goes down two hours
      after its first missed slot and alerts about nothing; the first real ping un-paused
      it, which is the pattern to repeat for any switch created before its job exists.
+   - *wpbl unattributed disagreement* — ⬜ **not created yet** (#169). Same script, same
+     cron `0 5 * * *` **UTC**, same grace 2 hours, wired through
+     `UNATTRIBUTED_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env`. Create it paused,
+     for the same reason the check above was. Until it is created and wired, the sweep logs
+     `no dead-man's switch configured (UNATTRIBUTED_HEALTHCHECK_URL is unset) — nothing is
+     watching this job` on every run and the past-window switch goes on working; the
+     unattributed finding is then in the cron log and nowhere else, which after ADR-0011 is
+     the one gap on this page worth closing. It has its own check rather than sharing the
+     one above because a `/fail` against a check that is already down mails nobody —
+     [the reasoning in
+     full](#why-two-switches-and-not-one).
    - *wpbl quarantine* — ✅ wired (`Monitoring__QuarantineSwitchUrl` in `/etc/wpbl/wpbl.env`
      on the droplet, which is root-owned, so wiring it is a root step and not a `deploy`
      one), and the odd one out in every respect. **Silence from it must never alert**: it is pinged only when a game enters

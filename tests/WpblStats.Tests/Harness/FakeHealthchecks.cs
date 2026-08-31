@@ -15,7 +15,12 @@ namespace WpblStats.Tests.Harness;
 /// only two <see cref="WpblStats.Data.QuarantineSwitch"/> ever sends.
 /// </param>
 /// <param name="Body">What the switch POSTed, which is what the API serves back.</param>
-public sealed record RecordedPing(string Type, string Body);
+/// <param name="Check">
+/// Which check was pinged, by uuid. Defaulted so a caller with one switch can go on
+/// ignoring it; a caller with two — <c>scripts/reconciliation-check.sh</c> — cannot, since
+/// its whole design is that a finding on one switch must not land on the other.
+/// </param>
+public sealed record RecordedPing(string Type, string Body, string Check = "");
 
 /// <summary>
 /// A check as <c>POST /api/v3/checks/</c> was asked to create it. <paramref name="Channels"/>
@@ -58,6 +63,22 @@ public sealed class FakeHealthchecks : IAsyncDisposable
 
     /// <summary>The check <c>scripts/quarantine-stall-alert.sh</c> creates for itself.</summary>
     public string StallUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000bb";
+
+    /// <summary>
+    /// The nightly sweep's own switch, <c>wpbl reconciliation</c> — the one carrying the
+    /// "past the watch window" finding.
+    /// </summary>
+    public string SweepUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000cc";
+
+    /// <summary>
+    /// The second switch the sweep pings, <c>wpbl unattributed disagreement</c>. Separate
+    /// from <see cref="SweepUuid"/> on purpose; the decision is written down in
+    /// <c>scripts/reconciliation-check.sh</c> and <c>deploy/MONITORING.md</c>.
+    /// </summary>
+    public string UnattributedUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000dd";
+
+    /// <summary>The ping URL a switch is configured with, as healthchecks.io hands it out.</summary>
+    public string PingUrl(string uuid) => $"{BaseUrl}/ping/{uuid}";
 
     /// <summary>Every check the caller asked the management API to create.</summary>
     public ConcurrentQueue<CreatedCheck> Created { get; } = new();
@@ -144,19 +165,31 @@ public sealed class FakeHealthchecks : IAsyncDisposable
         // right one.
         app.MapMethods("/ping/{uuid}", ["GET", "POST"], async (string uuid, HttpRequest request) =>
         {
-            if (uuid != service.StallUuid)
+            if (!service.Pingable(uuid))
                 return Results.NotFound();
 
-            service.Alerts.Enqueue(new RecordedPing("success", await Body(request)));
+            service.Alerts.Enqueue(new RecordedPing("success", await Body(request), uuid));
+            return Results.Text("OK");
+        });
+
+        // `/start` is a run-in-progress marker rather than a status, so nothing asserts on
+        // it — but it has to be answered, or a script that opens with one records a failed
+        // ping in its log every night for a run that went perfectly.
+        app.MapMethods("/ping/{uuid}/start", ["GET", "POST"], async (string uuid, HttpRequest request) =>
+        {
+            if (!service.Pingable(uuid))
+                return Results.NotFound();
+
+            service.Alerts.Enqueue(new RecordedPing("start", await Body(request), uuid));
             return Results.Text("OK");
         });
 
         app.MapMethods("/ping/{uuid}/fail", ["GET", "POST"], async (string uuid, HttpRequest request) =>
         {
-            if (uuid != service.StallUuid)
+            if (!service.Pingable(uuid))
                 return Results.NotFound();
 
-            service.Alerts.Enqueue(new RecordedPing("fail", await Body(request)));
+            service.Alerts.Enqueue(new RecordedPing("fail", await Body(request), uuid));
             return Results.Text("OK");
         });
 
@@ -209,6 +242,14 @@ public sealed class FakeHealthchecks : IAsyncDisposable
         service.BaseUrl = app.Urls.First();
         return service;
     }
+
+    /// <summary>
+    /// Whether this uuid is one of the checks this stand-in serves. A ping to any other
+    /// 404s rather than being recorded: a caller that raised the wrong check would
+    /// otherwise look, here, exactly like one that raised the right one.
+    /// </summary>
+    private bool Pingable(string uuid) =>
+        uuid == StallUuid || uuid == SweepUuid || uuid == UnattributedUuid;
 
     public async ValueTask DisposeAsync()
     {
