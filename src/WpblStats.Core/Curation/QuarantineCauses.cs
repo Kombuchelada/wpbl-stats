@@ -13,8 +13,9 @@ namespace WpblStats.Core.Curation;
 /// wherever a cause has been worked out by hand and the shapes cannot show it.
 ///
 /// A note **explains, it never corrects** (ADR-0005): nothing here changes a number, and a
-/// well-explained line stays withheld. Notes self-expire — a game that reconciles leaves
-/// the quarantine list and takes its note with it. That is why the map below is empty:
+/// well-explained line still publishes the league's figures rather than this site's. Notes
+/// self-expire — a game that reconciles leaves the quarantine list and takes its note with
+/// it. That is why the map below is empty:
 /// the one note it ever held said Peyton Coria's relief innings were absent from the
 /// play-by-play, and #89 found them under the wrong pitcher's name and reconciled the game.
 ///
@@ -76,9 +77,9 @@ public static class QuarantineCauses
 
     /// <summary>
     /// What the discrepancy shapes alone establish. Matched on the reason strings because
-    /// that is what a game stores — the subject a discrepancy carries decides what is
-    /// withheld and is not kept afterwards. The strings are built in
-    /// <c>Reconciliation</c>; changing one there means changing the fragment here.
+    /// that is what a game stores — the subject a discrepancy carries decides which lines
+    /// fall back to the league's figures, and is not kept afterwards. The strings are built
+    /// in <c>Reconciliation</c>; changing one there means changing the fragment here.
     ///
     /// First match wins, most specific first: a game with a misread clause in it has that
     /// as its cause even when the wrong figures it produced show up as several shapes.
@@ -123,8 +124,8 @@ public static class QuarantineCauses
             "The league's play-by-play has empty entries in it — plays the feed " +
             "opened and never filled in, so whatever happened in them was never " +
             "published. The rebuilt lines are short by exactly what those plays held. " +
-            "The gap is in the feed, not in this site's reading of it, and the lines " +
-            "stay withheld unless the league fills them in.",
+            "The gap is in the feed, not in this site's reading of it, and those lines " +
+            "publish the league's own figures unless the league fills the plays in.",
             "no description and no batter"),
 
         // Also ahead of "team totals", and for the same reason: a corrupted clause takes a
@@ -137,8 +138,8 @@ public static class QuarantineCauses
             "she did missing — so whatever that clause recorded was never published. " +
             "The rebuilt lines are short by exactly what it held. The defect is in the " +
             "feed, not in this site's reading of it, and this site explains a gap like " +
-            "that rather than guessing at the missing words, so the lines stay withheld " +
-            "unless the league republishes the play.",
+            "that rather than guessing at the missing words, so those lines publish the " +
+            "league's own figures unless the league republishes the play.",
             CorruptedClause),
 
         new(Attribution.TheFeed,
@@ -154,7 +155,8 @@ public static class QuarantineCauses
         new(Attribution.Unattributed,
             "The rebuilt team totals disagree with the official ones, so a play " +
             "somewhere in this game was read wrong without it being clear which. Nothing " +
-            "here can be attributed to one player, so no line in the game is published.",
+            "here can be attributed to one player, so every line in the game publishes " +
+            "the league's own figures rather than this site's.",
             "team totals"),
     ];
 
@@ -162,7 +164,8 @@ public static class QuarantineCauses
     private const string Unestablished =
         "The cause has not been established. Each figure below was rebuilt from the " +
         "play-by-play and does not match the official box score, and until it is known " +
-        "which of the two is wrong the lines they name stay withheld.";
+        "which of the two is wrong the lines they name publish the league's figures " +
+        "rather than this site's.";
 
     /// <summary>
     /// The fragment of the wording <c>GameDerivation</c> reports caveat 46's corrupted

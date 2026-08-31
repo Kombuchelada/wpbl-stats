@@ -22,12 +22,13 @@
     {
         <span>
             Season pitching for every qualified WPBL pitcher — ≥@Qualification.InningsPerTeamGame IP
-            per game her team has played, less any game the site withheld her pitching from.
-            Any column sorts.
+            per game her team has played. Any column sorts.
         </span>
         <a href="@Href(_sort.Key, _descending, all: true)">Show all players</a>
     }
 </p>
+
+<LeagueFiguresNotice Games="_leagueFigures" />
 
 <StatTable Label="Pitching leaders">
     <table class="pitching" data-leaderboard="pitching" aria-describedby="@(PlayersShort > 0 || _playersAbsent > 0 ? "pitching-leaderboard-withheld" : null)">
@@ -112,6 +113,13 @@
     private WithheldSeason _withheld = WithheldSeason.None(StatFamily.Pitching);
 
     /// <summary>
+    /// The games behind this board whose pitching lines are the league's own, for the one
+    /// notice the page carries (ADR-0011). Scoped to this family: the other board's
+    /// fallbacks are not a claim about any figure here.
+    /// </summary>
+    private IReadOnlyList<Game> _leagueFigures = [];
+
+    /// <summary>
     /// Pitchers with a withheld line and no season line at all, so no row here can carry
     /// the disclosure. Counted before qualification filters the board — a pitcher kept off
     /// by the innings threshold is a different thing, and her threshold already discounts
@@ -138,6 +146,10 @@
 
         _withheld = await WithheldLines.ForSeasonsAsync(
             Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Pitching);
+
+        _leagueFigures = await LeagueFigures.BehindSeasonsAsync(
+            Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Pitching);
+
         _playersAbsent = _withheld.PlayerIds.Except(lines.Select(l => l.PlayerId)).Count();
 
         if (!ShowAll)

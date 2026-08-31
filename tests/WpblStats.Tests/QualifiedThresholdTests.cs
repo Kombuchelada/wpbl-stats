@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Core.Domain;
 using WpblStats.Tests.Harness;
@@ -73,8 +74,12 @@ public sealed class QualifiedThresholdTests(PostgresFixture postgres)
             (await site.GetPageAsync("/leaders/batting"))
                 .Contains($"data-leaderboard-player-id=\"{WhitmoreId}\""));
 
-        // Nothing anywhere on the board points a reader at a hole that is not there.
-        Assert.DoesNotContain($"/quarantine#{RematchGameId}", all);
+        // The rematch is disclosed, and only at the page level (#170). Her row carries no
+        // marker, because there is no hole beside her figure to mark — the game is in her
+        // total, published from the league's box score.
+        Assert.DoesNotContain("data-row-withheld", all);
+        Assert.Equal(1, Regex.Matches(all, "data-league-figures").Count);
+        Assert.Contains($"/quarantine#{RematchGameId}", all);
     }
 
     [Fact]
@@ -112,25 +117,32 @@ public sealed class QualifiedThresholdTests(PostgresFixture postgres)
             (await site.GetPageAsync("/leaders/pitching"))
                 .Contains($"data-leaderboard-player-id=\"{SchroderId}\""));
 
-        Assert.DoesNotContain($"/quarantine#{RematchGameId}", all);
+        Assert.DoesNotContain("data-row-withheld", all);
+        Assert.Equal(1, Regex.Matches(all, "data-league-figures").Count);
+        Assert.Contains($"/quarantine#{RematchGameId}", all);
     }
 
     /// <summary>
-    /// The prose above each board still carries the subtraction clause. It is vacuous now
-    /// rather than wrong — nothing is withheld, so nothing comes off — and rewriting the
-    /// board's copy belongs with the page-level disclosure in issue #170.
+    /// Each board still states its own family's bar, and the bar is uniform again. The
+    /// clause the sentence used to carry — "less any game the site withheld her batting
+    /// from" — named a subtraction ADR-0011 left with nothing to subtract, so it described
+    /// an exception the board does not apply. #170 took it out; the module behind it goes
+    /// with #171.
     /// </summary>
     [Fact]
-    public async Task EachBoardStatesItsOwnFamilysBar()
+    public async Task EachBoardStatesItsOwnFamilysBar_WithNothingSubtractedFromIt()
     {
         await using var site = await StartWithRematchAsync(postgres);
 
-        // The bar is stated in prose above each board, and it stopped being uniform. The
-        // sentence has to carry the exception or the board claims a threshold it does not
-        // apply — the same claim that made this a defect rather than a footnote.
-        Assert.Contains("less any game the site withheld her batting from",
-            await site.GetPageAsync("/leaders/batting"));
-        Assert.Contains("less any game the site withheld her pitching from",
-            await site.GetPageAsync("/leaders/pitching"));
+        var batting = await site.GetPageAsync("/leaders/batting");
+        var pitching = await site.GetPageAsync("/leaders/pitching");
+
+        Assert.Contains("PA", batting);
+        Assert.Contains("IP", pitching);
+        Assert.Contains("per game her team has played", batting);
+        Assert.Contains("per game her team has played", pitching);
+
+        Assert.DoesNotContain("less any game", batting);
+        Assert.DoesNotContain("less any game", pitching);
     }
 }

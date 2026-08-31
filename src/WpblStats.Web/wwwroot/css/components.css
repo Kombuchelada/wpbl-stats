@@ -249,6 +249,21 @@
         max-inline-size: var(--measure-prose);
     }
 
+    /* The page-level disclosure that some figures here are the league's own (ADR-0011).
+       Not the credit-line weight of .withheld-note below: that one qualifies the table it
+       sits under and is met after the number, while this is met before every number on the
+       page and is the contract the site offers in place of having proved them. So it takes
+       body size on a raised surface, with the accent rule down its leading edge that is the
+       one interactive colour this site spends. Prose measure like every other running
+       sentence, and no negative pull — nothing above it is a scrolling table. */
+    .page-notice {
+        background: var(--surface-alt);
+        border-inline-start: var(--space-3xs) solid var(--accent);
+        margin-block: var(--space-md);
+        max-inline-size: var(--measure-prose);
+        padding: var(--space-xs) var(--space-sm);
+    }
+
     /* What a table is short, said under the table it is short on (CONTEXT.md,
        "Withheld line"). Meta about the numbers rather than one of them, so it reads
        at the credit line's weight — the data above stays the loudest thing on the

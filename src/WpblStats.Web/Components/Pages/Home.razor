@@ -20,6 +20,12 @@
 
 @if (_leaders.Count > 0)
 {
+    @* Inside the guard, because the leaders strip is the only thing on this page built from
+       stat lines at all — the standings under it are the league's own table (ADR-0011's
+       fine print, and /about says so). A page showing standings and nothing else has no
+       figure of ours to disclose the source of. *@
+    <LeagueFiguresNotice Games="_leagueFigures" />
+
     <section class="leaders-strip" data-leaders-strip>
         <h2>League leaders</h2>
         <ul>
@@ -163,6 +169,12 @@
     /// <summary>Every game behind the two counts, so a single one deep-links to its explanation.</summary>
     private IReadOnlyList<Game> _withheldGames = [];
 
+    /// <summary>
+    /// The games behind the leaders strip whose lines are the league's own — both families,
+    /// because the strip claims a lead in each (ADR-0011).
+    /// </summary>
+    private IReadOnlyList<Game> _leagueFigures = [];
+
     /// <param name="Team">
     /// The team on the leader's season line in the family she leads — the team of her most
     /// recent game in it, which is exactly how the leaderboard row for that family
@@ -239,6 +251,7 @@
         _playersShort = shortIds.Count();
         _playersAbsent = absentIds.Count();
         _withheldGames = WithheldLine.Games([.. battingWithheld.Lines, .. pitchingWithheld.Lines]);
+        _leagueFigures = await LeagueFigures.BehindSeasonsAsync(Db, seasonIds);
 
         var leaders = new List<Leader>();
         Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!, l => l.Team,

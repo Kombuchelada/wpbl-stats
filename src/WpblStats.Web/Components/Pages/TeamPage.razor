@@ -28,6 +28,11 @@
     </p>
 }
 
+@* Above the two stat tables, which are the only figures on this page that came out of a
+   stat line at all — the schedule's scores are the game's own and the roster is a list of
+   names (ADR-0011). *@
+<LeagueFiguresNotice Games="_leagueFigures" />
+
 <h2>Team stats</h2>
 
 <StatTable Label="Team batting">
@@ -181,6 +186,14 @@
     private IReadOnlyList<WithheldLine> _battingWithheld = [];
     private IReadOnlyList<WithheldLine> _pitchingWithheld = [];
 
+    /// <summary>
+    /// The games behind this team's two totals whose lines are the league's own. Scoped by
+    /// the team on the line rather than by the game, so a fallback in the other dugout is
+    /// not disclosed here — it is not in these sums. Already one season's, because a team
+    /// row is season-scoped and this page shows the latest.
+    /// </summary>
+    private IReadOnlyList<Game> _leagueFigures = [];
+
     private IReadOnlyList<Game> BattingWithheldGames => WithheldLine.Games(_battingWithheld);
     private IReadOnlyList<Game> PitchingWithheldGames => WithheldLine.Games(_pitchingWithheld);
 
@@ -260,6 +273,8 @@
             .ForTeam(_team.Id);
         _pitchingWithheld = (await WithheldLines.ForSeasonAsync(Db, _team.SeasonId, StatFamily.Pitching))
             .ForTeam(_team.Id);
+
+        _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, _team.Id);
     }
 
     private string ResultLabel(Game game)

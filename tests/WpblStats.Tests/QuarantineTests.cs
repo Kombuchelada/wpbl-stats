@@ -58,11 +58,13 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         Assert.True(cause >= 0 && cause < evidence, "The cause must be rendered above the evidence.");
         Assert.Contains("has not been established", section);
 
-        // Nobody is named, because nobody is short: under ADR-0011 Gianelloni's batting
-        // publishes the league's figures rather than publishing nothing, and the list this
-        // page kept of who a game leaves out has nothing to list. Rewriting the page into
-        // what it now is — which games publish the league's figures, and why — is #170.
+        // Gianelloni is named again, and for the opposite reason to the one this list used
+        // to carry: her batting is not missing, it is the league's. The page is a list of
+        // whose figures came out of the box score now (#170), and the old hook is gone with
+        // the old claim.
         Assert.DoesNotContain("data-quarantine-players", section);
+        Assert.Contains("data-league-figure-lines=\"1\"", section);
+        Assert.Contains("Amanda Gianelloni", section);
 
         // The raw comparisons are kept, demoted beneath the explanation.
         Assert.Contains("derived 3, boxscore 4", section);
@@ -82,27 +84,31 @@ public sealed class QuarantineTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TheFooterOfEveryPage_CountsTheGamesHoldingSomethingBackAndLinksToThem()
+    public async Task TheFooterOfEveryPage_CountsTheGamesWhoseFiguresAreTheLeaguesAndLinksToThem()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
         await site.IngestBoxscoreAsync(CorruptedBoxscore);
 
-        // Not on /quarantine, where a reader already knows: the notice exists for the
-        // reader comparing a leaderboard against someone else's numbers.
         var html = await site.GetPageAsync("/leaders/batting");
 
-        // "has stat lines withheld", not "is excluded": the corrupted game publishes every
-        // line but Gianelloni's, so a footer claiming the game was held out would be
-        // telling a reader something false about the numbers above it (#80).
+        // Nothing is held out any more, so the footer says where a figure came from rather
+        // than that one is missing (ADR-0011). It counts games because a game is what the
+        // page it links to lists, and it counts the games that page lists — the same query,
+        // so a footer saying "one game" while /quarantine shows two cannot happen.
         var notice = Notice(html);
-        Assert.Contains("One game has stat lines", notice);
-        Assert.Contains("withheld from season totals and leaderboards", notice);
+        Assert.Contains("One game has lines", notice);
+        Assert.Contains("publish the league's own figures", notice);
         Assert.Contains("href=\"/quarantine\"", notice);
+
+        // The site-wide sentence, not the page-level disclosure: LeagueFiguresNotice is
+        // what ADR-0011 requires and it is above the board, not down here.
+        Assert.DoesNotContain("data-league-figures", notice);
+        Assert.Contains("data-league-figures", html);
     }
 
     [Fact]
-    public async Task TheFooterNotice_ClaimsNothingIsExcludedWhenNothingIs()
+    public async Task TheFooterNotice_ClaimsNothingIsTheLeaguesWhenNothingIs()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
@@ -111,7 +117,7 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         var html = await site.GetPageAsync("/leaders/batting");
 
         var notice = Notice(html);
-        Assert.Contains("none are withheld right now", notice);
+        Assert.Contains("no game currently needs that", notice);
         Assert.Contains("href=\"/quarantine\"", notice);
     }
 
@@ -145,7 +151,7 @@ public sealed class QuarantineTests(PostgresFixture postgres)
         return html[start..(end + 10)];
     }
 
-    /// <summary>The footer's quarantine paragraph, so a failure quotes what it said.</summary>
+    /// <summary>The footer's standing paragraph, so a failure quotes what it said.</summary>
     private static string Notice(string html)
     {
         var start = html.IndexOf("<p data-quarantine-notice>", StringComparison.Ordinal);

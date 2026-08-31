@@ -75,6 +75,12 @@
     </p>
 }
 
+@* One notice for the page, above every table on it, because a reader who meets it after
+   the numbers has already read them under the wrong contract (ADR-0011). It replaces
+   nothing per-table: her batting can be the league's while her pitching is ours, and the
+   notice does not try to say which — that is what the page it links to is for. *@
+<LeagueFiguresNotice Games="_leagueFigures" />
+
 @* Three things a page with no table can be saying, where it used to say one (#83). A
    player whose only appearance in a family was withheld did appear, and a withheld line
    need never come back (#78) — so both halves of the old sentence were false for her,
@@ -410,6 +416,14 @@
     private IReadOnlyList<FieldingLine> _fieldingLog = [];
 
     /// <summary>
+    /// The games behind this page's figures whose lines are the league's own — hers only,
+    /// in either family. Her fielding is not counted: those figures are the league's in
+    /// every game she played, which is a standing property of the family rather than
+    /// anything this page can list games for, and /about says it once instead.
+    /// </summary>
+    private IReadOnlyList<Game> _leagueFigures = [];
+
+    /// <summary>
     /// The games each season line is short — she has an official line for them and we
     /// could not prove our own (#80). Held per family, and disclosed per family: a page
     /// that said "some of this is missing" would put her exact batting under the same
@@ -540,6 +554,11 @@
             _pitchingWithheld = await WithheldLines.ForPlayerAsync(
                 Db, _player.Id, withheldSeasonId, StatFamily.Pitching);
         }
+
+        // The season the page renders, not the one withholding was dated from: every table
+        // and log above is filtered to latestSeasonId, so a notice counting a game outside
+        // it would name games no row here comes from.
+        _leagueFigures = await LeagueFigures.BehindPlayerAsync(Db, _player.Id, latestSeasonId);
 
         // Last statement in the method, and it must stay last: it is what tells the
         // markup every field it dereferences is populated.
