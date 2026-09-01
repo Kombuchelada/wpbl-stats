@@ -137,6 +137,58 @@ bucket, push the copy back up with
 database by replay — the same replay measured above, and the remaining reason that script
 still exists.
 
+**Homelab is gone.** Two things had this machine as their only durable home — the site's
+traffic history past the origin's 30 days, and the frozen capture copy that is ADR-0008's
+sole witness to the Archive's one recorded gap. Since #114 both live under
+`$WPBL_DATA_ROOT/wpbl-only/`, and everything under that directory is copied nightly to the
+**Vault**: a private Backblaze B2 bucket, encrypted by `rclone crypt` before it leaves the
+machine ([ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md),
+[`scripts/vault-push.sh`](../scripts/vault-push.sh)). Restoring is four steps and no
+running infrastructure:
+
+```sh
+# 1. rclone on the replacement machine. Nothing else is needed to read the Vault — no
+#    repo checkout, no .env, no Homelab. The checkout comes later, to rebuild the jobs.
+sudo apt-get install rclone
+
+# 2. Four values, all from the password manager, none of which existed on Homelab
+#    together. The application key the nightly push used died with the machine and is
+#    no loss: it could write and not delete, so it was never the key that reads a
+#    disaster back. Typed into the environment, not written to a file.
+read -rp   'B2 master keyID: '            B2_ID
+read -rsp  'B2 master applicationKey: '   B2_KEY;  echo
+read -rsp  'VAULT_CRYPT_PASSWORD: '       CRYPT;   echo
+read -rsp  'VAULT_CRYPT_SALT: '           SALT;    echo
+read -rp   'Bucket name: '                BUCKET
+
+# 3. The same two remotes scripts/vault-push.sh conjures, built here by hand: `offsite:`
+#    is the bucket and `vault:` is the crypt layer over it. rclone will not take a
+#    plaintext password in a config, hence `obscure` — which is not the encryption.
+export RCLONE_CONFIG_OFFSITE_TYPE=b2 \
+       RCLONE_CONFIG_OFFSITE_ACCOUNT="$B2_ID" \
+       RCLONE_CONFIG_OFFSITE_KEY="$B2_KEY"
+export RCLONE_CONFIG_VAULT_TYPE=crypt \
+       RCLONE_CONFIG_VAULT_REMOTE="offsite:$BUCKET" \
+       RCLONE_CONFIG_VAULT_PASSWORD="$(rclone obscure "$CRYPT")" \
+       RCLONE_CONFIG_VAULT_PASSWORD2="$(rclone obscure "$SALT")"
+
+rclone lsl vault: | head          # names decrypting is the whole chain proved
+rclone copy vault: $WPBL_DATA_ROOT/wpbl-only -P
+
+# 4. Then put the machine back the way it was: a checkout, and the wizard, which mints a
+#    fresh delete-less application key and rebuilds the cron line and the switch.
+git clone git@github.com:Kombuchelada/wpbl-stats.git && cd wpbl-stats
+./scripts/wizard-vault.sh
+```
+
+**The drill, and why it is unscheduled.** `rclone lsl vault: | head` on any machine with
+the two passwords proves the whole chain — B2 reachable, key valid, names decrypting — in
+one command, and is worth running by hand when either password is rotated. It is
+deliberately not a cron job: the nightly `cryptcheck` in `vault-push.sh` already reads the
+Vault back every night, and a second automated reader would only prove the same thing with
+the same credentials. What the drill proves that the nightly cannot is that a **human** can
+get in, which is exactly the part no schedule can test.
+
 **Both are gone.** Then this file is not the document you need.
 
 ## Two things never to do
@@ -145,4 +197,10 @@ still exists.
   expiration in the bucket. An unprefixed one would delete the Archive fourteen days at a
   time, quietly, and versioning would only defer it.
 - **Never make Homelab's pull a `sync`.** It is a `copy` so that a deletion up here can
-  never propagate down there. The scripts say this too, at greater length.
+  never propagate down there. The scripts say this too, at greater length. The same goes
+  for the Vault push, where it would not even fail cleanly: the B2 key it runs with has no
+  delete capability, on purpose.
+- **Never shorten the Vault's 90-day prior-version window** without reading ADR-0009's
+  consequences. Current versions are kept for ever and only *prior* ones expire; those 90
+  days are the time allowed to notice a compromised Homelab overwriting good bytes before
+  the good bytes go.

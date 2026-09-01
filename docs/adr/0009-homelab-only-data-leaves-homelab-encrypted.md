@@ -102,3 +102,13 @@ decision.
 - The Vault becomes the project's one keep-forever store — the Dump expires at fourteen
   days, the droplet's log at thirty, and the Vault's current versions deliberately
   never. Revisit only if its size ever becomes a number worth reading.
+
+## Note on one path, added when this was built (2026-09-01)
+
+The Decision above names `~/Projects/wpbl-stats/archive` as the frozen working copy and
+says a symlink is left at that path. That was true on 2026-08-17 and is not now: on
+2026-08-31 `./archive` was repointed at the bucket's second copy and the frozen tree was
+parked at `./archive.local-capture` (#160). So what enrols is `archive.local-capture`, and
+the symlink goes back to *that* name — one at `./archive` would clobber a live symlink to
+a different thing. Nothing about the decision changes; the tree ADR-0008 calls the witness
+is the tree that moves.

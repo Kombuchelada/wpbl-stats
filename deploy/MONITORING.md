@@ -1,10 +1,11 @@
 # What watches what
 
-Ten things can fail quietly enough that nobody would notice for days: the site, capture,
+Eleven things can fail quietly enough that nobody would notice for days: the site, capture,
 the nightly database dump, the nightly Archive pull, a game that has just started
 disagreeing on our account, a game that will never reconcile, a game this site may be
-misreading, the investigation a quarantine opens, the disk, and the CPU. Each has exactly
-one watcher, and every watcher but two is outside the thing it watches.
+misreading, the investigation a quarantine opens, the disk, the CPU, and the nightly push
+of everything Homelab-only to the Vault. Each has exactly one watcher, and every watcher
+but two is outside the thing it watches.
 
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
@@ -18,6 +19,7 @@ one watcher, and every watcher but two is outside the thing it watches.
 | The investigation a quarantine opened is stuck, or never started | Claude Code's `Notification` hook inside the session, and the poller that launches it | healthchecks.io, **on a finding only** |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
+| The nightly Vault push stopped, or stopped verifying | Dead-man's switch, pinged on a passing `cryptcheck` | healthchecks.io, on silence |
 
 The fifth through eighth are the only ones that alert on something they *found* rather
 than only on silence, and the fifth and eighth are the two that watch from inside. Each
@@ -31,6 +33,12 @@ Rows six and seven are one script and two checks, which is the only place on thi
 where a watcher is split. That is deliberate and the reasoning is in the sweep's section:
 they report opposite things, and a `/fail` against a check that is already down mails
 nobody.
+
+The last row is deliberately at the bottom rather than beside the Archive pull it
+resembles: the ordinals above count from the top, and every one of them would move if a
+row were inserted in the middle. It is the same shape as the pull — an unattended nightly
+copy whose only failure mode is silence — and it has [its own section
+below](#the-vault-push-pings-on-a-verified-copy-not-a-finished-one).
 
 The two DO alerts are Terraform's ([`terraform/monitoring.tf`](../terraform/monitoring.tf))
 and are live. They go to the DigitalOcean account's own email, because the API refuses any
@@ -629,6 +637,33 @@ logs` lists every game capture holds a socket on, with its intent. Games past th
 appearing as `capturing (Reconciliation)` is the window actually being longer — that is how
 the 12 was confirmed, with three games six-plus days final back under watch.
 
+## The Vault push pings on a verified copy, not a finished one
+
+`scripts/vault-push.sh`, 06:00 nightly from Homelab's crontab — switch *wpbl vault-push*.
+It copies everything under `$WPBL_DATA_ROOT/wpbl-only/` to a Backblaze B2 bucket through an
+`rclone crypt` remote ([ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md),
+#114), which is the only off-site copy the site's traffic history and the frozen capture
+tree have.
+
+The ping fires **after `rclone cryptcheck` passes**, never after the copy alone. That is
+not belt-and-braces: cryptcheck decrypts the remote's file names and compares plaintext
+hashes, so a green ping means the Vault can be *read back*, where a green `rclone copy`
+only means bytes of the right length reached a bucket. A copy nobody has read back is
+believed in and does not exist.
+
+It is also the mechanism that notices the failure the 90-day lifecycle window exists to
+survive. A compromised Homelab uploading junk on schedule would ping green every night if
+the ping followed the copy — and 90 days later B2 would expire the last good version. With
+the check in front of the ping, the junk shows up as a difference the next morning. The
+proof of that is not theoretical: overwriting a Vault object with same-size, same-mtime
+random bytes is skipped silently by `rclone copy` and caught by `cryptcheck`, which is the
+case the tests pin.
+
+**Grace is 3 hours, not the usual 2.** The frozen capture tree is 2.9 GB and the first push
+carries all of it; steady-state nights carry the day's access-log lines and take seconds.
+**Timezone is `America/Los_Angeles`** — Homelab's, like the Archive pull's and unlike the
+droplet's four.
+
 ## The nightly access-log pull has no switch, and that is the point
 
 `scripts/access-log-pull.sh` is another unattended job and it is deliberately absent from
@@ -826,13 +861,13 @@ a few reconnects prove the socket is real, then capture settles in to wait.
 
 ## The two accounts a human had to create
 
-Seven of the nine watchers needed an account before they were anything but code — five
+Eight of the ten watchers needed an account before they were anything but code — six
 dead-man's switches and the quarantine switch on healthchecks.io, and the uptime monitor
 on UptimeRobot — and neither
 service can be signed up for unattended. Both accounts now exist; what follows is what each
 one holds, and how to check it is still what it should be.
 
-### The five dead-man's switches and the quarantine switch (#44)
+### The six dead-man's switches and the quarantine switch (#44)
 
 Nothing here waits on the site being public. A dead-man's switch is an **outbound** ping
 from the machine doing the work, so it needs no public DNS, no open port and no reachable
@@ -840,7 +875,7 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do seven checks. Six are wired and
+1. **healthchecks.io** — the account exists, and so do eight checks. Seven are wired and
    reporting. *wpbl quarantine session* is not wired to anything and is not meant to be:
    `scripts/quarantine-stall-alert.sh` creates it through the API the first time an
    investigation needs a human, so on a season where none does it sits in `new`, which is
@@ -863,6 +898,14 @@ created until the site was public.
      2026-08-05 and grows all
      season). `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it.
+   - *wpbl vault-push* — wired by `scripts/wizard-vault.sh`, cron `0 6 * * *`
+     **America/Los_Angeles**, grace 3 hours (the first push carries 2.9 GB; later ones are
+     seconds). `VAULT_PUSH_HEALTHCHECK_URL` in Homelab's `.env`, outside the tf-sync
+     managed block so a `tf-sync.sh` run does not clobber it. Like *wpbl reconciliation* it
+     is **created paused** and un-paused by its first real ping. It reports only on
+     silence, and the thing that makes silence meaningful is that the ping is behind a
+     `cryptcheck` — see [its
+     section](#the-vault-push-pings-on-a-verified-copy-not-a-finished-one).
    - *wpbl reconciliation* — ✅ wired, cron `0 5 * * *` **UTC**, grace 2 hours.
      `RECONCILIATION_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env` on the droplet.
      Unlike the three above it also pings `/fail` on a *finding* — the "past the window"

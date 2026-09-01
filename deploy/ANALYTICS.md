@@ -157,7 +157,11 @@ ssh deploy@wpbl-stats-1 "jq -r '[.duration, .request.uri] | @tsv' /var/log/wpbl/
 ## The long copy, on Homelab
 
 `scripts/access-log-pull.sh` mirrors the directory nightly at 05:30 into
-`$WPBL_DATA_ROOT/backups/wpbl-access`. It never passes `--delete`, so the droplet's 30-day
+`$WPBL_DATA_ROOT/wpbl-only/wpbl-access` — under the Vault's contract directory since #114, which
+is what gets this log off Homelab at all (see [visitor
+addresses](#visitor-addresses-and-how-long-we-keep-them) below). A symlink at the old
+`$WPBL_DATA_ROOT/backups/wpbl-access` keeps existing recipes and cron lines working. It never
+passes `--delete`, so the droplet's 30-day
 expiry does not propagate into the copy that is supposed to outlive it — read that
 script's header before changing either half of that sentence.
 
@@ -182,7 +186,7 @@ duckdb   # apt-get install duckdb, or grab the single binary
 -- the schema from a sample by default, and a small sample drops headers that only some
 -- requests carry.
 create view access as
-select * from read_json('$WPBL_DATA_ROOT/backups/wpbl-access/access*.log*',
+select * from read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-access/access*.log*',
                         format='newline_delimited', sample_size=-1);
 
 -- Headers are read through JSON paths rather than as struct fields, and that is not
@@ -351,7 +355,19 @@ The logs deliberately do **not** go to the Spaces bucket. The Archive is the lea
 public record and is pulled to a second machine and read by the site itself; visitor IP
 addresses have no business in it, and #62's "decide deliberately" is decided here.
 
+**They do leave Homelab, encrypted** (#114,
+[ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md)). Until then the
+paragraph above had a hole in it: "indefinitely on Homelab" also meant "and nowhere else",
+so the whole traffic history ended with the machine. The answer deals with the decision
+above rather than around it — `scripts/vault-push.sh` runs the long copy through an
+`rclone crypt` remote nightly, so names and contents are ciphertext before a byte leaves
+this machine and the destination is a private Backblaze bucket rather than the league's
+record. The addresses are no more readable off Homelab than they were when they never left
+it; what changed is that losing the machine no longer loses the years.
+
 If keeping addresses ever stops being wanted, truncate them at the source rather than at
 the far end of the pull — `request>headers>Cf-Connecting-Ip ip_mask 24 48` in the
 Caddyfile's filter. Country, referrer and per-route counts all survive that; only the
-"same visitor" join does not.
+"same visitor" join does not. ADR-0009 considered and rejected exactly this as the answer
+to getting the log off-site, for that reason: it spends the same-visitor join everywhere
+in order to solve it in one place.
