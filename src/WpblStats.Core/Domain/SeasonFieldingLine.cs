@@ -6,10 +6,12 @@ namespace WpblStats.Core.Domain;
 /// <see cref="FieldingLine"/>s rather than from derived ones, because fielding is taken
 /// and not derived (see <see cref="FieldingLine"/>).
 /// <para>
-/// The consequence is that a game withheld from her batting or pitching still counts
-/// here, and the page says so: nothing about these figures was ever ours to prove, so
-/// there is nothing to hold back. Only games the provider has called final and flagged as
-/// counting toward the standings contribute, which is the same bar the other two use.
+/// This was the precedent ADR-0011 extended to the other two families: fielding has been
+/// summing the league's own figures since it was first shown, and the two consequences
+/// that follow — a game the derivation could not prove still counts, and finality has to
+/// be asked for explicitly rather than inherited from a derived line's existence — are now
+/// true of all three. Only games the provider has called final and flagged as counting
+/// toward the standings contribute, which is the same bar the other two use.
 /// </para>
 /// </summary>
 public class SeasonFieldingLine

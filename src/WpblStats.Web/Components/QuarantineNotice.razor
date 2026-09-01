@@ -3,30 +3,31 @@
 @inject IServiceScopeFactory Scopes
 @inject ILogger<QuarantineNotice> Logger
 
-@* The footer's standing disclosure that season totals are not simply "every game
-   played". A reader comparing our numbers against someone else's needs to know a line
-   can be held back, and needs it wherever they are rather than only on /about.
+@* The footer's standing disclosure that not every number here is this site's own. A
+   reader comparing our figures against someone else's needs to know that some of them are
+   the league's, and needs it wherever they are rather than only on /about.
 
-   It counts games, not lines, because a game is what the page it links to lists — and it
-   says lines are withheld rather than that the game is excluded, which stopped being true
-   when a disagreement began costing only the player it names (#80). *@
+   It is the site-wide sentence, not the page-level one. LeagueFiguresNotice is the
+   disclosure ADR-0011 requires and it appears only where the page's own figures are the
+   league's; this appears on every page, says what the site does rather than what this page
+   shows, and counts games because a game is what the page it links to lists. *@
 <p data-quarantine-notice>
     @if (_quarantined > 0)
     {
         <text>
-            @(_quarantined == 1 ? "One game has" : $"{_quarantined} games have") stat lines
-            withheld from season totals and leaderboards — the play-by-play disagrees with
-            the official boxscore.
+            @(_quarantined == 1 ? "One game has" : $"{_quarantined} games have") lines the
+            play-by-play could not prove against the official boxscore, and those lines
+            publish the league's own figures.
         </text>
     }
     else
     {
         <text>
-            Season totals leave out any stat line the play-by-play cannot prove against the
-            official boxscore@(_quarantined == 0 ? "; none are withheld right now" : "").
+            Where a rebuilt stat line cannot be proved against the official boxscore, the
+            site publishes the league's figures for it@(_quarantined == 0 ? " — no game currently needs that" : "").
         </text>
     }
-    <a href="/quarantine">Quarantined games</a>.
+    <a href="/quarantine">Where the figures are the league's</a>.
 </p>
 
 @code {
@@ -47,10 +48,12 @@
             await using var scope = Scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<WpblDbContext>();
 
-            // Same in-memory filter as /quarantine: the season is ~32 games, and a
-            // list-count predicate is not worth teaching the provider to translate.
-            var games = await db.Games.AsNoTracking().Select(g => g.QuarantineReasons).ToListAsync();
-            _quarantined = games.Count(reasons => reasons.Count > 0);
+            // The same list /quarantine renders, counted: a footer saying "one game" while
+            // that page lists two is the drift this shares a module to avoid. Counting the
+            // published lines rather than the quarantine reasons is also what makes the
+            // sentence above true — a game is here because a figure on the site came out of
+            // its box score, which is a stronger claim than that something disagreed in it.
+            _quarantined = await LeagueFigures.CountAsync(db);
         }
         catch (Exception ex)
         {

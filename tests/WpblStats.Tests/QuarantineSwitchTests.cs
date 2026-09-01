@@ -41,7 +41,10 @@ public sealed class QuarantineSwitchTests
 
         var ping = Assert.Single(pings.Requests);
         Assert.Equal(Url, ping.Url);
-        Assert.Contains("No quarantined games.", ping.Body);
+
+        // Not "no quarantined games": this switch is green over a game that disagrees for
+        // a defect in the league's own play-by-play (#171), which /quarantine still lists.
+        Assert.Contains("No game disagrees for a reason that may be this site's.", ping.Body);
     }
 
     [Fact]

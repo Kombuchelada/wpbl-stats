@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using WpblStats.Core.Domain;
 using WpblStats.Tests.Harness;
 
@@ -10,9 +12,11 @@ namespace WpblStats.Tests;
 /// that both boards apply it, each to its own stat family.
 ///
 /// The fixture is the SF@BOS final replayed a week later under a synthetic game id, with
-/// two official stats tampered: Whitmore's batting hits and Schroder's pitching hits. So
-/// the rematch publishes for everyone except those two lines, and each board has one
-/// player whose bar is a game shorter than her teammates'.
+/// two official stats tampered: Whitmore's batting hits and Schroder's pitching hits. Since
+/// ADR-0011 those two lines publish the league's figures rather than publishing nothing, so
+/// the subtraction #82 built has nothing left to subtract and every player on both boards
+/// is measured against every game her team played. The module is left standing for issue
+/// #171; what is pinned here is that no bar is quietly shortened by it.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class QualifiedThresholdTests(PostgresFixture postgres)
@@ -41,22 +45,41 @@ public sealed class QualifiedThresholdTests(PostgresFixture postgres)
         return site;
     }
 
+    /// <summary>
+    /// Her rematch batting could not be proved and now publishes the league's figures, so
+    /// both games are in her total and both are in her bar. Before ADR-0011 the game came
+    /// out of both, and she was on this board on a bar of one game.
+    /// </summary>
     [Fact]
-    public async Task AHitterWhoseGameWasWithheld_IsMeasuredAgainstTheGamesWePublishedForHer()
+    public async Task AHitterWhoseLineIsTheLeagues_IsMeasuredAgainstEveryTeamGame()
     {
         await using var site = await StartWithRematchAsync(postgres);
 
-        var html = await site.GetPageAsync("/leaders/batting");
+        var all = await site.GetPageAsync("/leaders/batting?players=all");
+        var plateAppearances = int.Parse(
+            HtmlAssert.Cells(HtmlAssert.TableRow(all, "data-leaderboard-player-id", WhitmoreId))[3]);
 
-        // Whitmore batted five times in the game that proved and her rematch batting is
-        // withheld, so her season total is 5 PA against a bar of one game, 3.1.
-        var whitmore = HtmlAssert.TableRow(html, "data-leaderboard-player-id", WhitmoreId);
-        Assert.Equal("5", HtmlAssert.Cells(whitmore)[3]);
-        Assert.Contains($"/quarantine#{RematchGameId}", whitmore);
+        // Her published total, not the proved one: the rematch is in it.
+        Assert.Equal(
+            await site.QueryAsync(db => db.PublishedBattingLines
+                .Include(l => l.Player)
+                .Where(l => l.Player!.ProviderId == WhitmoreId)
+                .SumAsync(l => l.PlateAppearances)),
+            plateAppearances);
 
-        // The uniform bar the site used to apply is 6.2 PA over two team games, which she
-        // is short of. She is on this board only because of the subtraction #82 added.
-        Assert.False(Qualification.BatterQualifies(5, TeamGames));
+        // And the full bar decides whether she is on the qualified board — the uniform
+        // rule, applied to her exactly as it is to a teammate with nothing to explain.
+        Assert.Equal(
+            Qualification.BatterQualifies(plateAppearances, TeamGames),
+            (await site.GetPageAsync("/leaders/batting"))
+                .Contains($"data-leaderboard-player-id=\"{WhitmoreId}\""));
+
+        // The rematch is disclosed, and only at the page level (#170). Her row carries no
+        // marker, because there is no hole beside her figure to mark — the game is in her
+        // total, published from the league's box score.
+        Assert.DoesNotContain("data-row-withheld", all);
+        Assert.Equal(1, Regex.Matches(all, "data-league-figures").Count);
+        Assert.Contains($"/quarantine#{RematchGameId}", all);
     }
 
     [Fact]
@@ -66,55 +89,60 @@ public sealed class QualifiedThresholdTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync("/leaders/batting");
 
-        // Day-Bedard came to the plate three times in each game and nothing of hers was
-        // withheld: six proved plate appearances, short of the 6.2 her team's two games
-        // ask for. More published PA than Whitmore and off the board all the same, which
-        // is the rule — a thin season is hers, a withheld game is ours.
+        // Day-Bedard came to the plate three times in each game: six plate appearances,
+        // short of the 6.2 her team's two games ask for.
         Assert.Equal("6", HtmlAssert.Cells(
             HtmlAssert.TableRow(await site.GetPageAsync("/leaders/batting?players=all"), "data-leaderboard-player-id", DayBedardId))[3]);
         Assert.DoesNotContain($"data-leaderboard-player-id=\"{DayBedardId}\"", html);
 
-        // And a teammate with nothing withheld keeps the full bar rather than inheriting
-        // Whitmore's: Gianelloni qualifies on ten plate appearances, not on a reduced one.
+        // And a teammate on the same bar makes it: Gianelloni qualifies on ten plate
+        // appearances over the same two team games.
         Assert.Contains($"data-leaderboard-player-id=\"{GianelloniId}\"", html);
-        Assert.DoesNotContain($"/quarantine#{RematchGameId}",
-            HtmlAssert.TableRow(html, "data-leaderboard-player-id", GianelloniId));
     }
 
+    /// <summary>The pitching mirror: her rematch inning is the league's, and it counts.</summary>
     [Fact]
-    public async Task APitcherWhoseGameWasWithheld_IsMeasuredOnHerOwnFamilysGames()
+    public async Task APitcherWhoseLineIsTheLeagues_IsMeasuredOnEveryTeamGame()
     {
         await using var site = await StartWithRematchAsync(postgres);
 
-        var html = await site.GetPageAsync("/leaders/pitching");
+        var all = await site.GetPageAsync("/leaders/pitching?players=all");
+        var schroder = HtmlAssert.TableRow(all, "data-leaderboard-player-id", SchroderId);
 
-        // Schroder threw an inning in the game that proved and her rematch pitching is
-        // withheld: 1.0 IP against one game's bar of 1.0, which she meets exactly.
-        var schroder = HtmlAssert.TableRow(html, "data-leaderboard-player-id", SchroderId);
-        Assert.Equal("1.0", HtmlAssert.Cells(schroder)[3]);
-        Assert.Contains($"/quarantine#{RematchGameId}", schroder);
+        // Both appearances, where before ADR-0011 the board showed the one that proved.
+        Assert.Equal("2.0", HtmlAssert.Cells(schroder)[3]);
 
-        // Two team games would ask 2.0 IP of her, and she has half of it.
-        Assert.False(Qualification.PitcherQualifies(3, TeamGames));
+        Assert.Equal(
+            Qualification.PitcherQualifies(6, TeamGames),
+            (await site.GetPageAsync("/leaders/pitching"))
+                .Contains($"data-leaderboard-player-id=\"{SchroderId}\""));
 
-        // Her batting was published in both games, so the boards do not borrow each
-        // other's subtraction: nothing on the batting board says her total is short.
-        var batting = await site.GetPageAsync("/leaders/batting?players=all");
-        Assert.DoesNotContain($"/quarantine#{RematchGameId}",
-            HtmlAssert.TableRow(batting, "data-leaderboard-player-id", SchroderId));
+        Assert.DoesNotContain("data-row-withheld", all);
+        Assert.Equal(1, Regex.Matches(all, "data-league-figures").Count);
+        Assert.Contains($"/quarantine#{RematchGameId}", all);
     }
 
+    /// <summary>
+    /// Each board still states its own family's bar, and the bar is uniform again. The
+    /// clause the sentence used to carry — "less any game the site withheld her batting
+    /// from" — named a subtraction ADR-0011 left with nothing to subtract, so it described
+    /// an exception the board does not apply. #170 took it out; the module behind it goes
+    /// with #171.
+    /// </summary>
     [Fact]
-    public async Task EachBoardSaysItsBarIsShorterForAPlayerWeWithheld()
+    public async Task EachBoardStatesItsOwnFamilysBar_WithNothingSubtractedFromIt()
     {
         await using var site = await StartWithRematchAsync(postgres);
 
-        // The bar is stated in prose above each board, and it stopped being uniform. The
-        // sentence has to carry the exception or the board claims a threshold it does not
-        // apply — the same claim that made this a defect rather than a footnote.
-        Assert.Contains("less any game the site withheld her batting from",
-            await site.GetPageAsync("/leaders/batting"));
-        Assert.Contains("less any game the site withheld her pitching from",
-            await site.GetPageAsync("/leaders/pitching"));
+        var batting = await site.GetPageAsync("/leaders/batting");
+        var pitching = await site.GetPageAsync("/leaders/pitching");
+
+        Assert.Contains("PA", batting);
+        Assert.Contains("IP", pitching);
+        Assert.Contains("per game her team has played", batting);
+        Assert.Contains("per game her team has played", pitching);
+
+        Assert.DoesNotContain("less any game", batting);
+        Assert.DoesNotContain("less any game", pitching);
     }
 }

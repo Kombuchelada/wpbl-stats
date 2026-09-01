@@ -156,21 +156,6 @@ public static class Display
     public static string Games(int count) => count == 1 ? "one game" : $"{count} games";
 
     /// <summary>
-    /// A count of withheld stat lines, spelled the same way as <see cref="Games"/>. A team
-    /// total sums lines rather than games, so two players held out of one game is two holes
-    /// in it — saying "one game" there would understate what the column is short.
-    /// </summary>
-    public static string Lines(int count) => count == 1 ? "one line" : $"{count} lines";
-
-    /// <summary>
-    /// A count of players opening a sentence — how many of a board's rows are short, how
-    /// many players it cannot show at all. Every caller starts a sentence with it, which
-    /// is why the singular is capitalized: "one player has no season total…" mid-paragraph
-    /// reads as a fragment of the sentence before it.
-    /// </summary>
-    public static string PlayersLeading(int count) => count == 1 ? "One player" : $"{count} players";
-
-    /// <summary>
     /// A game's status wherever the site says it. A finished game is "Final", full stop —
     /// whatever the provider hung off the end of it. Anything else is their string as it
     /// arrived, because a live game's "In Progress - Top of 3rd" is the whole point of
@@ -210,10 +195,11 @@ public static class Display
         family == StatFamily.Batting ? "batting" : "pitching";
 
     /// <summary>
-    /// Where a disclosure sends a reader: the section for the one game that explains it, or
-    /// the list when several do. Shared because every marker and note on the site makes the
-    /// same choice, and a deep link that stopped matching <c>/quarantine</c>'s section ids
-    /// would fail silently — the page would simply open at the top.
+    /// Where the page notice sends a reader: the section for the one game that explains it,
+    /// or the list when several do. Shared rather than inlined at its one call site because
+    /// the deep link would fail silently if it stopped matching <c>/quarantine</c>'s
+    /// section ids — the page would simply open at the top — and because
+    /// <c>LinkPolicyTests</c> is written against this one place.
     /// </summary>
     public static string QuarantineHref(IReadOnlyList<Game> games) =>
         games.Count == 1 ? $"/quarantine#{games[0].ProviderId}" : "/quarantine";

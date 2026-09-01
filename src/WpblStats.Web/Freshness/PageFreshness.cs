@@ -68,14 +68,24 @@ public readonly record struct PageFreshness(FreshnessTier Tier)
     /// The destination recorded in ADR-0007 is a day for <see cref="FreshnessTier.SettledThisSeason"/>
     /// and a year for <see cref="FreshnessTier.SettledSeasonOver"/>. Widening is one edit
     /// per line here, and two things have to be true first. The <c>Age</c> header, per the
-    /// ADR. And the layout's footer notice, which counts quarantined games across the whole
-    /// league on every page there is: a settled box score is on
-    /// <see cref="FreshnessTier.SettledThisSeason"/> while that count can still move, so
+    /// ADR. And the layout's footer notice, which counts the games publishing the league's
+    /// own figures across the whole league on every page there is: a settled box score is
+    /// on <see cref="FreshnessTier.SettledThisSeason"/> while that count can still move, so
     /// widening that tier stales the footer of a page whose own numbers are right. It is
     /// invisible at a minute and would be a day's wrong count at the destination.
     /// <see cref="FreshnessTier.Copy"/> has it too, for the same reason and with nothing
-    /// but a deploy to correct it. <see cref="FreshnessTier.SettledSeasonOver"/> does not —
-    /// a new quarantine unsettles the season that put a page on that tier.
+    /// but a deploy to correct it.
+    /// </para>
+    /// <para>
+    /// <see cref="FreshnessTier.SettledSeasonOver"/> used to be exempt, because a new
+    /// disagreement unsettled the season that put a page on that tier. Issue #171 took the
+    /// disagreement out of <see cref="Settlement.IsSettled"/> — nothing is held back, so
+    /// there is nothing for it to unsettle — and the exemption went with it: a completed
+    /// season can now have a line flip between the two records under a page held for a
+    /// year, either because the provider republished a box score or because a parser change
+    /// was deployed and re-derived it. The second of those is a deploy and a deploy can
+    /// purge; the first is not, and is the case to answer before this line moves off a
+    /// minute (#120).
     /// </para>
     /// </summary>
     private static readonly IReadOnlyDictionary<FreshnessTier, TimeSpan> EdgeTtls =
@@ -119,7 +129,7 @@ public readonly record struct PageFreshness(FreshnessTier Tier)
                 TierOf(state.SubjectSettled, state.SeasonSettled),
                 TierOf(state.SeasonSettled, state.SeasonSettled))),
 
-            // A leaderboard, the schedule, the withheld log: the whole league, so never
+            // A leaderboard, the schedule, /quarantine: the whole league, so never
             // settled while the league is playing.
             PageSubjectKind.League =>
                 new PageFreshness(TierOf(state.SeasonSettled, state.SeasonSettled)),

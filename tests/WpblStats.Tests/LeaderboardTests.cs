@@ -15,6 +15,8 @@ public sealed class LeaderboardTests(PostgresFixture postgres)
 
     private const string CorruptedBoxscore = "boxscore-corrupted-gianelloni-hits.json";
 
+    private const string GianelloniId = "v3d0akr1chosb9hc";
+
     private static async Task<SiteHarness> StartWithBothFinalsAsync(PostgresFixture postgres)
     {
         var site = await SiteHarness.StartAsync(postgres);
@@ -108,25 +110,32 @@ public sealed class LeaderboardTests(PostgresFixture postgres)
         Assert.Equal("Raine Padgham", byEraDescending[0]);
     }
 
+    /// <summary>
+    /// A line the site could not prove is on the board carrying the league's figure for it
+    /// (ADR-0011), where before it was on no board at all. A later snapshot that proves the
+    /// derivation changes which record the row came from and not whether there is a row.
+    /// </summary>
     [Fact]
-    public async Task AWithheldLine_IsExcludedFromLeaderboardsUntilCorrected()
+    public async Task AFallbackLine_IsOnTheBoardWithTheLeaguesFigure()
     {
         await using var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(GamesSnapshot);
         await site.IngestBoxscoreAsync(LaNyBoxscore);
         await site.IngestBoxscoreAsync(CorruptedBoxscore);
 
-        // The tampered stat is Gianelloni's, so hers is the only line the SF@BOS game
-        // withholds (#80): her team-mates still make the board, she does not.
-        var quarantined = FirstCells(await site.GetPageAsync("/leaders/batting?players=all"));
-        Assert.Contains("Denae Benites", quarantined);
-        Assert.Contains("Kelsie Whitmore", quarantined);
-        Assert.DoesNotContain("Amanda Gianelloni", quarantined);
+        // The tampered stat is Gianelloni's hits, 3 -> 4, so hers is the only line the
+        // SF@BOS game falls back for — and 4 is the figure the board shows.
+        var quarantined = await site.GetPageAsync("/leaders/batting?players=all");
+        Assert.Contains("Denae Benites", FirstCells(quarantined));
+        Assert.Contains("Amanda Gianelloni", FirstCells(quarantined));
+        Assert.Equal("4", HtmlAssert.Cells(
+            HtmlAssert.TableRow(quarantined, "data-leaderboard-player-id", GianelloniId))[6]);
 
-        // A corrected snapshot reconciles and the game flows into the aggregates.
+        // The corrected snapshot reconciles, and the row becomes the derivation's own.
         await site.IngestBoxscoreAsync(SfBosBoxscore);
-        var corrected = FirstCells(await site.GetPageAsync("/leaders/batting?players=all"));
-        Assert.Contains("Amanda Gianelloni", corrected);
+        var corrected = await site.GetPageAsync("/leaders/batting?players=all");
+        Assert.Equal("3", HtmlAssert.Cells(
+            HtmlAssert.TableRow(corrected, "data-leaderboard-player-id", GianelloniId))[6]);
     }
 
     /// <summary>The first cell (player name) of each leaderboard row, in document order.</summary>

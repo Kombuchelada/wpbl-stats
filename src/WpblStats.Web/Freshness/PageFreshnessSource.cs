@@ -111,7 +111,6 @@ public sealed class PageFreshnessSource(WpblDbContext db)
             .Where(g => g.SupersededByGameId == null)
             .Select(g => new GameSettledness(
                 g.Status,
-                g.QuarantineReasons.Count > 0,
                 g.IsSuspended,
                 g.BoxscoreSnapshotKey != null,
                 g.SeasonId));
@@ -124,9 +123,8 @@ public sealed class PageFreshnessSource(WpblDbContext db)
     /// is ingested (ADR-0003). Without this, an empty box score would be declared settled.
     /// </param>
     private sealed record GameSettledness(
-        string Status, bool Quarantined, bool Suspended, bool BoxscoreRead, int SeasonId)
+        string Status, bool Suspended, bool BoxscoreRead, int SeasonId)
     {
-        public bool Settled =>
-            BoxscoreRead && Settlement.IsSettled(Status, Quarantined, Suspended);
+        public bool Settled => BoxscoreRead && Settlement.IsSettled(Status, Suspended);
     }
 }

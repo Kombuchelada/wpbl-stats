@@ -28,10 +28,15 @@
     </p>
 }
 
+@* Above the two stat tables, which are the only figures on this page that came out of a
+   stat line at all — the schedule's scores are the game's own and the roster is a list of
+   names (ADR-0011). *@
+<LeagueFiguresNotice Games="_leagueFigures" />
+
 <h2>Team stats</h2>
 
 <StatTable Label="Team batting">
-    <table class="batting" data-team-batting aria-describedby="@(_battingWithheld.Count > 0 ? "team-batting-withheld" : null)">
+    <table class="batting" data-team-batting>
         <thead>
             <tr>
                 <th scope="col">Batting</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
@@ -62,22 +67,8 @@
     </table>
 </StatTable>
 
-@if (_battingWithheld.Count > 0)
-{
-    @* Per table, like the player page's: the two families fail independently, and a
-       banner over both would put the complete one under the same doubt. Counts lines
-       rather than games — a team total sums lines, so two players held out of one game
-       leaves two holes in this row. *@
-    <WithheldNote Id="team-batting-withheld" Hook="data-team-batting-withheld" Games="BattingWithheldGames" Count="_battingWithheld.Count">
-        Excludes @Display.Lines(_battingWithheld.Count) from
-        @Display.Games(BattingWithheldGames.Count): they could not be proved against the
-        official box score, so they are withheld. These totals and rates would move if
-        that changes.
-    </WithheldNote>
-}
-
 <StatTable Label="Team pitching">
-    <table class="pitching" data-team-pitching aria-describedby="@(_pitchingWithheld.Count > 0 ? "team-pitching-withheld" : null)">
+    <table class="pitching" data-team-pitching>
         <thead>
             <tr>
                 <th scope="col">Pitching</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
@@ -99,16 +90,6 @@
         </tbody>
     </table>
 </StatTable>
-
-@if (_pitchingWithheld.Count > 0)
-{
-    <WithheldNote Id="team-pitching-withheld" Hook="data-team-pitching-withheld" Games="PitchingWithheldGames" Count="_pitchingWithheld.Count">
-        Excludes @Display.Lines(_pitchingWithheld.Count) from
-        @Display.Games(PitchingWithheldGames.Count): they could not be proved against the
-        official box score, so they are withheld. These totals and rates would move if
-        that changes.
-    </WithheldNote>
-}
 
 <StatLegend Keys="LegendKeys" />
 
@@ -174,15 +155,12 @@
     private SeasonPitchingLine _pitching = new();
 
     /// <summary>
-    /// The lines these totals are short: a player of this team has an official line for
-    /// the game and the site could not prove its own (#81). Per family, because the two
-    /// tables are summed separately and fail separately.
+    /// The games behind this team's two totals whose lines are the league's own. Scoped by
+    /// the team on the line rather than by the game, so a fallback in the other dugout is
+    /// not disclosed here — it is not in these sums. Already one season's, because a team
+    /// row is season-scoped and this page shows the latest.
     /// </summary>
-    private IReadOnlyList<WithheldLine> _battingWithheld = [];
-    private IReadOnlyList<WithheldLine> _pitchingWithheld = [];
-
-    private IReadOnlyList<Game> BattingWithheldGames => WithheldLine.Games(_battingWithheld);
-    private IReadOnlyList<Game> PitchingWithheldGames => WithheldLine.Games(_pitchingWithheld);
+    private IReadOnlyList<Game> _leagueFigures = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -218,10 +196,14 @@
             .OrderBy(g => g.ScheduledStart).ThenBy(g => g.ProviderId)
             .ToListAsync();
 
-        // Team stats are the sums of the players' derived lines (quarantined games
-        // contribute none), reusing the season-line entities for their rate math.
-        foreach (var line in await Db.DerivedBattingLines.AsNoTracking()
+        // Team stats are the sums of the players' published lines — derived where that was
+        // proved, the league's where it was not (ADR-0011) — reusing the season-line
+        // entities for their rate math. Gated on the same predicate SeasonAggregator uses,
+        // in memory for the same reason: a status is a prefix of a provider string.
+        foreach (var line in (await Db.PublishedBattingLines.AsNoTracking()
+            .Include(l => l.Game)
             .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals))
         {
             _batting.PlateAppearances += line.PlateAppearances;
             _batting.AtBats += line.AtBats;
@@ -239,8 +221,10 @@
             _batting.SacrificeHits += line.SacrificeHits;
         }
 
-        foreach (var line in await Db.DerivedPitchingLines.AsNoTracking()
+        foreach (var line in (await Db.PublishedPitchingLines.AsNoTracking()
+            .Include(l => l.Game)
             .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals))
         {
             _pitching.Outs += line.Outs;
             _pitching.Hits += line.Hits;
@@ -250,10 +234,7 @@
             _pitching.Strikeouts += line.Strikeouts;
         }
 
-        _battingWithheld = (await WithheldLines.ForSeasonAsync(Db, _team.SeasonId, StatFamily.Batting))
-            .ForTeam(_team.Id);
-        _pitchingWithheld = (await WithheldLines.ForSeasonAsync(Db, _team.SeasonId, StatFamily.Pitching))
-            .ForTeam(_team.Id);
+        _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, _team.Id);
     }
 
     private string ResultLabel(Game game)

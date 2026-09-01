@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WpblStats.Data;
@@ -106,6 +107,36 @@ public sealed class QuarantineSwitchIngestTests(PostgresFixture postgres)
         // The rows are committed before the switch is told, so a failure there leaves the
         // ingest done rather than replaying a snapshot that succeeded.
         Assert.Contains("data-quarantined-game-id", await site.GetPageAsync("/quarantine"));
+    }
+
+    /// <summary>
+    /// What the switch reports is narrower than what disagrees, and the line is the
+    /// attribution (#171). Before ADR-0011 every disagreement held stat lines back, so
+    /// every disagreement was worth an email and an investigation. Now a defect in the
+    /// league's own play-by-play costs nothing a reader can see — the lines it names
+    /// publish the league's figures and <c>/quarantine</c> says why — and there is nothing
+    /// a session on Homelab could find out or a commit here could fix. What is still worth
+    /// waking somebody for is a disagreement that may be this site's: attributed to this
+    /// site's reading, or attributed to nobody, which is where the answer is not yet known
+    /// and finding it is exactly the investigation's job.
+    /// </summary>
+    [Theory]
+    [InlineData("play 41 has no description and no batter", false)]
+    [InlineData("the league published a corrupted clause in play 63", false)]
+    [InlineData("Alyssa Coria matches no rostered player for either team", true)]
+    [InlineData("Marisol Vance: derived 9 at-bats, boxscore 6", true)]
+    public async Task OnlyADisagreementThatMayBeThisSites_ReachesTheSwitch(string reason, bool reported)
+    {
+        var (site, _) = await StartedAsync();
+        await using var _site = site;
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestBoxscoreAsync(FinalBoxscore);
+        await site.ExecuteAsync(async db =>
+            (await db.Games.SingleAsync(g => g.ProviderId == GameId)).QuarantineReasons = [reason]);
+
+        var current = await site.QueryAsync(db => QuarantineState.CurrentAsync(db));
+
+        Assert.Equal(reported, current.Any(g => g.ProviderId == GameId));
     }
 
     /// <summary>

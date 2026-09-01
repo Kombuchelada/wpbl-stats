@@ -78,6 +78,15 @@ jobs:
   # a failure here means a parser regression the fixtures cannot reach — which
   # is worth reading as its own red job rather than as one more failed assert
   # inside a job that runs everywhere.
+  #
+  # Since ADR-0011 it asks something narrower than "every archived game
+  # reconciles". It fails on a disagreement `QuarantineCauses` attributes to
+  # this site's own reading, and passes everything else — a defect in the
+  # league's feed is not something a deploy of this site can fix, and three of
+  # them held `main` for a day (#161). So a green job here means no parser
+  # regression, not a clean archive: a game that disagrees for a reason that is
+  # not ours reaches the nightly sweep (#169) instead of a red release. Being
+  # told and being stopped were separated on purpose.
   reconcile-archive:
     needs: pick
     if: needs.pick.outputs.host == 'homelab'

@@ -15,7 +15,12 @@ namespace WpblStats.Tests.Harness;
 /// only two <see cref="WpblStats.Data.QuarantineSwitch"/> ever sends.
 /// </param>
 /// <param name="Body">What the switch POSTed, which is what the API serves back.</param>
-public sealed record RecordedPing(string Type, string Body);
+/// <param name="Check">
+/// Which check was pinged, by uuid. Defaulted so a caller with one switch can go on
+/// ignoring it; a caller with two — <c>scripts/reconciliation-check.sh</c> — cannot, since
+/// its whole design is that a finding on one switch must not land on the other.
+/// </param>
+public sealed record RecordedPing(string Type, string Body, string Check = "");
 
 /// <summary>
 /// A check as <c>POST /api/v3/checks/</c> was asked to create it. <paramref name="Channels"/>
@@ -59,6 +64,22 @@ public sealed class FakeHealthchecks : IAsyncDisposable
     /// <summary>The check <c>scripts/quarantine-stall-alert.sh</c> creates for itself.</summary>
     public string StallUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000bb";
 
+    /// <summary>
+    /// The nightly sweep's own switch, <c>wpbl reconciliation</c> — the one carrying the
+    /// "past the watch window" finding.
+    /// </summary>
+    public string SweepUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000cc";
+
+    /// <summary>
+    /// The second switch the sweep pings, <c>wpbl unattributed disagreement</c>. Separate
+    /// from <see cref="SweepUuid"/> on purpose; the decision is written down in
+    /// <c>scripts/reconciliation-check.sh</c> and <c>deploy/MONITORING.md</c>.
+    /// </summary>
+    public string UnattributedUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000dd";
+
+    /// <summary>The ping URL a switch is configured with, as healthchecks.io hands it out.</summary>
+    public string PingUrl(string uuid) => $"{BaseUrl}/ping/{uuid}";
+
     /// <summary>Every check the caller asked the management API to create.</summary>
     public ConcurrentQueue<CreatedCheck> Created { get; } = new();
 
@@ -80,13 +101,21 @@ public sealed class FakeHealthchecks : IAsyncDisposable
             _pings.Add(new RecordedPing(type, body));
     }
 
-    /// <summary>A <c>/fail</c> ping whose body names games, in the switch's own format.</summary>
+    /// <summary>
+    /// A <c>/fail</c> ping whose body names games, in the switch's own format — kept in
+    /// step with <c>QuarantineSwitch.Body</c> by hand, because what the poller parses is
+    /// the body and not the class. The parsing rests on one thing: a game's line is the
+    /// only one carrying <c>" — "</c>.
+    /// </summary>
     public void Fail(params (string GameId, string Cause)[] games)
     {
         var lines = games.Select(g => $"{g.GameId} — {g.Cause} https://wpblstats.com/games/{g.GameId}");
-        var count = games.Length == 1 ? "1 game is" : $"{games.Length} games are";
+        var count = games.Length == 1 ? "1 game disagrees" : $"{games.Length} games disagree";
         Ping("fail", $"""
-                      {count} holding stat lines back from season totals and leaderboards:
+                      {count} with the official box score for a reason that may be this site's
+                      reading rather than the league's. The lines involved publish the league's own
+                      figures meanwhile, so nothing is missing from the site; what is open is
+                      whether this site misread the play-by-play:
 
                       {string.Join("\n", lines)}
 
@@ -95,13 +124,17 @@ public sealed class FakeHealthchecks : IAsyncDisposable
     }
 
     /// <summary>The green ping a game reconciling sends.</summary>
-    public void Clear() => Ping("success", "No quarantined games.");
+    public void Clear() => Ping("success", "No game disagrees for a reason that may be this site's.");
 
-    /// <summary>The green half of a re-arm, which resolves nothing and says so.</summary>
+    /// <summary>
+    /// The green half of a re-arm, which resolves nothing and says so. Its first six words
+    /// are what the poller matches on, so they are the one part of this that is a protocol.
+    /// </summary>
     public void ReArm(int count) => Ping(
         "success",
-        $"Clearing to report a new quarantine — {count} games are now holding stat lines back, " +
-        "and the alert that follows this one names them. Nothing has been resolved.");
+        $"Clearing to report a new quarantine — {count} games now disagree for a reason that " +
+        "may be this site's, and the alert that follows this one names them. Nothing has been " +
+        "resolved.");
 
     public static async Task<FakeHealthchecks> StartAsync()
     {
@@ -144,19 +177,31 @@ public sealed class FakeHealthchecks : IAsyncDisposable
         // right one.
         app.MapMethods("/ping/{uuid}", ["GET", "POST"], async (string uuid, HttpRequest request) =>
         {
-            if (uuid != service.StallUuid)
+            if (!service.Pingable(uuid))
                 return Results.NotFound();
 
-            service.Alerts.Enqueue(new RecordedPing("success", await Body(request)));
+            service.Alerts.Enqueue(new RecordedPing("success", await Body(request), uuid));
+            return Results.Text("OK");
+        });
+
+        // `/start` is a run-in-progress marker rather than a status, so nothing asserts on
+        // it — but it has to be answered, or a script that opens with one records a failed
+        // ping in its log every night for a run that went perfectly.
+        app.MapMethods("/ping/{uuid}/start", ["GET", "POST"], async (string uuid, HttpRequest request) =>
+        {
+            if (!service.Pingable(uuid))
+                return Results.NotFound();
+
+            service.Alerts.Enqueue(new RecordedPing("start", await Body(request), uuid));
             return Results.Text("OK");
         });
 
         app.MapMethods("/ping/{uuid}/fail", ["GET", "POST"], async (string uuid, HttpRequest request) =>
         {
-            if (uuid != service.StallUuid)
+            if (!service.Pingable(uuid))
                 return Results.NotFound();
 
-            service.Alerts.Enqueue(new RecordedPing("fail", await Body(request)));
+            service.Alerts.Enqueue(new RecordedPing("fail", await Body(request), uuid));
             return Results.Text("OK");
         });
 
@@ -209,6 +254,14 @@ public sealed class FakeHealthchecks : IAsyncDisposable
         service.BaseUrl = app.Urls.First();
         return service;
     }
+
+    /// <summary>
+    /// Whether this uuid is one of the checks this stand-in serves. A ping to any other
+    /// 404s rather than being recorded: a caller that raised the wrong check would
+    /// otherwise look, here, exactly like one that raised the right one.
+    /// </summary>
+    private bool Pingable(string uuid) =>
+        uuid == StallUuid || uuid == SweepUuid || uuid == UnattributedUuid;
 
     public async ValueTask DisposeAsync()
     {

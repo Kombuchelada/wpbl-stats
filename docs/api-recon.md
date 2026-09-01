@@ -441,6 +441,15 @@ evidence of a bad source.
 **This section is the living registry of provider quirks.** When implementation work
 turns up a new one, record it here — code comments cite these items by name.
 
+**Reading the older caveats after ADR-0011 (2026-08-31).** Many of them below end with some
+form of "the game quarantines" or "those lines are withheld", which was true when they were
+written and describes a response the site no longer has. Read it as: the lines a
+disagreement names publish the league's own figures instead of this site's, `/quarantine`
+lists the game and explains the defect, and nothing is missing from any total. What each
+caveat says about the *feed* is untouched, which is what this registry is for; only the
+consequence sentence has aged. Entries have not been rewritten one by one, because the
+observation is the durable part and the response is in the ADR.
+
 1. **`event_type: "unknown"` mostly means "not a batting outcome."** 30 of 108 plays carry
    it, but ~22 are roster moves (`Jacqui Reynolds to p for Rakyung Kim.`,
    `Elodie Ciamarro pinch hit for Keira Izumi.`, `Katherine Murphy to lf.`) and ~5 are
@@ -1322,14 +1331,19 @@ turns up a new one, record it here — code comments cite these items by name.
     Two things follow for anyone reading a quarantine. The cause a reader is shown says the
     gap is in the feed (`QuarantineCauses`), ahead of the team-totals shape these leave
     behind — which would otherwise tell them this site misread a play it cannot name, and
-    send them looking for a parser defect that is not there. And the
-    `EveryArchivedFinalGame_ReconcilesCleanly` gate exempts a payload holding empty rows
-    from *clean* while still requiring that cause. The exemption is **read off the payload
-    rather than kept as a list of game ids**, and that is the whole of how it copes with
-    not knowing: the moment the provider fills the rows in, the newest snapshot has no
-    empty rows, the exemption stops applying to it, and the game is back under the full
-    gate — no entry to prune, and no stale one left behind to silently excuse a real parser
-    defect in the same game.
+    send them looking for a parser defect that is not there. And since ADR-0011 the
+    `EveryArchivedFinalGame_HasNoDisagreementThisSiteIsResponsibleFor` gate no longer asks
+    this game to reconcile at all: it blocks a release only on the shapes attributed to
+    this site's own reading, and a game whose disagreement is the feed's passes.
+
+    What the empty rows are still needed for is the *evidence*. A game excused as the
+    league's defect must have that defect visible in the payload — the gate counts the
+    empty rows itself and requires the derivation to have reported exactly that many, in
+    both directions. So the count is **read off the payload rather than kept as a list of
+    game ids**, and that is the whole of how it copes with not knowing: the moment the
+    provider fills the rows in, the newest snapshot counts zero and the assertion follows
+    it — no entry to prune, and no stale one left behind to let this site blame the
+    provider for a defect of its own.
 
 42. **A post-final revision that inserts a play renumbers every `sequence` after it.**
     Found 2026-08-21 while re-checking whether caveat 41's empty rows had been filled in.
@@ -1418,8 +1432,10 @@ turns up a new one, record it here — code comments cite these items by name.
     Detected as one phrase printed twice and nothing wider, deliberately: every
     unreadable clause before this one turned out to be a form worth learning, so the only
     shape allowed to be blamed on the provider is one the grammar cannot produce. The
-    reconciliation gate exempts such a game from reconciling the way caveat 41's empty
-    plays are exempted, read off the payload the same way, and lifts the exemption by
+    reconciliation gate counts these clauses off the payload the way it counts caveat 41's
+    empty rows, and requires the derivation to have reported exactly that many: since
+    ADR-0011 the game is not asked to reconcile, but blaming the league for it is only
+    allowed while the league's own bytes still show the defect. The count goes to zero by
     itself if the provider ever republishes the play.
 
 47. **After a substitution the feed can go on naming the player who left.** Both the play's

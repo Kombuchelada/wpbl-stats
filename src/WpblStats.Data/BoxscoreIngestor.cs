@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using WpblStats.Core.Archive;
+using WpblStats.Core.Curation;
 using WpblStats.Core.Derived;
 using WpblStats.Core.Domain;
 using WpblStats.Core.Presto;
@@ -15,7 +16,8 @@ namespace WpblStats.Data;
 /// deleted, so post-hoc corrections replace stale rows instead of leaving them behind.
 /// </summary>
 /// <param name="quarantineSwitch">
-/// Told when a game enters or leaves quarantine. Optional, and absent by default: a
+/// Told when a game starts or stops disagreeing for a reason that may be this site's
+/// (<see cref="QuarantineCauses.MayBeThisSites"/>). Optional, and absent by default: a
 /// caller with nobody watching it — a test, a local run, the startup catch-up that would
 /// otherwise re-announce a whole replayed archive — passes nothing and pings nothing.
 /// </param>
@@ -23,8 +25,11 @@ public sealed class BoxscoreIngestor(
     WpblDbContext db, ILogger<BoxscoreIngestor>? logger = null, IQuarantineSwitch? quarantineSwitch = null)
 {
     /// <summary>
-    /// Set when this snapshot moved the game into or out of quarantine, so the switch is
-    /// told about a change rather than about every hourly re-ingest of a final game.
+    /// Set when this snapshot moved the game into or out of the set the switch reports, so
+    /// the switch is told about a change rather than about every hourly re-ingest of a
+    /// final game. Measured on the reported set and not on "does it disagree at all": a
+    /// game that acquires a defect of the league's has changed nothing the switch would
+    /// say, and reporting it would re-ping the same state.
     /// </summary>
     private bool _quarantineChanged;
 
@@ -143,6 +148,12 @@ public sealed class BoxscoreIngestor(
     /// is <see cref="ReconciliationReport.Publishable"/>'s to decide (#80). A disagreement
     /// that names a player withholds her batting or her pitching for this game and lets
     /// the rest of it publish; one that names the game quarantines it whole.
+    /// <para>
+    /// What a line the derivation could not prove publishes instead is
+    /// <see cref="UpsertPublishedLinesAsync"/>'s, and it is the same pass on purpose: the
+    /// two records are both in hand exactly here, and resolving the choice anywhere later
+    /// is the per-read-site coalescing ADR-0011 rejected.
+    /// </para>
     /// </summary>
     private async Task DeriveAndReconcileAsync(
         Game game, BoxscorePayload payload, Dictionary<string, Player> players, string snapshotKey,
@@ -153,15 +164,28 @@ public sealed class BoxscoreIngestor(
         // game is re-ingested on every snapshot the reconciliation watch takes — hourly,
         // for as many days as Capture__ReconciliationDays — so reporting the state would
         // repeat one quarantine a few hundred times and bury the night it happened.
+        //
+        // Two transitions, deliberately not one. The log records any game that starts or
+        // stops disagreeing, whoever the classifier blames, because the log is the record
+        // of what the ingest found. The switch hears only about the half that may be this
+        // site's (#171), because that is what somebody has to act on.
         var wasQuarantined = game.IsQuarantined;
+        var wasOurs = QuarantineCauses.MayBeThisSites(game.ProviderId, game.QuarantineReasons);
 
         DerivedGame? derived = null;
+        PublishedGame? published = null;
         if (GameStatus.IsFinal(payload.GameStatus))
         {
             var report = Reconciliation.Reconcile(payload);
             game.QuarantineReasons = report.Discrepancies.Select(d => d.Description).ToList();
             game.Reattributions = report.Reattributions.ToList();
             derived = report.Publishable;
+
+            // What each line publishes from, resolved once here rather than at each read
+            // site (ADR-0011). Only a final game has published lines, for the same reason
+            // it only has derived ones: an official line moves with every play, so one
+            // taken mid-game is a figure that is about to change.
+            published = PublishedLines.Choose(payload, derived);
 
             if (!report.IsClean && !wasQuarantined)
                 logger?.LogError(
@@ -182,7 +206,8 @@ public sealed class BoxscoreIngestor(
             game.Reattributions = [];
         }
 
-        _quarantineChanged = game.IsQuarantined != wasQuarantined;
+        _quarantineChanged =
+            QuarantineCauses.MayBeThisSites(game.ProviderId, game.QuarantineReasons) != wasOurs;
 
         var battingLines = await db.DerivedBattingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
             .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
@@ -240,6 +265,84 @@ public sealed class BoxscoreIngestor(
         // correction removed a player's line.
         db.DerivedBattingLines.RemoveRange(battingLines.Values);
         db.DerivedPitchingLines.RemoveRange(pitchingLines.Values);
+
+        await UpsertPublishedLinesAsync(game, published, players, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the line each player actually publishes, from whichever record won
+    /// (ADR-0011, issue #166). Neither source table is touched: this is a third row beside
+    /// them saying which of the two the site is standing behind. Three fields are this
+    /// table's own rather than a copy — <see cref="PublishedBattingLine.Source"/>, the team,
+    /// which comes from the box score's roster entry whichever record won, and a fallback
+    /// line's <see cref="PublishedBattingLine.PlateAppearances"/>, which is reconstructed
+    /// because the official record does not carry it.
+    /// </summary>
+    /// <param name="published">
+    /// Null when the game is not final, which empties both tables for it — the same
+    /// treatment the derived lines get, and for the same reason.
+    /// </param>
+    private async Task UpsertPublishedLinesAsync(
+        Game game, PublishedGame? published, Dictionary<string, Player> players,
+        CancellationToken cancellationToken)
+    {
+        var battingLines = await db.PublishedBattingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
+            .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
+        var pitchingLines = await db.PublishedPitchingLines.Include(l => l.Player).Where(l => l.GameId == game.Id)
+            .ToDictionaryAsync(l => l.Player!.ProviderId, cancellationToken);
+
+        foreach (var stats in published?.Batting ?? [])
+        {
+            if (!battingLines.Remove(stats.PlayerProviderId, out var line))
+            {
+                line = new PublishedBattingLine { Game = game, Player = players[stats.PlayerProviderId] };
+                db.PublishedBattingLines.Add(line);
+            }
+
+            line.Team = ResolveTeam(game, stats.TeamProviderId, "Published batting team");
+            line.Source = stats.Source;
+            line.PlateAppearances = stats.PlateAppearances;
+            line.AtBats = stats.AtBats;
+            line.Runs = stats.Runs;
+            line.Hits = stats.Hits;
+            line.Doubles = stats.Doubles;
+            line.Triples = stats.Triples;
+            line.HomeRuns = stats.HomeRuns;
+            line.RunsBattedIn = stats.RunsBattedIn;
+            line.Walks = stats.Walks;
+            line.HitByPitch = stats.HitByPitch;
+            line.Strikeouts = stats.Strikeouts;
+            line.StolenBases = stats.StolenBases;
+            line.CaughtStealing = stats.CaughtStealing;
+            line.SacrificeFlies = stats.SacrificeFlies;
+            line.SacrificeHits = stats.SacrificeHits;
+            line.HitIntoDoublePlays = stats.HitIntoDoublePlays;
+        }
+
+        foreach (var stats in published?.Pitching ?? [])
+        {
+            if (!pitchingLines.Remove(stats.PlayerProviderId, out var line))
+            {
+                line = new PublishedPitchingLine { Game = game, Player = players[stats.PlayerProviderId] };
+                db.PublishedPitchingLines.Add(line);
+            }
+
+            line.Team = ResolveTeam(game, stats.TeamProviderId, "Published pitching team");
+            line.Source = stats.Source;
+            line.Outs = stats.Outs;
+            line.BattersFaced = stats.BattersFaced;
+            line.Hits = stats.Hits;
+            line.Runs = stats.Runs;
+            line.EarnedRuns = stats.EarnedRuns;
+            line.Walks = stats.Walks;
+            line.HitByPitch = stats.HitByPitch;
+            line.Strikeouts = stats.Strikeouts;
+            line.HomeRuns = stats.HomeRuns;
+        }
+
+        // Leftovers are stale for the same reasons the derived ones are.
+        db.PublishedBattingLines.RemoveRange(battingLines.Values);
+        db.PublishedPitchingLines.RemoveRange(pitchingLines.Values);
     }
 
     /// <summary>

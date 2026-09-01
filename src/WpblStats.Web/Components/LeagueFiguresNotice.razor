@@ -1,0 +1,38 @@
+@using WpblStats.Core.Domain
+
+@* The page-level disclosure that some of the figures here are the league's own rather than
+   this site's (ADR-0011, #170). One notice per page, at the top, before the numbers it
+   qualifies — and nothing on the numbers themselves.
+
+   That placement is the opposite of the per-table notes it replaced (#171), and
+   deliberately so. Those said what one table was missing, so each belonged under its own
+   table and a page-level banner would have put a reader's doubt on the complete tables
+   beside it. This says where the figures on the whole page came from, which is true of the
+   page or of nothing, and a reader who meets it after the numbers has already read them
+   under the wrong contract.
+
+   Marking each figure was the alternative and the ADR rejected it: on a season where most
+   games fall back it turns a leaderboard into mostly marker, for a distinction most readers
+   will not act on. The accepted cost is that a figure lifted out of its page — hotlinked,
+   screenshotted, quoted by an assistant, pulled into a meta description — carries no
+   indication of where it came from. Known limit, not an oversight. *@
+@if (Games.Count > 0)
+{
+    <p class="page-notice" data-league-figures="@Games.Count">
+        Some of the figures on this page are the league's own. In @Display.Games(Games.Count)
+        the play-by-play could not be proved against the official box score, so the lines
+        involved publish the league's figures rather than publishing nothing.
+        <a href="@Display.QuarantineHref(Games)" data-enhance-nav="false">Which games, and why</a>.
+    </p>
+}
+
+@code {
+    /// <summary>
+    /// The games behind this page's figures whose lines are the league's — empty on a page
+    /// that proved everything it shows, which renders nothing at all. Scoped by the caller,
+    /// because which games count is a fact about what the page is showing: a batting board
+    /// must not disclose a pitcher's fallback, and a team page must not disclose the other
+    /// dugout's.
+    /// </summary>
+    [Parameter] public required IReadOnlyList<Game> Games { get; set; }
+}

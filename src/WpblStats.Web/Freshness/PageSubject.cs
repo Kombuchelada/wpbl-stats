@@ -15,7 +15,7 @@ public enum PageSubjectKind
     /// <summary>One team's season.</summary>
     Team,
 
-    /// <summary>The league as a whole — the schedule, a leaderboard, the withheld log.</summary>
+    /// <summary>The league as a whole — the schedule, a leaderboard, /quarantine.</summary>
     League,
 
     /// <summary>Copy that only a deploy changes.</summary>
@@ -54,8 +54,8 @@ public readonly record struct PageSubject(PageSubjectKind Kind, string ProviderI
         return segments switch
         {
             // The schedule and standings the home page shows are the whole league's, and
-            // so is a leaderboard. The withheld log is too: it lists every game currently
-            // holding a line back, so any game can add itself to it.
+            // so is a leaderboard. /quarantine is too: it lists every game publishing a
+            // figure of the league's, so any game can add itself to it.
             [] => new PageSubject(PageSubjectKind.League),
             [var page] when Route(page, "quarantine") => new PageSubject(PageSubjectKind.League),
             [var section, var board] when Route(section, "leaders") &&
