@@ -45,7 +45,32 @@
             </tr>
         </thead>
         <tbody>
-            <tr>
+            @foreach (var row in _batters)
+            {
+                <tr data-team-batting-player-id="@row.Player.ProviderId">
+                    <th scope="row"><a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a></th>
+                    <td>@row.Line.PlateAppearances</td>
+                    <td>@row.Line.AtBats</td>
+                    <td>@row.Line.Runs</td>
+                    <td>@row.Line.Hits</td>
+                    <td>@row.Line.Doubles</td>
+                    <td>@row.Line.Triples</td>
+                    <td>@row.Line.HomeRuns</td>
+                    <td>@row.Line.RunsBattedIn</td>
+                    <td>@row.Line.Walks</td>
+                    <td>@row.Line.Strikeouts</td>
+                    <td>@row.Line.StolenBases</td>
+                    <td>@Display.Rate3(row.Line.BattingAverage)</td>
+                    <td>@Display.Rate3(row.Line.OnBasePercentage)</td>
+                    <td>@Display.Rate3(row.Line.Slugging)</td>
+                    <td>@Display.Rate3(row.Line.Ops)</td>
+                </tr>
+            }
+            @* Last row of the tbody rather than a tfoot: the scorecard's closing rule is
+               drawn on `tbody tr:last-child` (base.css), and the total is what the table
+               closes on. Every column above it is additive, which is why there is no G
+               here — see the ticket. *@
+            <tr data-team-batting-total>
                 <th scope="row">Total</th>
                 <td>@_batting.PlateAppearances</td>
                 <td>@_batting.AtBats</td>
@@ -76,7 +101,21 @@
             </tr>
         </thead>
         <tbody>
-            <tr>
+            @foreach (var row in _pitchers)
+            {
+                <tr data-team-pitching-player-id="@row.Player.ProviderId">
+                    <th scope="row"><a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a></th>
+                    <td>@row.Line.InningsPitched</td>
+                    <td>@row.Line.Hits</td>
+                    <td>@row.Line.Runs</td>
+                    <td>@row.Line.EarnedRuns</td>
+                    <td>@row.Line.Walks</td>
+                    <td>@row.Line.Strikeouts</td>
+                    <td>@Display.Fixed2(row.Line.EarnedRunAverage)</td>
+                    <td>@Display.Fixed2(row.Line.Whip)</td>
+                </tr>
+            }
+            <tr data-team-pitching-total>
                 <th scope="row">Total</th>
                 <td>@_pitching.InningsPitched</td>
                 <td>@_pitching.Hits</td>
@@ -155,6 +194,34 @@
     private SeasonPitchingLine _pitching = new();
 
     /// <summary>
+    /// One row per player who has batted for this club, most plate appearances first, and
+    /// the same for pitchers by outs recorded. The order is playing time rather than a
+    /// rate: it puts the everyday lineup and the rotation at the top without making either
+    /// table an unlabelled fourth leaderboard, and the boards are one click away for a
+    /// reader who wants ranking.
+    /// <para>
+    /// The season lines are deliberately not the source. One carries a single
+    /// <c>TeamId</c> — the club of the player's last game in the family
+    /// (<c>SeasonAggregator</c>) — so filtering them by team would credit a traded
+    /// player's whole season to whichever club she finished at, and the rows would stop
+    /// summing to the total printed under them. These are the club's own published game
+    /// lines, grouped, so a row is the player's line <em>for this club</em> and the table
+    /// adds up by construction.
+    /// </para>
+    /// </summary>
+    private IReadOnlyList<Batter> _batters = [];
+    private IReadOnlyList<Pitcher> _pitchers = [];
+
+    /// <param name="Line">
+    /// A season line used as an accumulator rather than read from the database: the
+    /// entity is where this project's rate math lives, so a per-player subtotal gets
+    /// AVG/OBP/SLG/OPS — and ERA/WHIP — from the same code the season tables use.
+    /// </param>
+    private sealed record Batter(Player Player, SeasonBattingLine Line);
+
+    private sealed record Pitcher(Player Player, SeasonPitchingLine Line);
+
+    /// <summary>
     /// The games behind this team's two totals whose lines are the league's own. Scoped by
     /// the team on the line rather than by the game, so a fallback in the other dugout is
     /// not disclosed here — it is not in these sums. Already one season's, because a team
@@ -200,41 +267,102 @@
         // proved, the league's where it was not (ADR-0011) — reusing the season-line
         // entities for their rate math. Gated on the same predicate SeasonAggregator uses,
         // in memory for the same reason: a status is a prefix of a provider string.
-        foreach (var line in (await Db.PublishedBattingLines.AsNoTracking()
+        var battingLines = (await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game)
+            .Include(l => l.Player)
             .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
-            .Where(l => l.Game!.CountsTowardSeasonTotals))
-        {
-            _batting.PlateAppearances += line.PlateAppearances;
-            _batting.AtBats += line.AtBats;
-            _batting.Runs += line.Runs;
-            _batting.Hits += line.Hits;
-            _batting.Doubles += line.Doubles;
-            _batting.Triples += line.Triples;
-            _batting.HomeRuns += line.HomeRuns;
-            _batting.RunsBattedIn += line.RunsBattedIn;
-            _batting.Walks += line.Walks;
-            _batting.HitByPitch += line.HitByPitch;
-            _batting.Strikeouts += line.Strikeouts;
-            _batting.StolenBases += line.StolenBases;
-            _batting.SacrificeFlies += line.SacrificeFlies;
-            _batting.SacrificeHits += line.SacrificeHits;
-        }
+            .Where(l => l.Game!.CountsTowardSeasonTotals)
+            .ToList();
 
-        foreach (var line in (await Db.PublishedPitchingLines.AsNoTracking()
+        // The rows and the total come off one list through one accumulator, which is what
+        // makes the column of players add up to the figure under it: there is no second
+        // summation to drift from the first.
+        foreach (var line in battingLines)
+            Accumulate(_batting, line);
+
+        // Grouped by id and not by the Player instance: these are AsNoTracking reads, so
+        // EF resolves no identities and every line carries its own copy of her.
+        _batters = battingLines
+            .GroupBy(l => l.PlayerId)
+            .Select(group =>
+            {
+                var line = new SeasonBattingLine();
+                foreach (var published in group)
+                    Accumulate(line, published);
+                return new Batter(group.First().Player!, line);
+            })
+            .OrderByDescending(row => row.Line.PlateAppearances)
+            .ThenBy(row => Display.PlayerLabel(row.Player), StringComparer.Ordinal)
+            .ToList();
+
+        var pitchingLines = (await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game)
+            .Include(l => l.Player)
             .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
-            .Where(l => l.Game!.CountsTowardSeasonTotals))
-        {
-            _pitching.Outs += line.Outs;
-            _pitching.Hits += line.Hits;
-            _pitching.Runs += line.Runs;
-            _pitching.EarnedRuns += line.EarnedRuns;
-            _pitching.Walks += line.Walks;
-            _pitching.Strikeouts += line.Strikeouts;
-        }
+            .Where(l => l.Game!.CountsTowardSeasonTotals)
+            .ToList();
+
+        foreach (var line in pitchingLines)
+            Accumulate(_pitching, line);
+
+        _pitchers = pitchingLines
+            .GroupBy(l => l.PlayerId)
+            .Select(group =>
+            {
+                var line = new SeasonPitchingLine();
+                foreach (var published in group)
+                    Accumulate(line, published);
+                return new Pitcher(group.First().Player!, line);
+            })
+            .OrderByDescending(row => row.Line.Outs)
+            .ThenBy(row => Display.PlayerLabel(row.Player), StringComparer.Ordinal)
+            .ToList();
 
         _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, _team.Id);
+    }
+
+    /// <summary>
+    /// Adds one published line into a subtotal. Every category the published line carries,
+    /// not only the ones the table prints: HBP, SF and SH are in no column here and OBP is
+    /// wrong without them, and an accumulator that stopped at the printed columns would let
+    /// a column added later render zeros with the sum-to-total test still green — rows and
+    /// total come off this same method.
+    /// <para>
+    /// The category-by-category copy is a third of the sort issue #66 is open to collapse;
+    /// <c>SeasonAggregator</c> owns the other two.
+    /// </para>
+    /// </summary>
+    private static void Accumulate(SeasonBattingLine into, PublishedBattingLine line)
+    {
+        into.PlateAppearances += line.PlateAppearances;
+        into.AtBats += line.AtBats;
+        into.Runs += line.Runs;
+        into.Hits += line.Hits;
+        into.Doubles += line.Doubles;
+        into.Triples += line.Triples;
+        into.HomeRuns += line.HomeRuns;
+        into.RunsBattedIn += line.RunsBattedIn;
+        into.Walks += line.Walks;
+        into.HitByPitch += line.HitByPitch;
+        into.Strikeouts += line.Strikeouts;
+        into.StolenBases += line.StolenBases;
+        into.CaughtStealing += line.CaughtStealing;
+        into.SacrificeFlies += line.SacrificeFlies;
+        into.SacrificeHits += line.SacrificeHits;
+        into.HitIntoDoublePlays += line.HitIntoDoublePlays;
+    }
+
+    private static void Accumulate(SeasonPitchingLine into, PublishedPitchingLine line)
+    {
+        into.Outs += line.Outs;
+        into.Hits += line.Hits;
+        into.Runs += line.Runs;
+        into.EarnedRuns += line.EarnedRuns;
+        into.Walks += line.Walks;
+        into.HitByPitch += line.HitByPitch;
+        into.Strikeouts += line.Strikeouts;
+        into.HomeRuns += line.HomeRuns;
+        into.BattersFaced += line.BattersFaced;
     }
 
     private string ResultLabel(Game game)

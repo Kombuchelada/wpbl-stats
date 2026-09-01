@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -89,12 +90,62 @@ public sealed class TeamPageTests(PostgresFixture postgres)
         // PA AB R H 2B 3B HR RBI BB SO SB then AVG OBP SLG OPS.
         Assert.Equal(
             ["Total", "43", "33", "11", "15", "4", "0", "0", "11", "6", "4", "3", ".455", ".558", ".576", "1.134"],
-            HtmlAssert.Cells(HtmlAssert.Table(html, "data-team-batting")));
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-batting-total")));
 
         // IP H R ER BB SO ERA WHIP — a shutout of earned runs (all three unearned).
         Assert.Equal(
             ["Total", "7.0", "2", "3", "0", "4", "6", "0.00", "0.86"],
-            HtmlAssert.Cells(HtmlAssert.Table(html, "data-team-pitching")));
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-pitching-total")));
+    }
+
+    [Fact]
+    public async Task TeamStats_ShowARowPerPlayerThatAddsUpToTheTotal()
+    {
+        await using var site = await StartWithFinalAsync(postgres);
+
+        var html = await site.GetPageAsync($"/teams/{SfTeamId}");
+
+        // Her line from the one final game, and the link that makes the table a way into
+        // the player pages rather than a wall of names: PA AB R H 2B 3B HR RBI BB SO SB
+        // then AVG OBP SLG OPS.
+        var gianelloni = HtmlAssert.TableRow(html, "data-team-batting-player-id", GianelloniId);
+        Assert.Contains($"href=\"/players/{GianelloniId}\"", gianelloni);
+        Assert.Equal(
+            ["Amanda Gianelloni", "5", "5", "1", "3", "0", "0", "0", "3", "0", "1", "1", ".600", ".600", ".600", "1.200"],
+            HtmlAssert.Cells(gianelloni));
+
+        // What the rows are for: each counting column of the batting table sums to the
+        // figure printed under it. This is the property the page would lose by reading
+        // season lines instead of the club's own published game lines — a traded player's
+        // season would land whole on one club and the column would stop adding up.
+        AssertColumnsSumToTotal(html, "data-team-batting", "data-team-batting-total", through: 11);
+
+        // Pitching, same property: IP is prose ("7.0") and ERA/WHIP are rates, so the six
+        // counting columns between them are what adds.
+        AssertColumnsSumToTotal(html, "data-team-pitching", "data-team-pitching-total", through: 6, from: 2);
+    }
+
+    /// <summary>
+    /// Asserts the player rows of a team stat table sum to its Total row, over the
+    /// counting columns only — <paramref name="from"/> to <paramref name="through"/>
+    /// inclusive, indexed from the row header at 0.
+    /// </summary>
+    private static void AssertColumnsSumToTotal(
+        string html, string table, string totalRow, int through, int from = 1)
+    {
+        var rows = HtmlAssert.Table(html, table);
+        var total = HtmlAssert.Cells(HtmlAssert.TableRow(html, totalRow));
+        var players = Regex
+            .Matches(rows, """<tr[^>]*-player-id=".*?</tr>""", RegexOptions.Singleline)
+            .Select(match => HtmlAssert.Cells(match.Value))
+            .ToList();
+        Assert.NotEmpty(players);
+
+        for (var column = from; column <= through; column++)
+        {
+            var summed = players.Sum(cells => int.Parse(cells[column]));
+            Assert.Equal(total[column], summed.ToString());
+        }
     }
 
     [Fact]
