@@ -42,7 +42,7 @@ DigitalOcean first, then `TF_VAR_alert_email`.
 The deciding argument for healthchecks.io was not its free tier but that it is open
 source and self-hostable. This is a watcher for a system meant to run unattended for
 years, and every free tier eventually gets squeezed; if the hosted one changes terms, the
-ping URLs are the only thing a move touches. The free tier being sufficient (six checks
+ping URLs are the only thing a move touches. The free tier being sufficient (seven checks
 against a limit of twenty) is convenience, not the reason.
 
 The rest of the shortlist, for whoever revisits this: **Dead Man's Snitch** is the closest
@@ -840,13 +840,12 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do six checks; a seventh is specified
-   below and **has not been created yet**. Five are wired and
+1. **healthchecks.io** — the account exists, and so do seven checks. Six are wired and
    reporting. *wpbl quarantine session* is not wired to anything and is not meant to be:
    `scripts/quarantine-stall-alert.sh` creates it through the API the first time an
    investigation needs a human, so on a season where none does it sits in `new`, which is
-   correct. *wpbl unattributed disagreement* is the newest and is **the one outstanding
-   dashboard step** — see its entry below.
+   correct. *wpbl unattributed disagreement* is the newest, created and wired on
+   2026-08-31 — see its entry below.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
@@ -872,17 +871,17 @@ created until the site was public.
      It was created paused, because a check with no cron behind it goes down two hours
      after its first missed slot and alerts about nothing; the first real ping un-paused
      it, which is the pattern to repeat for any switch created before its job exists.
-   - *wpbl unattributed disagreement* — ⬜ **not created yet** (#169). Same script, same
-     cron `0 5 * * *` **UTC**, same grace 2 hours, wired through
-     `UNATTRIBUTED_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env`. Create it paused,
-     for the same reason the check above was. Until it is created and wired, the sweep logs
+   - *wpbl unattributed disagreement* — ✅ wired, cron `0 5 * * *` **UTC**, grace 2 hours,
+     through `UNATTRIBUTED_HEALTHCHECK_URL` in `/etc/wpbl/reconciliation.env`. Same script
+     and same schedule as *wpbl reconciliation*, and like it, **created paused** on
+     2026-08-31 — a check with no cron behind it goes down two hours after its first missed
+     slot and alerts about nothing, so the first real ping is what un-pauses it. It has its
+     own check rather than sharing the one above because a `/fail` against a check that is
+     already down mails nobody — [the reasoning in
+     full](#why-two-switches-and-not-one). If the URL is ever unset the sweep logs
      `no dead-man's switch configured (UNATTRIBUTED_HEALTHCHECK_URL is unset) — nothing is
-     watching this job` on every run and the past-window switch goes on working; the
-     unattributed finding is then in the cron log and nowhere else, which after ADR-0011 is
-     the one gap on this page worth closing. It has its own check rather than sharing the
-     one above because a `/fail` against a check that is already down mails nobody —
-     [the reasoning in
-     full](#why-two-switches-and-not-one).
+     watching this job` on every run, the past-window switch goes on working, and the
+     unattributed finding is in the cron log and nowhere else.
    - *wpbl quarantine* — ✅ wired (`Monitoring__QuarantineSwitchUrl` in `/etc/wpbl/wpbl.env`
      on the droplet, which is root-owned, so wiring it is a root step and not a `deploy`
      one), and the odd one out in every respect. **Silence from it must never alert**: it is pinged only when a game enters
