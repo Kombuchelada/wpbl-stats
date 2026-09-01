@@ -48,8 +48,8 @@ resource "cloudflare_ruleset" "cache" {
       enabled     = true
 
       # Extensionless paths are the site's pages and nothing else it serves: every asset,
-      # the favicons, the framework files, the scoped stylesheet, /sitemap.xml and
-      # /robots.txt carry an extension, so they are the rule below's business rather than
+      # the favicons, the framework files, the scoped stylesheet, /sitemap.xml, /robots.txt
+      # and /llms.txt carry an extension, so they are the rule below's business rather than
       # this one's. `matches` would express this more directly and is Business-and-above,
       # which this zone is not.
       #
@@ -192,13 +192,13 @@ resource "cloudflare_ruleset" "cache" {
       # they have to be. Every route this site serves is extensionless, so a 404 here can
       # never become a page and an hour is safe; a 404 up there can, and gets a minute.
       #
-      # /sitemap.xml and /robots.txt are carved out for the reason /health is carved out of
-      # the rule above: they are the only 200s here the origin sends with no Cache-Control
-      # at all, and eligibility without directives means Cloudflare's default TTL rather
-      # than no caching. Naming the two paths rather than their extensions is deliberate —
-      # the sweep asks for .xml files too, so an extension-shaped carve-out would let the
-      # flood straight back in. Lowercased, because ASP.NET answers /Sitemap.xml with the
-      # same headerless body.
+      # /sitemap.xml, /robots.txt and /llms.txt are carved out for the reason /health is
+      # carved out of the rule above: they are the only 200s here the origin sends with no
+      # Cache-Control at all, and eligibility without directives means Cloudflare's default
+      # TTL rather than no caching. Naming the three paths rather than their extensions is
+      # deliberate — the sweep asks for .xml and .txt files too, so an extension-shaped
+      # carve-out would let the flood straight back in. Lowercased, because ASP.NET answers
+      # /Sitemap.xml with the same headerless body.
       #
       # This does retire something #48 said, and it is worth saying so plainly rather than
       # leaving it to be discovered: that rule left every extension-bearing path "with
@@ -211,7 +211,7 @@ resource "cloudflare_ruleset" "cache" {
       # extensions Cloudflare does not cache by default are now cached to their own stated
       # lifetime, and that serve-stale covers them — one request served from a stale copy
       # while the origin is asked, which is the bargain the pages already take.
-      expression = "(http.request.uri.path.extension ne \"\" and not (lower(http.request.uri.path) in {\"/sitemap.xml\" \"/robots.txt\"}))"
+      expression = "(http.request.uri.path.extension ne \"\" and not (lower(http.request.uri.path) in {\"/sitemap.xml\" \"/robots.txt\" \"/llms.txt\"}))"
 
       action = "set_cache_settings"
       action_parameters = {

@@ -125,7 +125,7 @@ public sealed class EdgeCachePolicyTests
     }
 
     /// <summary>
-    /// The two files the origin serves with no <c>Cache-Control</c> of their own, and the
+    /// The three files the origin serves with no <c>Cache-Control</c> of their own, and the
     /// only 200s the non-page rule would otherwise hand to Cloudflare's default TTL — the
     /// same trap /health is carved out of. Their extensions are also exactly the ones the
     /// scanner sweep asks for, so this cannot be done by extension.
@@ -134,7 +134,7 @@ public sealed class EdgeCachePolicyTests
     public void TheTextFilesTheOriginServesHeaderlessAreCarvedOut()
     {
         Assert.Contains(
-            "not (lower(http.request.uri.path) in {\"/sitemap.xml\" \"/robots.txt\"})",
+            "not (lower(http.request.uri.path) in {\"/sitemap.xml\" \"/robots.txt\" \"/llms.txt\"})",
             Expression(NonPagesRule));
     }
 
