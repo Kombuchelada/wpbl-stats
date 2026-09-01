@@ -26,7 +26,8 @@
 <PageTitle>@Display.PlayerLabel(_player) — WPBL stats</PageTitle>
 <PageMetadata Title="@($"{Display.PlayerLabel(_player)} — WPBL stats")"
               Description="@($"{Display.PlayerLabel(_player)}'s WPBL season stats and game-by-game log.")"
-              Path="@($"/players/{PlayerId}")" />
+              Path="@($"/players/{PlayerId}")"
+              LinkedData="@SchemaOrg.ForPlayer(_player, Club, Navigation.BaseUri)" />
 
 <div class="player-identity">
     @if (_player.PortraitUrl.Length > 0)
@@ -503,8 +504,7 @@
             yield return $"Bats {_player.Bats}";
         if (_player.Throws.Length > 0)
             yield return $"Throws {_player.Throws}";
-        var team = _seasonBatting?.Team ?? _seasonPitching?.Team;
-        if (team is not null)
+        if (Club is { } team)
             yield return Display.TeamLabel(team);
         if (_player.PrimaryPosition.Length > 0)
             yield return _player.PrimaryPosition;
@@ -514,6 +514,15 @@
         if (hometown.Length > 0)
             yield return hometown;
     }
+
+    /// <summary>
+    /// The club this season's lines put her on — the one the identity strip names and the
+    /// one her structured node says she is a member of, so the two cannot drift apart. Her
+    /// fielding line is deliberately not consulted: it would name a club for a player the
+    /// strip has always left clubless, which is a change to the page rather than to what
+    /// is said about it.
+    /// </summary>
+    private Team? Club => _seasonBatting?.Team ?? _seasonPitching?.Team;
 
     private IEnumerable<(string Platform, string Url)> SocialLinks()
     {

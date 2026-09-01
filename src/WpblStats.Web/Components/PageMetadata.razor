@@ -1,5 +1,8 @@
 @* Canonical URL and OpenGraph tags — every reference page emits these so URLs are
-   final from first crawl. *@
+   final from first crawl. An entity page adds its schema.org node (issue #179), which
+   lives here rather than in a component of its own for a mechanical reason: Blazor's
+   HeadOutlet renders only the last HeadContent a page declares, so a second one silently
+   replaces the tags above instead of adding to them. *@
 @inject NavigationManager Navigation
 
 <HeadContent>
@@ -10,6 +13,10 @@
     <meta property="og:url" content="@Canonical" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="WPBL Stats (unofficial)" />
+    @if (LinkedData is not null)
+    {
+        <script type="application/ld+json">@((MarkupString)SchemaOrg.Serialize(SchemaOrg.Document(LinkedData)))</script>
+    }
 </HeadContent>
 
 @code {
@@ -21,6 +28,21 @@
     /// Canonical path (with query for parameterized views); defaults to the current URL.
     /// </summary>
     [Parameter] public string? Path { get; set; }
+
+    /// <summary>
+    /// The page's schema.org node, without its <c>@@context</c> — what the OpenGraph tags
+    /// above say to a link unfurler, this says to an answer engine. Entity pages only: a
+    /// reference page's subject is a category, and picking a type for a leaderboard would
+    /// be inventing a description rather than writing one down.
+    /// <para>
+    /// Written raw, which is correct and not a hole: JSON-LD inside a script element is not
+    /// HTML-escaped, and <see cref="SchemaOrg"/>'s serializer escapes <c>&lt;</c> to
+    /// <c>\uXXXX</c>, so nothing a player's name or a venue's could contain can close the
+    /// element early. It ships no behaviour and the browser never executes it, so it is not
+    /// a third script in the sense docs/agents/styling.md closes the set on.
+    /// </para>
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, object?>? LinkedData { get; set; }
 
     private string Canonical => new Uri(new Uri(Navigation.BaseUri), Path ?? Navigation.Uri).ToString();
 }
