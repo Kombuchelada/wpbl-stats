@@ -37,15 +37,15 @@ public sealed class SeoTests(PostgresFixture postgres)
         Assert.Contains("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">", xml);
         foreach (var path in new[]
         {
-            "/", "/about", "/leaders/batting", "/leaders/pitching",
+            "/", "/about", "/players", "/leaders/batting", "/leaders/pitching",
             $"/games/{GameId}", $"/players/{GianelloniId}", $"/players/{BenitesId}", $"/teams/{SfTeamId}",
         })
             Assert.Contains($"<loc>http://localhost{path}</loc>", xml);
 
-        // 4 fixed URLs + 4 teams + 55 players + 30 games — the snapshot's other two entries
+        // 5 fixed URLs + 4 teams + 55 players + 30 games — the snapshot's other two entries
         // are ones the provider abandoned at first pitch, whose box scores redirect to the
         // games that were played rather than carrying content of their own (issue #16).
-        Assert.Equal(93, Regex.Matches(xml, "<loc>").Count);
+        Assert.Equal(94, Regex.Matches(xml, "<loc>").Count);
     }
 
     /// <summary>
