@@ -20,17 +20,17 @@ builder.Services.AddArchiveIngest();
 // Rendered pages are cached until an ingest changes data: the cache key varies on the
 // data version the ingestors bump, so a data-changing cycle invalidates every page at
 // once while a no-change cycle leaves the cache warm. Checking the version is one
-// single-row read — far cheaper than re-rendering a page's queries.
+// single-row read — far cheaper than re-rendering a page's queries. It is also the first
+// database read of every request, which is why the key has a type of its own to say what
+// happens when it fails: see DataVersionCacheKey.
+builder.Services.AddSingleton<DataVersionCacheKey>();
 builder.Services.AddOutputCache(options =>
 {
     options.AddBasePolicy(policy => policy
         .Expire(TimeSpan.FromHours(24))
-        .VaryByValue(async (httpContext, cancellationToken) =>
-        {
-            var db = httpContext.RequestServices.GetRequiredService<WpblDbContext>();
-            var version = await DataVersions.CurrentAsync(db, cancellationToken);
-            return new KeyValuePair<string, string>("data-version", version.ToString());
-        }));
+        .VaryByValue((httpContext, cancellationToken) => httpContext.RequestServices
+            .GetRequiredService<DataVersionCacheKey>()
+            .ForAsync(httpContext, cancellationToken)));
 });
 
 // Each page states how long it may be reused, computed from the domain state behind it,
