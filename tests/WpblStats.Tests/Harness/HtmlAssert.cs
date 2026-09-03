@@ -14,6 +14,14 @@ public static class HtmlAssert
         return match.Value;
     }
 
+    /// <summary>The single table row carrying the given valueless data attribute.</summary>
+    public static string TableRow(string html, string attribute)
+    {
+        var match = Regex.Match(html, $"""<tr[^>]*{attribute}[\s>].*?</tr>""", RegexOptions.Singleline);
+        Assert.True(match.Success, $"No table row found with {attribute}");
+        return match.Value;
+    }
+
     /// <summary>
     /// How many games a page lists. Counted from the row hook rather than from a table, so
     /// a test about which entries the site renders says the number and not the markup

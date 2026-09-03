@@ -1,0 +1,111 @@
+@page "/players"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
+
+<PageTitle>WPBL players — every player, A to Z</PageTitle>
+<PageMetadata Title="WPBL players — every player, A to Z"
+              Description="Every player in the Women's Pro Baseball League, with her club, position, and bats/throws."
+              Path="/players" />
+
+<h1>Players</h1>
+
+<p class="page-intro">
+    Every player this site holds a page for — @_rows.Count of them. The leaderboards are
+    qualified and rank by a number; this is the whole list, in name order.
+</p>
+
+@* No LeagueFiguresNotice: nothing on this page came out of a stat line. The club beside a
+   name is which team's line she has, not a figure from inside one — same reason a team
+   page's roster table carries no notice (ADR-0011). *@
+
+<StatTable Label="Players">
+    <table data-player-index>
+        <thead>
+            <tr>
+                <th scope="col" class="numeric">#</th>
+                <th scope="col" class="text">Player</th>
+                <th scope="col" class="text">Team</th>
+                <th scope="col" class="text">Pos</th>
+                <th scope="col" class="text">Bats</th>
+                <th scope="col" class="text">Throws</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _rows)
+            {
+                <tr data-index-player-id="@row.Player.ProviderId">
+                    <td>@Jersey(row.Player)</td>
+                    <th scope="row">
+                        <a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a>
+                    </th>
+                    <td class="text">
+                        @if (row.Team is not null)
+                        {
+                            <a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a>
+                        }
+                    </td>
+                    <td class="text">@row.Player.PrimaryPosition</td>
+                    <td class="text">@row.Player.Bats</td>
+                    <td class="text">@row.Player.Throws</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</StatTable>
+
+@code {
+    private sealed record Row(Player Player, Team? Team);
+
+    private IReadOnlyList<Row> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Every player row, not every player with a season line: this page and
+        // /sitemap.xml must list the same set, or the index stops being the thing that
+        // makes a player page reachable without one. A player who sat on a boxscore
+        // roster and never appeared has a page, and no leaderboard will ever show her.
+        var players = await Db.Players.AsNoTracking().ToListAsync();
+
+        // Her club is the one on her latest season line. Ordering has to be total, not
+        // just by season: a UNION ALL emits the three families in no guaranteed order, and
+        // a mid-season trade can leave her batting and fielding lines naming different
+        // clubs for the same season. Batting wins, then pitching, then fielding — the
+        // preference PlayerPage's identity block already states, extended by one because
+        // this page would otherwise print no club for a player who only ever took the
+        // field, and a fielding line names her club as honestly as the other two.
+        const int batting = 0, pitching = 1, fielding = 2;
+        var appearances = await Db.SeasonBattingLines.AsNoTracking()
+            .Select(l => new { l.PlayerId, l.SeasonId, l.TeamId, Family = batting })
+            .Concat(Db.SeasonPitchingLines.AsNoTracking()
+                .Select(l => new { l.PlayerId, l.SeasonId, l.TeamId, Family = pitching }))
+            .Concat(Db.SeasonFieldingLines.AsNoTracking()
+                .Select(l => new { l.PlayerId, l.SeasonId, l.TeamId, Family = fielding }))
+            .ToListAsync();
+        var clubs = await Db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id);
+        var teams = appearances
+            .GroupBy(a => a.PlayerId)
+            .ToDictionary(
+                g => g.Key,
+                g => clubs.GetValueOrDefault(g
+                    .OrderByDescending(a => a.SeasonId).ThenBy(a => a.Family)
+                    .First().TeamId));
+
+        // Name order, ordinal, matching a team page's roster. Deliberately the whole
+        // label rather than a surname pulled out of it: the label is the league's own
+        // spelling and this site has no rule for where a surname starts in one.
+        _rows = players
+            .OrderBy(Display.PlayerLabel, StringComparer.Ordinal)
+            .Select(p => new Row(p, teams.GetValueOrDefault(p.Id)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The number on her back: the feed's, which is what a box score printed, and the
+    /// league's roster jersey where no boxscore has given her one — the same fallback the
+    /// player page's identity block uses.
+    /// </summary>
+    private static string Jersey(Player player) =>
+        player.Uniform.Length > 0 ? player.Uniform : player.LeagueJersey;
+}

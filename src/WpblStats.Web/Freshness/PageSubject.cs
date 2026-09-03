@@ -58,6 +58,10 @@ public readonly record struct PageSubject(PageSubjectKind Kind, string ProviderI
             // figure of the league's, so any game can add itself to it.
             [] => new PageSubject(PageSubjectKind.League),
             [var page] when Route(page, "quarantine") => new PageSubject(PageSubjectKind.League),
+            // The player index lists every player row, so any game that puts a new name on
+            // a boxscore roster changes it — the same "any game can add itself" the two
+            // routes either side of this one have.
+            [var page] when Route(page, "players") => new PageSubject(PageSubjectKind.League),
             [var section, var board] when Route(section, "leaders") &&
                 (Route(board, "batting") || Route(board, "pitching")) =>
                 new PageSubject(PageSubjectKind.League),
