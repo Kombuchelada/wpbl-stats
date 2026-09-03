@@ -193,8 +193,12 @@ for attempt in $(seq "$attempts"); do
         #   modtimes only ever move forward, so the later count can only be the
         #   smaller one and matched < expected stays impossible-unless-broken.
         #   Taking it first would flip the sign and fail for the same reason.
-        #   The guard's real job survives untouched: a cutoff that excluded the
-        #   Archive leaves matched at ~0, which is not >= a bucket-sized count.
+        #   What still catches a cutoff that excluded the Archive is the
+        #   `expected -gt 0` guard below, NOT the `-ge` one. Both numbers are
+        #   measured from the same $RUN_START, so a bad cutoff drives expected
+        #   to ~0 as well, and `0 -ge 0` passes happily. Do not delete that
+        #   guard on the theory that `-ge` covers it: it does not, and this
+        #   whole block is the dead-man's switch.
         expected="$(object_count "$SRC" "${ARCHIVE_FILTERS[@]}" --min-age "$RUN_START")"
         matched="$(grep -oE '[0-9]+ matching files' "$OUT" | head -1 | cut -d' ' -f1 || true)"
         [ -n "${expected:-}" ] && [ "${expected:-0}" -gt 0 ] \
