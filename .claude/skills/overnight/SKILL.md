@@ -78,6 +78,12 @@ same unit without spending a failure.
 - **Never edit `scripts/overnight-loop.sh` while a window is running.** Bash reads
   a script incrementally by byte offset, so an in-place edit corrupts the running
   driver mid-loop. Stop it, edit, relaunch — the deadline survives.
+- **Always `--reset` before starting an unrelated window.** The deadline and the
+  branch are both stored, on purpose, so a killed driver resumes rather than
+  restarting. The flip side is that a *new* window inherits the old branch unless
+  you clear it. The driver now refuses the worst case — a recorded branch that
+  predates the script being tracked, which git deletes off disk when unit 1
+  checks it out — but refusing is not the same as being tidy.
 - **Never add `git clean` to the per-unit reset.** `archive.local-capture/` is
   untracked and not in `.gitignore`; a `clean -fd` destroys 415 MB that exists
   nowhere else (#160). The per-unit `git reset --hard` is deliberately ref-less so

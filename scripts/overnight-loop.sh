@@ -72,8 +72,13 @@ LOCK="$STATE/lock"
 
 case "${1:-}" in
   --reset)
-    rm -f "$DEADLINE_FILE"
-    echo "deadline cleared; next start begins a fresh ${HOURS}h window"
+    # The branch goes with the deadline. A window that died abnormally leaves both
+    # behind, and clearing only the deadline starts a "new" window that silently
+    # appends to the previous window's branch. That is not just untidy: a stale
+    # branch predating this script being tracked gets checked out by unit 1, and
+    # git deletes the running driver off disk on the way. Observed, once.
+    rm -f "$DEADLINE_FILE" "$STATE/branch"
+    echo "deadline and branch cleared; next start begins a fresh ${HOURS}h window"
     exit 0
     ;;
   --status)
@@ -120,6 +125,16 @@ touch "$LEDGER" "$SKIPPED"
 STACK_FILE="$STATE/branch"
 if [ -s "$STACK_FILE" ]; then
   STACK=$(cat "$STACK_FILE")
+  # A recorded branch that does not carry this script is a leftover from a window
+  # that predates it being tracked. Checking it out deletes the driver mid-run —
+  # bash reads its own file lazily, so the loop dies in a way that looks like
+  # nothing. Refuse instead, and name the fix.
+  if git show-ref --verify --quiet "refs/heads/$STACK" \
+     && ! git cat-file -e "$STACK:scripts/overnight-loop.sh" 2>/dev/null; then
+    echo "recorded branch $STACK predates scripts/overnight-loop.sh being tracked;" >&2
+    echo "checking it out would delete this script mid-run. Run --reset first." >&2
+    exit 1
+  fi
 else
   STACK="${STACK:-auto/overnight-$(date +%Y%m%d)}"
   echo "$STACK" > "$STACK_FILE"
