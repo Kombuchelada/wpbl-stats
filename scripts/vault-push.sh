@@ -150,8 +150,12 @@ use_vault_remote() {
     # with the password. What it buys is that the readable password exists in one
     # place (.env, and the password manager that survives this machine) instead
     # of also in every process listing that greps for it.
-    RCLONE_CONFIG_VAULT_PASSWORD="$(rclone obscure "$VAULT_CRYPT_PASSWORD")"
-    RCLONE_CONFIG_VAULT_PASSWORD2="$(rclone obscure "$VAULT_CRYPT_SALT")"
+    #
+    # Fed on stdin, not as an argument: `rclone obscure "$password"` would put the
+    # readable password in this process's argv, which every user on the box can
+    # read out of `ps` — the exact exposure the paragraph above claims to close.
+    RCLONE_CONFIG_VAULT_PASSWORD="$(printf '%s' "$VAULT_CRYPT_PASSWORD" | rclone obscure -)"
+    RCLONE_CONFIG_VAULT_PASSWORD2="$(printf '%s' "$VAULT_CRYPT_SALT" | rclone obscure -)"
     export RCLONE_CONFIG_VAULT_PASSWORD RCLONE_CONFIG_VAULT_PASSWORD2
 }
 

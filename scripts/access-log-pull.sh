@@ -104,11 +104,6 @@ fi
 
 command -v rsync >/dev/null || fail "rsync not found — sudo apt-get install rsync"
 
-# Only the leaf is ours to create. `mkdir -p` on the whole path would, with
-# $WPBL_DATA_ROOT unmounted, build the tree on the root disk and quietly write the
-# long copy to the one disk it is not supposed to be on.
-[ -d "$(dirname "$DEST")" ] || fail "$(dirname "$DEST") does not exist — is the disk holding it mounted?"
-
 # The one thing worse than not pulling is pulling into the wrong place. If the
 # destination is not there yet but the pre-Vault one still is, the move in
 # scripts/wizard-vault.sh has not happened — and mkdir would cheerfully create
@@ -123,6 +118,17 @@ LEGACY_DEST=$WPBL_DATA_ROOT/backups/wpbl-access
 if [ -z "${ACCESS_LOG_PULL_DEST:-}" ] && [ ! -d "$DEST" ] && [ -d "$LEGACY_DEST" ] && [ ! -L "$LEGACY_DEST" ]; then
     fail "$DEST does not exist but $LEGACY_DEST does — the long copy has not been moved into the Vault's directory yet; run scripts/wizard-vault.sh (#114, ADR-0009)"
 fi
+
+# Only the leaf is ours to create. `mkdir -p` on the whole path would, with
+# $WPBL_DATA_ROOT unmounted, build the tree on the root disk and quietly write the
+# long copy to the one disk it is not supposed to be on.
+#
+# Deliberately *after* the migration check above. This one cannot tell "the disk
+# is not mounted" from "the Vault directory does not exist yet", and once DEST
+# defaults under $VAULT_ROOT the second is the ordinary state of every machine
+# that has not run the wizard — so checking it first answered a fresh install
+# with "is the disk mounted?", which is the wrong thing to go and look at.
+[ -d "$(dirname "$DEST")" ] || fail "$(dirname "$DEST") does not exist — is the disk holding it mounted?"
 
 mkdir -p "$DEST" || fail "cannot create $DEST"
 

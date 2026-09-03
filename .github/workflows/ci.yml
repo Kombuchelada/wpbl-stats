@@ -63,6 +63,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # VaultPushTests runs scripts/vault-push.sh for real, encryption included, so
+      # rclone has to be present or the job reddens on the hosted path. Homelab
+      # already has it; ubuntu-latest does not, and only the hosted runner has the
+      # sudo to fix that — Homelab's runner user deliberately has none, which is
+      # why this asks before it installs rather than installing unconditionally.
+      - name: Ensure rclone is available
+        run: command -v rclone >/dev/null || { sudo apt-get update && sudo apt-get install -y rclone; }
+
       # The seam-1 tests run against real Postgres via Testcontainers, which uses
       # the Docker daemon preinstalled on GitHub-hosted runners, and the host's
       # own on Homelab (its runner user is in the `docker` group).

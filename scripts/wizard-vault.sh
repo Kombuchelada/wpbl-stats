@@ -253,11 +253,29 @@ fi
 # archive.local-capture/ (#160). So the symlink goes back to the parked name,
 # not to ./archive, which would clobber a live symlink to a different thing.
 if [[ -d "$FROZEN_SRC" && ! -L "$FROZEN_SRC" && ! -e "$VAULT_ROOT/frozen-capture" ]]; then
-  note "2.9 GB — this move is within one disk, so it is a rename and instant."
+  # NOT a rename. $HOME is its own eCryptfs filesystem and $VAULT_ROOT is on the
+  # spinning disk, so this crosses a device boundary: copy, then unlink. An
+  # interrupted `mv` there leaves the 2.9 GB split across two paths, and this is
+  # the one tree in this repo that exists nowhere else (#160).
+  #
+  # So: rsync it, verify the copy by checksum, and only then remove the source.
+  # Nothing is deleted until the bytes are provably on the other side, and a run
+  # that dies half way is resumed by running the wizard again.
+  note "2.9 GB, and $FROZEN_SRC is on a different filesystem from $VAULT_ROOT —"
+  note "so this is a copy-verify-delete, not a rename. It will take a few minutes."
+  note "Nothing is removed until the copy verifies; rerun the wizard if it stops."
   if confirm "Move $FROZEN_SRC into $VAULT_ROOT/frozen-capture (leaving a symlink)?"; then
-    mv "$FROZEN_SRC" "$VAULT_ROOT/frozen-capture"
-    ln -s "$VAULT_ROOT/frozen-capture" "$FROZEN_SRC"
-    printf '  %s✓%s moved, symlink left at %s\n' "$GREEN" "$RESET" "$FROZEN_SRC"
+    if ! rsync -a --partial "$FROZEN_SRC/" "$VAULT_ROOT/frozen-capture/"; then
+      warn "copy failed — source left untouched at $FROZEN_SRC"
+      SKIPPED+=("move $FROZEN_SRC into $VAULT_ROOT — the copy failed, nothing was removed")
+    elif [[ -n "$(rsync -rcn --out-format='%n' "$FROZEN_SRC/" "$VAULT_ROOT/frozen-capture/" | grep -v '^\./$')" ]]; then
+      warn "the copy does not match the source by checksum — both left in place"
+      SKIPPED+=("reconcile $FROZEN_SRC against $VAULT_ROOT/frozen-capture by hand — the copy did not verify")
+    else
+      rm -rf "$FROZEN_SRC"
+      ln -s "$VAULT_ROOT/frozen-capture" "$FROZEN_SRC"
+      printf '  %s✓%s copied and verified, symlink left at %s\n' "$GREEN" "$RESET" "$FROZEN_SRC"
+    fi
   else
     SKIPPED+=("move $FROZEN_SRC into $VAULT_ROOT — it is not in the Vault until you do")
   fi
@@ -317,7 +335,12 @@ ask MASTER_KEY_ID "Master keyID (from the password manager):"
 ask_secret MASTER_KEY "Master applicationKey:"
 printf '\n'
 
-auth=$(curl -fsS -u "$MASTER_KEY_ID:$MASTER_KEY" "$B2_API/b2_authorize_account") \
+# On stdin via `-K -`, not as `-u user:pass`: an argument is visible in `ps` to
+# every user on this machine, and this is the master pair — the delete-capable
+# credential ADR-0009 says must never be obtainable on Homelab. It is the one
+# call in this wizard that holds it, and it should not leave a trace.
+auth=$(printf 'user = "%s:%s"\n' "$MASTER_KEY_ID" "$MASTER_KEY" \
+  | curl -fsS -K - "$B2_API/b2_authorize_account") \
   || { warn "b2_authorize_account failed — check the master credentials"; exit 1; }
 api_url=$(printf '%s' "$auth" | grep -o '"apiUrl":"[^"]*"' | cut -d'"' -f4)
 account_id=$(printf '%s' "$auth" | grep -o '"accountId":"[^"]*"' | cut -d'"' -f4)
@@ -437,9 +460,12 @@ fi
 # The log pull's own cron line names the old path. It still works through the
 # symlink stage 1 left, but a line that points at a symlink to the real thing is
 # a trap for whoever reads the crontab next.
-note "If the access-log pull's cron line still names $ACCESS_OLD, repoint it at"
-note "$VAULT_ROOT/wpbl-access — the symlink makes the old line work, not right. Its"
-note "pull.log must move OUT of that directory at the same time: a log written under"
-note "the Vault's source grows while the push is reading it. See access-log-pull.sh."
+#
+# Carried in SKIPPED rather than printed: `finish` clears the screen before it
+# prints its summary, so a `note` here is wiped a line later and the reader never
+# sees the one instruction the wizard cannot carry out for them.
+if crontab -l 2>/dev/null | grep -q "access-log-pull.sh"; then
+  SKIPPED+=("repoint the access-log pull's cron line from $ACCESS_OLD to $VAULT_ROOT/wpbl-access, and move its pull.log OUT of that directory at the same time — a log written under the Vault's source grows while the push is reading it (see access-log-pull.sh)")
+fi
 
 finish
