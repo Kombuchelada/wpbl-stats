@@ -724,8 +724,8 @@ Two things that fix had to get right, both of which nearly bit:
 - **A check with nothing in scope passes.** rclone reports `0 differences found`, prints no
   matching-files line, and exits 0 — identical, to the caller, to a verified copy. A cutoff
   that excluded the whole Archive would therefore verify nothing and ping success. So the
-  run now counts what the check actually covered and fails unless it covers the whole
-  bucket-as-of-start.
+  run now counts what the check actually covered and fails unless that is a whole-Archive
+  number — `matched >= expected`, not `==`, for the reason in the next paragraph.
 - **Absolute times need the trailing `Z`.** Without it rclone reads them in the box's local
   zone, and on Homelab that is seven hours of silently wrong scope — which would land in
   the vacuous-pass trap above rather than erroring.
@@ -733,6 +733,22 @@ Two things that fix had to get right, both of which nearly bit:
 The scoped check is sound because rclone stamps a downloaded file with the source object's
 own modtime, so the cutoff partitions both sides identically; verified against the live
 bucket rather than assumed.
+
+**An object leaving the cutoff is not a hole in the coverage (#158).** Five nights between
+2026-08-18 and 2026-09-01 pinged `/fail` with *more* coverage than the bucket admitted to
+holding — `the check covered 5450 objects but the bucket held 5447`. The Archive is
+append-only as a record, but not as a set of objects: a game's frame log is one object,
+`ws/<game>/<date>.jsonl`, and capture re-uploads it whole on every append — a couple a
+minute, all day, game or no game. Each re-upload carries that object past the cutoff, so
+"everything older than `RUN_START`" is a set that *shrinks* while the run works. The check
+takes ~12 minutes and the count that follows it takes seconds, so a frame log rewritten in
+between is in the first and not the second, and `matched` lands a little above `expected` —
+by 1 on a quiet night, by 18 on a busy one. (Not rclone re-reading the cutoff against a
+moving clock, which was the first guess: it resolves an absolute `--min-age` once, when it
+builds the filter, and a single invocation's scope holds still.) The guard is `-ge`, the
+count is deliberately taken *after* the check so the drift can only run that way, and the
+gap is logged rather than tolerated in silence. A cutoff that excluded the Archive still
+leaves `matched` at ~0, which is not `>=` a bucket-sized count.
 
 Worth knowing for later: the verification is the slow half, it scales with the *number* of
 objects rather than their bytes, and it is on course to outgrow this check's grace within
