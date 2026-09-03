@@ -127,6 +127,12 @@ app.MapGet("/robots.txt", (HttpContext http) => Results.Text($"""
 
     """, "text/plain"));
 
+// The site described to an answer engine, which robots.txt invites in and sitemap.xml
+// hands a URL list without either of them saying what the figures are (issue #185).
+app.MapGet("/llms.txt", (HttpContext http) =>
+    Results.Text(LlmsTxt.For($"{http.Request.Scheme}://{http.Request.Host}"),
+        "text/markdown", System.Text.Encoding.UTF8));
+
 // What the container healthcheck and the uptime monitor ask. Deliberately shallow: it
 // reports that this process is up and serving, and nothing about the data behind it. A
 // depth check here would tie "restart the container" to "the archive is quiet", and the
