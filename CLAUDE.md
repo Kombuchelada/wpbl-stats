@@ -45,6 +45,15 @@ The site is then deliberately left running, which is the one exception to `land`
 of running infrastructure. See `.claude/skills/host/SKILL.md` for the rest, including the
 `save` step that keeps the next stand-up at 40 seconds.
 
+### Unattended windows
+
+`scripts/overnight-loop.sh` runs a fixed wall-clock window of work with no one
+watching — one headless `claude -p` per unit, serially, onto one branch, riding out
+usage limits. The brief that decides *what* to work on is a file in
+`scripts/overnight/`, picked with `MODE`. See `.claude/skills/overnight/SKILL.md`
+before starting or changing one; it carries the traps, including the two that cost
+real damage (never edit the script while it runs, never add `git clean`).
+
 ### Provider quirks
 
 Facts and edge cases about the Presto feed live in `docs/api-recon.md` § "Data quality
