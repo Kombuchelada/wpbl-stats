@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -34,6 +35,45 @@ public sealed class NotFoundPageTests(PostgresFixture postgres)
         // And the layout around it: the reader who mistyped a player id is one click from
         // the site rather than looking at a bare status line.
         Assert.Contains("data-disclaimer", html);
+    }
+
+    /// <summary>
+    /// Friendly means a page of this site, not the framework template it shipped as (#181):
+    /// a title, a top-level heading for <c>Routes.razor</c>'s <c>FocusOnNavigate
+    /// Selector="h1"</c> to put focus on, and the ways back in. The likeliest arrival here
+    /// is a mistyped or stale player or game id, so a dead end is the wrong answer.
+    /// </summary>
+    [Fact]
+    public async Task TheFriendlyPage_HasAHeadingAndATitle_AndTheWaysBackIn()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        var response = await site.GetAsync("/players/nosuchplayer");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Contains("<title>Not found", html);
+        Assert.Contains("<h1", html);
+        Assert.Contains("href=\"/\"", html);
+        Assert.Contains("href=\"/leaders/batting\"", html);
+        Assert.Contains("href=\"/leaders/pitching\"", html);
+    }
+
+    /// <summary>
+    /// And it says what a 404 body re-executed at an arbitrary URL has to say. The status
+    /// is the primary signal; <c>noindex</c> is the belt to it. A canonical would be the
+    /// opposite of both — an assertion that the mistyped path is the preferred version of
+    /// something — so this page deliberately carries no <c>PageMetadata</c>.
+    /// </summary>
+    [Fact]
+    public async Task TheFriendlyPage_IsNoindexAndClaimsNoCanonical()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        var response = await site.GetAsync("/players/nosuchplayer");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Matches(new Regex("""<meta name="robots" content="noindex"\s*/?>"""), html);
+        Assert.DoesNotContain("rel=\"canonical\"", html);
     }
 
     /// <summary>
