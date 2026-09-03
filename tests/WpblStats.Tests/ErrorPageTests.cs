@@ -16,9 +16,8 @@ namespace WpblStats.Tests;
 /// ties the two halves together, and without it renaming the route would leave every
 /// assertion here passing about a page nobody reaches.
 ///
-/// One thing this page still cannot do is render during a database outage, which is the
-/// failure it most exists for: the output cache sits behind the exception handler and its
-/// key is a database read. That is #182, not this.
+/// It renders during a database outage too, which is the failure it most exists for —
+/// <see cref="DatabaseOutageTests"/> is what holds that, since #182.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class ErrorPageTests(PostgresFixture postgres)

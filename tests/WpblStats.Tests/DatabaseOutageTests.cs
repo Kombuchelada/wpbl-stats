@@ -45,7 +45,9 @@ public sealed class DatabaseOutageTests(PostgresFixture postgres)
         // the sharper half of the claim — QuarantineNotice queries the database from inside
         // it and degrades rather than failing, so its presence says the whole page survived
         // the outage and not merely the first half of it.
-        Assert.Contains("<title>Error</title>", body);
+        // #183 gave this page real copy, so its <title> is no longer the framework's.
+        // Assert on the page's own marker instead, which is what identifies it.
+        Assert.Contains("data-error", body);
         Assert.Contains("data-disclaimer", body);
     }
 
