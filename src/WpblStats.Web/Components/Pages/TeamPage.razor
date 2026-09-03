@@ -14,7 +14,8 @@
 <PageTitle>@Display.TeamLabel(_team) — WPBL stats</PageTitle>
 <PageMetadata Title="@($"{Display.TeamLabel(_team)} — WPBL stats")"
               Description="@($"{Display.TeamLabel(_team)} roster, schedule, results, and team stats.")"
-              Path="@($"/teams/{TeamId}")" />
+              Path="@($"/teams/{TeamId}")"
+              LinkedData="@SchemaOrg.ForTeam(_team, Navigation.BaseUri)" />
 
 <h1 class="team-heading"><TeamCrest Team="_team" />@Display.TeamLabel(_team)</h1>
 
