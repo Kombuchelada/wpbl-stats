@@ -77,6 +77,14 @@ public sealed class FakeHealthchecks : IAsyncDisposable
     /// </summary>
     public string UnattributedUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000dd";
 
+    /// <summary>
+    /// The switch <c>scripts/vault-push.sh</c> reports to — <em>wpbl vault-push</em>, the
+    /// nightly off-site copy of everything Homelab-only (ADR-0009). It reports only on
+    /// silence, so what its tests assert is which ping arrived and, more to the point, that
+    /// a success one did not.
+    /// </summary>
+    public string VaultUuid { get; } = "3f1f1b7a-0000-4000-8000-0000000000ee";
+
     /// <summary>The ping URL a switch is configured with, as healthchecks.io hands it out.</summary>
     public string PingUrl(string uuid) => $"{BaseUrl}/ping/{uuid}";
 
@@ -261,7 +269,7 @@ public sealed class FakeHealthchecks : IAsyncDisposable
     /// otherwise look, here, exactly like one that raised the right one.
     /// </summary>
     private bool Pingable(string uuid) =>
-        uuid == StallUuid || uuid == SweepUuid || uuid == UnattributedUuid;
+        uuid == StallUuid || uuid == SweepUuid || uuid == UnattributedUuid || uuid == VaultUuid;
 
     public async ValueTask DisposeAsync()
     {

@@ -84,8 +84,17 @@ by decision.
 - The five frames remain single-witness on Homelab. If that copy is lost they are gone for
   good — accepted, because each is either superseded by a REST body already in the Archive or
   an intermediate delta whose settled value is, so nothing derived depends on them.
-- Homelab's frozen `./archive` is now load-bearing and must not be deleted. Any future
-  proposal to clean up that "stale working copy" reopens #123 before it can proceed.
+- Homelab's frozen copy is now load-bearing and must not be deleted. Any future proposal to
+  clean up that "stale working copy" reopens #123 before it can proceed. It has moved twice
+  since this was written and the path here is not where to look for it: on 2026-08-31
+  `./archive` was repointed at the bucket's second copy and the frozen tree parked at
+  `./archive.local-capture` (#160), and #114 moved it again to
+  `$WPBL_DATA_ROOT/wpbl-only/frozen-capture` with a symlink left behind.
+- **It is no longer single-witness.** [ADR-0009](0009-homelab-only-data-leaves-homelab-encrypted.md)
+  copies everything Homelab-only to the Vault nightly, encrypted, so the five frames now
+  survive the loss of this machine. That softens the consequence above without reopening
+  this decision: the Archive is still not hand-written, and the frozen copy is still *the*
+  witness — there is simply now an encrypted copy of the witness off-site.
 - The Archive's completeness invariant now admits recorded exceptions. The bar for adding
   another is this ADR's reasoning: the frames must be provably non-load-bearing *and*
   folding them in must cost a larger property than recording the gap does. This is not a

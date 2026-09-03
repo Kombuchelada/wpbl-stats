@@ -55,8 +55,25 @@
 #   ./scripts/access-log-pull.sh
 #   DRY_RUN=1 ./scripts/access-log-pull.sh    # report what would transfer
 #
-# CRON (05:30 daily — after archive-pull's 04:30 and the sibling repo's 05:00):
-#   30 5 * * * ~/wpbl-stats/scripts/access-log-pull.sh >> $WPBL_DATA_ROOT/backups/wpbl-access/pull.log 2>&1
+# IT LANDS IN THE VAULT'S CONTRACT DIRECTORY, NOT IN backups/
+#   The destination moved to $WPBL_DATA_ROOT/wpbl-only/wpbl-access when the Vault was
+#   built (#114, ADR-0009). That directory is the contract: being under it is
+#   what gets a thing copied off this machine, encrypted, every night. This log
+#   is the reason the contract exists — it holds visitor addresses, so the
+#   Spaces bucket is deliberately closed to it (deploy/ANALYTICS.md), and until
+#   the Vault it had exactly one durable copy. Move this destination back out
+#   from under wpbl-only and the long copy stops leaving Homelab, silently.
+#
+#   THIS JOB'S OWN LOG DOES NOT GO IN THERE. It used to sit beside the logs it
+#   fetches, and under wpbl-only that is a trap: the Vault push at 06:00 reads
+#   the directory this job is still appending to, so on a night the pull ran
+#   long the push's verification would find a file that had grown since it
+#   started and redden a switch on a copy that was fine. The cron line below
+#   writes it one level up, outside the Vault's source.
+#
+# CRON (05:30 daily — after archive-pull's 04:30 and the sibling repo's 05:00,
+# and before the Vault push's 06:00, which copies what this leaves):
+#   30 5 * * * ~/wpbl-stats/scripts/access-log-pull.sh >> $WPBL_DATA_ROOT/backups/wpbl-access-pull.log 2>&1
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -72,7 +89,7 @@ DRY_RUN="${DRY_RUN:-0}"
 # The droplet answers to wpbl-stats-1, not wpbl-stats: an earlier, since-deleted
 # node holds the unsuffixed name and Tailscale does not hand a name back.
 SRC="${ACCESS_LOG_PULL_SRC:-deploy@wpbl-stats-1:/var/log/wpbl/caddy/}"
-DEST="${ACCESS_LOG_PULL_DEST:-$WPBL_DATA_ROOT/backups/wpbl-access}"
+DEST="${ACCESS_LOG_PULL_DEST:-$WPBL_DATA_ROOT/wpbl-only/wpbl-access}"
 
 # --- Single instance --------------------------------------------------------
 if [ "${ACCESS_LOG_PULL_LOCKED:-0}" != "1" ]; then
@@ -87,10 +104,32 @@ fi
 
 command -v rsync >/dev/null || fail "rsync not found — sudo apt-get install rsync"
 
+# The one thing worse than not pulling is pulling into the wrong place. If the
+# destination is not there yet but the pre-Vault one still is, the move in
+# scripts/wizard-vault.sh has not happened — and mkdir would cheerfully create
+# an empty new directory and refill it from the droplet's 30 days, leaving the
+# years of history orphaned at the old path where nothing copies it off the
+# machine. Two directories both looking plausible is the failure; say so instead.
+# Only when nobody asked for somewhere else. A caller that passed
+# ACCESS_LOG_PULL_DEST has said where it wants the bytes, and refusing that
+# because an unrelated directory exists would break every by-hand run and every
+# test the moment the migration is done.
+LEGACY_DEST=$WPBL_DATA_ROOT/backups/wpbl-access
+if [ -z "${ACCESS_LOG_PULL_DEST:-}" ] && [ ! -d "$DEST" ] && [ -d "$LEGACY_DEST" ] && [ ! -L "$LEGACY_DEST" ]; then
+    fail "$DEST does not exist but $LEGACY_DEST does — the long copy has not been moved into the Vault's directory yet; run scripts/wizard-vault.sh (#114, ADR-0009)"
+fi
+
 # Only the leaf is ours to create. `mkdir -p` on the whole path would, with
 # $WPBL_DATA_ROOT unmounted, build the tree on the root disk and quietly write the
 # long copy to the one disk it is not supposed to be on.
+#
+# Deliberately *after* the migration check above. This one cannot tell "the disk
+# is not mounted" from "the Vault directory does not exist yet", and once DEST
+# defaults under $VAULT_ROOT the second is the ordinary state of every machine
+# that has not run the wizard — so checking it first answered a fresh install
+# with "is the disk mounted?", which is the wrong thing to go and look at.
 [ -d "$(dirname "$DEST")" ] || fail "$(dirname "$DEST") does not exist — is the disk holding it mounted?"
+
 mkdir -p "$DEST" || fail "cannot create $DEST"
 
 # No --delete. See the header; this is the line people 'fix'.
