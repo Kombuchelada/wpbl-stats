@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -46,6 +48,75 @@ public sealed class SeoTests(PostgresFixture postgres)
         // are ones the provider abandoned at first pitch, whose box scores redirect to the
         // games that were played rather than carrying content of their own (issue #16).
         Assert.Equal(94, Regex.Matches(xml, "<loc>").Count);
+    }
+
+    /// <summary>
+    /// Each URL carries the date the provider last said its subject changed (issue #177),
+    /// along the reach <see cref="WpblStats.Web.Freshness.PageSubject"/> already decided
+    /// for freshness: a game page follows its own game, a team page its team's games, and a
+    /// player page the whole league. /about is copy and gets none rather than an invented
+    /// one, which is also what pins that a missing clock is omitted and never guessed.
+    /// </summary>
+    [Fact]
+    public async Task Sitemap_DatesEachUrlByWhatItsPageDrawsOn()
+    {
+        await using var site = await SampleSite.StartAsync(postgres);
+
+        var xml = await site.GetPageAsync("/sitemap.xml");
+
+        // The provider's two clocks on the games the site holds, superseded entries left
+        // out of both the sitemap and this — nothing renders them (ADR-0006).
+        var clocks = await site.QueryAsync(async db => await db.Games.AsNoTracking()
+            .Where(g => g.SupersededByGameId == null)
+            .Select(g => new
+            {
+                g.ProviderId,
+                Home = g.HomeTeam!.ProviderId,
+                Away = g.AwayTeam!.ProviderId,
+                g.SourceUpdatedAt,
+                g.BoxscoreUpdatedAt,
+            })
+            .ToListAsync());
+
+        string Stamp(DateTimeOffset moment) =>
+            moment.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ssK", CultureInfo.InvariantCulture);
+
+        var league = clocks
+            .SelectMany(g => new[] { g.SourceUpdatedAt, g.BoxscoreUpdatedAt })
+            .Where(moment => moment is not null).Max(moment => moment!.Value);
+
+        // The two box scores the sample site ingests are the only games with a boxscore
+        // clock at all, so the league's newest is one of theirs and is strictly newer than
+        // any schedule row's — which is what makes the game assertions below distinguishing
+        // rather than every URL agreeing by accident.
+        Assert.Equal(2, clocks.Count(g => g.BoxscoreUpdatedAt is not null));
+
+        var sfGame = clocks.Single(g => g.ProviderId == GameId);
+        var sfGameNewest = new[] { sfGame.SourceUpdatedAt!.Value, sfGame.BoxscoreUpdatedAt!.Value }.Max();
+        var sfTeamNewest = clocks
+            .Where(g => g.Home == SfTeamId || g.Away == SfTeamId)
+            .SelectMany(g => new[] { g.SourceUpdatedAt, g.BoxscoreUpdatedAt })
+            .Where(moment => moment is not null).Max(moment => moment!.Value);
+
+        foreach (var (path, expected) in new (string, DateTimeOffset)[]
+        {
+            ("/", league),
+            ("/leaders/batting", league),
+            ("/leaders/pitching", league),
+            ($"/players/{GianelloniId}", league),
+            ($"/players/{BenitesId}", league),
+            ($"/teams/{SfTeamId}", sfTeamNewest),
+            ($"/games/{GameId}", sfGameNewest),
+        })
+            Assert.Contains(
+                $"<loc>http://localhost{path}</loc><lastmod>{Stamp(expected)}</lastmod>",
+                Regex.Replace(xml, @">\s+<", "><"));
+
+        // Every URL but /about, which is copy: a deploy changes it and nothing this site
+        // can read does, so it is listed with no date rather than with today's.
+        Assert.Equal(93, Regex.Matches(xml, "<lastmod>").Count);
+        Assert.DoesNotContain("<loc>http://localhost/about</loc><lastmod>",
+            Regex.Replace(xml, @">\s+<", "><"));
     }
 
     /// <summary>
