@@ -17,7 +17,8 @@
    than by anyone in a timezone (issue #63). *@
 <PageMetadata Title="@($"{Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)} — box score")"
               Description="@($"Box score, linescore, and play-by-play for {Display.TeamLabel(_game.AwayTeam)} at {Display.TeamLabel(_game.HomeTeam)}, {Display.StartLabel(_game.ScheduledStart)}.")"
-              Path="@($"/games/{GameId}")" />
+              Path="@($"/games/{GameId}")"
+              LinkedData="@SchemaOrg.ForGame(_game, Navigation.BaseUri)" />
 
 @* Once there is a scoreboard the clubs are named under their marks and totals, so the
    heading speaks only to screen readers and crawlers rather than saying them twice. *@

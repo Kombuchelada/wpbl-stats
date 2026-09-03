@@ -34,6 +34,7 @@ public static class SampleSite
     [
         "/",
         "/about",
+        "/players",
         "/leaders/batting",
         "/leaders/pitching",
         $"/games/{GameId}",

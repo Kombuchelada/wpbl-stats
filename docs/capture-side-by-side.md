@@ -184,9 +184,9 @@ resubscribed to the game at 2026-08-09T04:38:22Z — after the correction.
 Both fixes were live before the last three game days in the table (08-10, 08-13, 08-14; the
 08-09 row's game had finished by 01:38Z, before the 04:38Z resubscribe), and those three lost
 nothing. The dates are worth keeping straight rather than rounding to "it was fixed": the
-window went to twelve days on the strength of *this* game arriving at +5.40 days
-(`docs/handoff-reconciliation.md` § 5), so the gap and the fix are the same story told from
-two ends.
+window went to twelve days on the strength of *this* game arriving at +5.40 days (the
+reasoning for the number is written up in `CaptureOptions.ReconciliationDays`), so the gap
+and the fix are the same story told from two ends.
 
 The correction itself was never lost. It is in the port's REST boxscore snapshots
 (`rest/boxscore/8alsgvzc90ypwphl/20260809T043822.476120Z.json`, `source_updated_at`

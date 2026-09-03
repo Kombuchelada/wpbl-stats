@@ -3,6 +3,10 @@
 <header class="site-header">
     <nav>
         <a class="brand" href="/">WPBL Stats</a>
+        @* Exact match, unlike NavLink's default: every other item here is a leaf route, so the
+           accent underline means "this page" and not "this section". Prefix matching would
+           light it on all 55 player pages and make it mean two things at once. *@
+        <NavLink href="/players" Match="NavLinkMatch.All">Players</NavLink>
         <NavLink href="/leaders/batting">Batting leaders</NavLink>
         <NavLink href="/leaders/pitching">Pitching leaders</NavLink>
         <NavLink href="/about">About</NavLink>

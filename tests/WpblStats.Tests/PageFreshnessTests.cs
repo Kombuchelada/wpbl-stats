@@ -17,6 +17,7 @@ public sealed class PageFreshnessTests
     [InlineData("/leaders/batting", PageSubjectKind.League, "")]
     [InlineData("/leaders/pitching", PageSubjectKind.League, "")]
     [InlineData("/quarantine", PageSubjectKind.League, "")]
+    [InlineData("/players", PageSubjectKind.League, "")]
     [InlineData("/about", PageSubjectKind.Copy, "")]
     [InlineData("/games/qk2oug9ikob2a1hl", PageSubjectKind.Game, "qk2oug9ikob2a1hl")]
     [InlineData("/players/v3d0akr1chosb9hc", PageSubjectKind.Player, "v3d0akr1chosb9hc")]

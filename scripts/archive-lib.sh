@@ -148,6 +148,15 @@ object_count() {
 # side but not the other. Absolute times need the trailing Z to be read as UTC;
 # without it rclone reads them in the box's local zone, which on Homelab is
 # seven hours of silently wrong scope.
+#
+# rclone resolves an absolute cutoff into a fixed instant once, when it builds
+# the filter, so it does not slide while the command runs — the scope of a
+# single invocation is stable. What is not stable is the scope *between*
+# invocations: an Archive object is not immutable, because a frame log is
+# re-uploaded whole on every append, and each re-upload carries that object out
+# of an older cutoff. Two commands sharing one cutoff therefore see two
+# different sets if minutes pass between them; archive-pull.sh's coverage guard
+# is where that bites and where the arithmetic is worked out.
 verify_holds() {
     local src="$1" dest="$2" out="$3" cutoff="${4:-}"
     local age=()

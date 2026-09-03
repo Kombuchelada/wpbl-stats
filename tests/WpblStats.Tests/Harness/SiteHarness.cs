@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using WpblStats.Core.League;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
@@ -23,6 +24,7 @@ public sealed class SiteHarness : IAsyncDisposable
 {
     private readonly string _connectionString;
     private readonly Action<IServiceCollection>? _configureServices;
+    private readonly string? _environment;
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -34,10 +36,15 @@ public sealed class SiteHarness : IAsyncDisposable
     /// </summary>
     public IReadOnlyList<string> Errors => _logs.Errors;
 
-    private SiteHarness(string connectionString, string archiveRoot, Action<IServiceCollection>? configureServices)
+    private SiteHarness(
+        string connectionString,
+        string archiveRoot,
+        Action<IServiceCollection>? configureServices,
+        string? environment)
     {
         _connectionString = connectionString;
         _configureServices = configureServices;
+        _environment = environment;
         ArchiveRoot = archiveRoot;
     }
 
@@ -48,13 +55,24 @@ public sealed class SiteHarness : IAsyncDisposable
     /// Overrides registrations in the running site, for tests that need to inject a fault
     /// (a failing <c>IArchiveStore</c>, say) rather than arrange one through the archive.
     /// </param>
+    /// <param name="environment">
+    /// The hosting environment to run as, when the test is about something only the
+    /// deployed site does. <c>Program.cs</c> registers <c>UseExceptionHandler</c> and HSTS
+    /// only outside Development, so a test about what a reader sees when a page throws has
+    /// to ask for <c>Production</c> — everything else leaves this alone and gets the
+    /// default host, where an exception surfaces in the test rather than being handled
+    /// (issue #182).
+    /// </param>
     public static async Task<SiteHarness> StartAsync(
-        PostgresFixture postgres, Action<IServiceCollection>? configureServices = null)
+        PostgresFixture postgres,
+        Action<IServiceCollection>? configureServices = null,
+        string? environment = null)
     {
         var harness = new SiteHarness(
             await postgres.CreateDatabaseAsync(),
             Directory.CreateTempSubdirectory("wpbl-archive-").FullName,
-            configureServices);
+            configureServices,
+            environment);
         harness.Start();
         return harness;
     }
@@ -79,6 +97,8 @@ public sealed class SiteHarness : IAsyncDisposable
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.ConfigureLogging(logging => logging.AddProvider(_logs));
+            if (_environment is not null)
+                builder.UseEnvironment(_environment);
             builder.UseSetting("ConnectionStrings:wpbl", _connectionString);
             // Every harness gets its own archive, so a test that seeds nothing simply has
             // nothing to ingest; the short poll keeps arrival-to-page latency in seconds.
@@ -305,6 +325,40 @@ public sealed class SiteHarness : IAsyncDisposable
 
     private static Task<string> ReadFixtureAsync(string fixtureFileName) =>
         File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFileName));
+
+    /// <summary>
+    /// Takes this site's database away for good, while it is running: the outage a page
+    /// cannot query through and a reader arrives in the middle of.
+    /// </summary>
+    /// <remarks>
+    /// Dropped rather than paused, and <c>WITH (FORCE)</c> so that the connections the
+    /// running host has already pooled go with it — a test that only closed the pool would
+    /// be arranging a reconnect, and the host would simply open a fresh connection to a
+    /// database that was still there. Nothing recovers from this, so the harness is single
+    /// use afterwards: the ingest job will log its own failures for as long as the test
+    /// runs, which is the truthful shape of the outage rather than noise to suppress.
+    /// </remarks>
+    public async Task TakeTheDatabaseAwayAsync()
+    {
+        var target = new NpgsqlConnectionStringBuilder(_connectionString);
+
+        // The maintenance database on the same container: a session cannot drop the
+        // database it is connected to. Unpooled for PostgresFixture's reason — this
+        // connection is used once, and the container's limit is shared with every test.
+        await using var connection = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(_connectionString)
+            {
+                Database = "postgres",
+                Pooling = false,
+            }.ConnectionString);
+        await connection.OpenAsync();
+
+        await using var command = new NpgsqlCommand(
+            $"DROP DATABASE \"{target.Database}\" WITH (FORCE)", connection);
+        await command.ExecuteNonQueryAsync();
+
+        PostgresFixture.ClosePooledConnections(_connectionString);
+    }
 
     public Task<string> GetHomePageAsync() => GetPageAsync("/");
 

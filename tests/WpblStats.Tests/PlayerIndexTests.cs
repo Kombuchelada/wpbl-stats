@@ -1,0 +1,84 @@
+using System.Text.RegularExpressions;
+using WpblStats.Tests.Harness;
+
+namespace WpblStats.Tests;
+
+/// <summary>
+/// The player directory at <c>/players</c> (issue #188) — the one page that makes every
+/// player page reachable without the sitemap.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class PlayerIndexTests(PostgresFixture postgres)
+{
+    private const string GianelloniId = SampleSite.GianelloniId;
+    private const string SfTeamId = SampleSite.SfTeamId;
+
+    /// <summary>
+    /// Samantha Gutierrez, a substitute in the SF@BOS final whose only official line is
+    /// explicit zeros: not on either leaderboard's qualified view, and still a player with
+    /// a page.
+    /// </summary>
+    private const string GutierrezId = "0unpm1ekzapebqws";
+
+    [Fact]
+    public async Task PlayerIndex_ListsEveryPlayerLinkingToHerPage()
+    {
+        await using var site = await SampleSite.StartAsync(postgres);
+
+        var html = await site.GetPageAsync("/players");
+
+        // The same 55 players the sitemap carries — that equality is the point of the page,
+        // so it is asserted as a count rather than as a spot check.
+        Assert.Equal(55, Regex.Matches(html, "data-index-player-id=").Count);
+
+        var gianelloni = HtmlAssert.TableRow(html, "data-index-player-id", GianelloniId);
+        Assert.Contains($"href=\"/players/{GianelloniId}\"", gianelloni);
+        Assert.Contains($"href=\"/teams/{SfTeamId}\"", gianelloni);
+        Assert.Equal(
+            ["5", "Amanda Gianelloni", "San Francisco Firebells", "2B", "R", "R"],
+            HtmlAssert.Cells(gianelloni));
+    }
+
+    /// <summary>
+    /// The reason the page enumerates player rows rather than season lines: a player the
+    /// qualified leaderboards will never show still has a page, and this is what links it.
+    /// </summary>
+    [Fact]
+    public async Task PlayerIndex_IncludesAPlayerNoLeaderboardWouldShow()
+    {
+        await using var site = await SampleSite.StartAsync(postgres);
+
+        var index = await site.GetPageAsync("/players");
+        var batting = await site.GetPageAsync("/leaders/batting");
+
+        Assert.Contains($"data-index-player-id=\"{GutierrezId}\"", index);
+        Assert.DoesNotContain($"data-leaderboard-player-id=\"{GutierrezId}\"", batting);
+    }
+
+    /// <summary>
+    /// A hub nothing links to is not a hub: the nav is what puts every player page one hop
+    /// from a linked page instead of leaving them sitemap-only.
+    /// </summary>
+    [Fact]
+    public async Task EveryPage_LinksToThePlayerIndex()
+    {
+        await using var site = await SampleSite.StartAsync(postgres);
+
+        foreach (var path in SampleSite.PageTypes)
+            Assert.Contains("href=\"/players\"", await site.GetPageAsync(path));
+    }
+
+    /// <summary>
+    /// Nothing here came out of a stat line, so the page makes no claim about where a
+    /// figure came from — same as a team page's roster table (ADR-0011).
+    /// </summary>
+    [Fact]
+    public async Task PlayerIndex_CarriesNoLeagueFiguresNotice()
+    {
+        await using var site = await SampleSite.StartAsync(postgres);
+
+        var html = await site.GetPageAsync("/players");
+
+        Assert.DoesNotContain("data-league-figures", html);
+    }
+}

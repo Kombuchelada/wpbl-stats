@@ -169,14 +169,48 @@ for attempt in $(seq "$attempts"); do
         # Z dropped, a date format rclone read differently) would verify nothing
         # and then ping success, which is the one thing the dead-man's switch
         # exists to prevent. So the run states what the check actually covered
-        # and insists it is the whole bucket-as-of-start. Same guard, and the
+        # and insists it is a whole-Archive-sized number. Same guard, and the
         # same reason, as archive-migrate.sh's.
+        #
+        # WHY THIS IS `-ge` AND NOT `-eq`, AND WHY THE ORDER OF THE TWO
+        # MEASUREMENTS IS DELIBERATE
+        #   "The objects the bucket held at RUN_START" is not a set that only
+        #   grows. A game's frame log is one object, `ws/<game>/<date>.jsonl`,
+        #   and capture re-uploads it whole every time it appends — a couple a
+        #   minute, all day, game or no game. Each re-upload moves that object's
+        #   modtime forward, out of everything-older-than-RUN_START. So the set
+        #   *shrinks* as the run proceeds, and two measurements of it taken
+        #   minutes apart do not agree.
+        #
+        #   The check takes ~12 minutes (it hashes every local object); the
+        #   count below takes seconds and is taken after it. So a frame log
+        #   re-uploaded mid-check is in the check's scope and out of the count's,
+        #   and matched comes out a little larger than expected — by 1 on a quiet
+        #   night and by 18 on a busy one. That was five nights of /fail on pulls
+        #   that had transferred and verified everything (#158).
+        #
+        #   Keeping the count *after* the check pins the direction of that drift:
+        #   modtimes only ever move forward, so the later count can only be the
+        #   smaller one and matched < expected stays impossible-unless-broken.
+        #   Taking it first would flip the sign and fail for the same reason.
+        #   What still catches a cutoff that excluded the Archive is the
+        #   `expected -gt 0` guard below, NOT the `-ge` one. Both numbers are
+        #   measured from the same $RUN_START, so a bad cutoff drives expected
+        #   to ~0 as well, and `0 -ge 0` passes happily. Do not delete that
+        #   guard on the theory that `-ge` covers it: it does not, and this
+        #   whole block is the dead-man's switch.
         expected="$(object_count "$SRC" "${ARCHIVE_FILTERS[@]}" --min-age "$RUN_START")"
         matched="$(grep -oE '[0-9]+ matching files' "$OUT" | head -1 | cut -d' ' -f1 || true)"
         [ -n "${expected:-}" ] && [ "${expected:-0}" -gt 0 ] \
             || fail "the bucket reports ${expected:-no} objects older than $RUN_START — refusing to call that a verified pull"
-        [ "${matched:-0}" -eq "$expected" ] \
-            || fail "the check covered ${matched:-0} objects but the bucket held $expected at $RUN_START — the verification did not cover the Archive"
+        [ "${matched:-0}" -ge "$expected" ] \
+            || fail "the check covered ${matched:-0} objects but the bucket still held $expected older than $RUN_START — the verification did not cover the Archive"
+
+        # Said out loud rather than tolerated silently: the gap is the count of
+        # frame logs capture rewrote while the check was reading, and a night it
+        # is unexpectedly large is a night to ask what was being written.
+        [ "$matched" -eq "$expected" ] \
+            || log "$((matched - expected)) object(s) were re-uploaded during the check and are no longer older than $RUN_START; they were verified as they stood at the start"
 
         log "verified: all $matched objects the bucket held at $RUN_START are here and match by checksum"
         break

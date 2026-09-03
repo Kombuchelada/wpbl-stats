@@ -1,4 +1,3 @@
-using System.Xml.Linq;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Data;
@@ -20,17 +19,17 @@ builder.Services.AddArchiveIngest();
 // Rendered pages are cached until an ingest changes data: the cache key varies on the
 // data version the ingestors bump, so a data-changing cycle invalidates every page at
 // once while a no-change cycle leaves the cache warm. Checking the version is one
-// single-row read — far cheaper than re-rendering a page's queries.
+// single-row read — far cheaper than re-rendering a page's queries. It is also the first
+// database read of every request, which is why the key has a type of its own to say what
+// happens when it fails: see DataVersionCacheKey.
+builder.Services.AddSingleton<DataVersionCacheKey>();
 builder.Services.AddOutputCache(options =>
 {
     options.AddBasePolicy(policy => policy
         .Expire(TimeSpan.FromHours(24))
-        .VaryByValue(async (httpContext, cancellationToken) =>
-        {
-            var db = httpContext.RequestServices.GetRequiredService<WpblDbContext>();
-            var version = await DataVersions.CurrentAsync(db, cancellationToken);
-            return new KeyValuePair<string, string>("data-version", version.ToString());
-        }));
+        .VaryByValue((httpContext, cancellationToken) => httpContext.RequestServices
+            .GetRequiredService<DataVersionCacheKey>()
+            .ForAsync(httpContext, cancellationToken)));
 });
 
 // Each page states how long it may be reused, computed from the domain state behind it,
@@ -92,26 +91,12 @@ app.UsePageFreshness();
 app.MapStaticAssets();
 app.MapRazorComponents<App>();
 
-// Every player, team, box score, and leaderboard URL — the SEO asset. Absolute URLs
-// use the request host, so the sitemap is correct wherever the site is served from.
+// Every player, team, box score, and leaderboard URL — the SEO asset — each with the
+// date the provider last said its subject changed (issue #177). Built in Sitemap.
 app.MapGet("/sitemap.xml", async (HttpContext http, WpblDbContext db, CancellationToken cancellationToken) =>
 {
-    var baseUri = $"{http.Request.Scheme}://{http.Request.Host}";
-    var paths = new List<string> { "/", "/about", "/leaders/batting", "/leaders/pitching" };
-    paths.AddRange(await db.Teams.AsNoTracking()
-        .Select(t => "/teams/" + t.ProviderId).ToListAsync(cancellationToken));
-    paths.AddRange(await db.Players.AsNoTracking()
-        .Select(p => "/players/" + p.ProviderId).ToListAsync(cancellationToken));
-    // Superseded entries are left out: their box score pages have no content, and every one
-    // of them redirects to the game that was actually played, so listing them would spend
-    // crawl budget to be told to go somewhere else (issue #21).
-    paths.AddRange(await db.Games.AsNoTracking()
-        .Where(g => g.SupersededByGameId == null)
-        .Select(g => "/games/" + g.ProviderId).ToListAsync(cancellationToken));
-
-    XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-    var urlset = new XElement(ns + "urlset",
-        paths.Select(path => new XElement(ns + "url", new XElement(ns + "loc", baseUri + path))));
+    var urlset = await Sitemap.BuildAsync(
+        $"{http.Request.Scheme}://{http.Request.Host}", db, cancellationToken);
     return Results.Content($"""<?xml version="1.0" encoding="UTF-8"?>{"\n"}{urlset}""", "application/xml");
 });
 
@@ -141,6 +126,12 @@ app.MapGet("/robots.txt", (HttpContext http) => Results.Text($"""
     Sitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml
 
     """, "text/plain"));
+
+// The site described to an answer engine, which robots.txt invites in and sitemap.xml
+// hands a URL list without either of them saying what the figures are (issue #185).
+app.MapGet("/llms.txt", (HttpContext http) =>
+    Results.Text(LlmsTxt.For($"{http.Request.Scheme}://{http.Request.Host}"),
+        "text/markdown", System.Text.Encoding.UTF8));
 
 // What the container healthcheck and the uptime monitor ask. Deliberately shallow: it
 // reports that this process is up and serving, and nothing about the data behind it. A

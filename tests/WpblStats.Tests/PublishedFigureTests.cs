@@ -143,8 +143,8 @@ public sealed class PublishedFigureTests(PostgresFixture postgres)
         Assert.NotEqual(0, plateAppearances);
 
         // Cell 0 is the row's own header ("Total"), so PA is cell 1.
-        var cells = HtmlAssert.Cells(HtmlAssert.Table(
-            await site.GetPageAsync($"/teams/{SanFranciscoId}"), "data-team-batting"));
+        var cells = HtmlAssert.Cells(HtmlAssert.TableRow(
+            await site.GetPageAsync($"/teams/{SanFranciscoId}"), "data-team-batting-total"));
         Assert.Equal(plateAppearances.ToString(), cells[1]);
     }
 
