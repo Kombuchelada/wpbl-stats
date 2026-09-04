@@ -73,6 +73,35 @@ public static class Schedule
     }
 
     /// <summary>
+    /// How many entries a page of the schedule served, whether or not <see cref="Parse"/>
+    /// could read them. It is the provider's answer to "is there more?", so it is counted
+    /// off the raw array: an entry with no game id is one this parse drops and one that
+    /// still filled a place in the page, and confusing the two would end the walk a page
+    /// early. <c>count</c> beside the array is the page's length too (api-recon caveat 48),
+    /// which is the same number and one the provider could change the meaning of.
+    /// </summary>
+    /// <remarks>
+    /// A body that will not parse counts as a short page, exactly as a tracking page does:
+    /// it is already in the Archive, and guessing that more pages follow it would ask the
+    /// provider the same question twenty times over.
+    /// </remarks>
+    public static int EntryCount(ReadOnlySpan<byte> body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body.ToArray());
+            return document.RootElement.TryGetProperty("games", out var games)
+                   && games.ValueKind == JsonValueKind.Array
+                ? games.GetArrayLength()
+                : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
     /// The seasons the schedule mentions, in first-listed order. This is where capture
     /// learns which standings tables exist: the season id is a field of the schedule it
     /// already fetches, so nothing has to be configured and a second season starts being

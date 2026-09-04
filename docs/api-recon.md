@@ -38,7 +38,7 @@ found in `/openapi.yaml` on 2026-08-09 and are not called by `app.js`.
 
 | Endpoint | Result | Notes |
 | --- | --- | --- |
-| `GET /v1/games` | `{count, games[]}` — 37 games | Full season schedule; same per-game shape as the single-game endpoint, plus a `state` summary |
+| `GET /v1/games` | `{count, games[]}` — **paginated: 50 entries unless asked otherwise** (58 in the season on 2026-09-03) | Full season schedule; same per-game shape as the single-game endpoint, plus a `state` summary. `limit`/`offset` both work and `count` is the page's, not the season's — **caveat 48**, which cost a fortnight of truncated schedule |
 | `GET /v1/games/<id>` | game metadata, ~2.7 KB | IDs, names, `game_type`, `counts_in_standings`, `scheduled_start`, `completed_at`, `status`, `presto_data` |
 | `GET /v1/games/<id>/boxscore` | full boxscore, ~82 KB | The substantive payload — see below. Its `tracking_activity` is capped at 200; **the cap is the embed, not the data** — see § TrackMan |
 | `GET /v1/games/<id>/activity` | **(new)** complete tracking, paginated | `limit`/`offset`, `limit=1000` accepted. **The uncapped TrackMan feed** — the single most important endpoint we were not calling. See § TrackMan |
@@ -1462,6 +1462,34 @@ observation is the durable part and the response is in the ADR.
     game names together — see ADR-0010 for the conditions and their cost, and
     `SubstitutedBatters` for the rule. The play is unchanged and no figure is invented; the
     box score supplies the name. Every game it fires on discloses it on its own page.
+48. **`/v1/games` is paginated, and its default page is 50 entries.** `GET /v1/games` with
+    nothing else on it serves the first 50 schedule entries and says nothing whatsoever
+    about the rest — no `next`, no total, and a `count` that is *the page's* count and not
+    the season's. Both `limit` and `offset` work: measured 2026-09-03, `GET /v1/games`
+    returned `count: 50` ending at 2026-08-30, `?limit=1000` returned `count: 58` ending at
+    2026-09-06, and `?offset=50` returned `count: 8` — the same eight entries, so the two
+    parameters agree with each other and neither field is a total. `?limit=5` is honoured
+    too, so the 50 is a default rather than a cap.
+
+    This bit, hard. Capture called the endpoint unpaged from the day it was written, which
+    was correct while the season was 37 entries and silently wrong from 2026-08-30, when the
+    provider minted the 51st. For the four days to 2026-09-03 the tail of the schedule
+    reached nothing: two games that had been played and gone final were not in the Archive,
+    not in Postgres and not on the site, the league's own standings said 26 games played
+    against the 24 the site could show, and `gstfxmwv1zkcza31` — the game actually played on
+    Aug 30 — 404ed while the abandoned placeholder it replaced (`pvp728vuqo0l7sh2`, caveat
+    2) went on rendering an empty box score, because the entry that would have superseded it
+    was the 51st.
+
+    Capture now walks the schedule with `limit`/`offset` the way it walks a game's tracking
+    list, and — this is the part that matters — it ends the walk on a page **shorter than
+    the provider's own 50**, not on one shorter than it asked for. A page of exactly what
+    was asked for is the only signal the provider gives that there may be more, and it gives
+    nothing at all when it decides the page size itself: an implementation that asked for
+    1000 and stopped at the first page under 1000 would work today and break the day the
+    endpoint caps `limit` again, in exactly this way, unobserved. A full page that holds
+    nothing new, and the paging bound, are both logged as warnings — the two remaining ways
+    the walk can end early.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

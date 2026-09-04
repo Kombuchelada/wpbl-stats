@@ -34,7 +34,7 @@ public sealed class SiteHarness : IAsyncDisposable
     /// Every error the site has logged since it started. Exposed so a test can assert on
     /// what was logged and — the reason this exists — on what was logged only *once*.
     /// </summary>
-    public IReadOnlyList<string> Errors => _logs.Errors;
+    public IReadOnlyList<string> Errors => _logs.Lines;
 
     private SiteHarness(
         string connectionString,
@@ -390,7 +390,7 @@ public sealed class SiteHarness : IAsyncDisposable
 
         // Every error since the site started, not only this request's: which one explains
         // the failure is the reader's call, and the alternative is quoting none of them.
-        var errors = _logs.Errors;
+        var errors = _logs.Lines;
         var serverSide = errors.Count == 0
             ? "The site has logged no errors since it started."
             : string.Join(Environment.NewLine + Environment.NewLine, errors);

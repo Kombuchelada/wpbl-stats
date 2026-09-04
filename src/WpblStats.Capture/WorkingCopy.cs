@@ -9,7 +9,7 @@ namespace WpblStats.Capture;
 /// <summary>
 /// Capture's local copy of the Archive: the directory bytes land in the instant they
 /// arrive, before anything parses or syncs them. Keys match the Archive's layout
-/// (<c>rest/games/&lt;stamp&gt;.json</c>, <c>rest/boxscore/&lt;game&gt;/&lt;stamp&gt;.json</c>,
+/// (<c>rest/games/&lt;stamp&gt;-&lt;offset&gt;.json</c>, <c>rest/boxscore/&lt;game&gt;/&lt;stamp&gt;.json</c>,
 /// <c>rest/standings/&lt;season&gt;/&lt;stamp&gt;.json</c>, <c>ws/&lt;game&gt;/&lt;date&gt;.jsonl</c>)
 /// because that layout is an interface —
 /// ingest and <c>capture.py</c> both read it (ADR-0003). Only this class knows how a key
@@ -201,7 +201,7 @@ public sealed class WorkingCopy(string rootPath, ILogger<WorkingCopy>? logger = 
     /// </param>
     /// <param name="Page">
     /// The offset suffix a paged key carries (<c>-001000.json</c>), or empty. A game's
-    /// tracking list files every page of every pass into one directory
+    /// tracking list and the schedule both file every page of every pass into one directory
     /// (<c>&lt;stamp&gt;-&lt;offset&gt;.json</c>), so without this the comparison would be
     /// against the previous *page* rather than against the same page of the previous pass:
     /// a multi-page list would never dedup at all, and a provider serving page one twice —

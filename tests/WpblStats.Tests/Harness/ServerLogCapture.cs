@@ -4,18 +4,26 @@ using Microsoft.Extensions.Logging;
 namespace WpblStats.Tests.Harness;
 
 /// <summary>
-/// Keeps the errors the site logs, so a failed request can be reported with the throw
-/// behind it. A page that faults is caught by the exception handler and reaches the test
-/// as a bare 500, with the exception surviving only in the host's log — which the test
-/// host discards. Without this a CI-only 500 is diagnosable solely by reproducing it
-/// (issue #56).
+/// Keeps what a host logs, so a failed request can be reported with the throw behind it. A
+/// page that faults is caught by the exception handler and reaches the test as a bare 500,
+/// with the exception surviving only in the host's log — which the test host discards.
+/// Without this a CI-only 500 is diagnosable solely by reproducing it (issue #56).
 /// </summary>
-public sealed class ServerLogCapture : ILoggerProvider
+/// <param name="minimum">
+/// The level to keep from. Errors by default, which is what the site harness wants;
+/// capture's tests ask for warnings, because a line an operator is meant to act on is
+/// behaviour and not decoration — the paging guards in <c>ScheduleWatcher</c> report
+/// nothing else.
+/// </param>
+public sealed class ServerLogCapture(LogLevel minimum = LogLevel.Error) : ILoggerProvider
 {
-    private readonly ConcurrentQueue<string> _errors = new();
+    private readonly ConcurrentQueue<string> _lines = new();
 
-    /// <summary>Every error the site has logged since it started, oldest first.</summary>
-    public IReadOnlyList<string> Errors => [.. _errors];
+    private LogLevel Minimum { get; } = minimum;
+
+    /// <summary>Every line the host has logged at or above <paramref name="minimum"/> since
+    /// it started, oldest first.</summary>
+    public IReadOnlyList<string> Lines => [.. _lines];
 
     public ILogger CreateLogger(string categoryName) => new CapturingLogger(this, categoryName);
 
@@ -24,7 +32,7 @@ public sealed class ServerLogCapture : ILoggerProvider
     }
 
     private void Record(string category, string message, Exception? exception) =>
-        _errors.Enqueue(exception is null
+        _lines.Enqueue(exception is null
             ? $"[{category}] {message}"
             : $"[{category}] {message}{Environment.NewLine}{exception}");
 
@@ -32,7 +40,7 @@ public sealed class ServerLogCapture : ILoggerProvider
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= capture.Minimum;
 
         public void Log<TState>(
             LogLevel logLevel,
