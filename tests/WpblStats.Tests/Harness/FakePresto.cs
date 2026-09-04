@@ -44,13 +44,86 @@ public sealed class FakePresto : IAsyncDisposable
 
     private FakePresto(WebApplication app) => _app = app;
 
-    /// <summary>The body served for <c>/v1/games</c>, verbatim.</summary>
-    public byte[] Schedule { get; set; } = """{"games":[]}"""u8.ToArray();
+    /// <summary>The pages served for <c>/v1/games</c>, verbatim, in offset order. One page
+    /// holding nothing until a test says otherwise.</summary>
+    private readonly List<byte[]> _schedulePages = ["""{"count":0,"games":[]}"""u8.ToArray()];
 
-    /// <summary>Each schedule request, in order. What a poll costs the provider is no
-    /// longer what it costs the Archive — a repeat is not filed (#57) — so a test about
-    /// cadence has to count requests rather than objects.</summary>
-    public ConcurrentQueue<DateTimeOffset> ScheduleRequests { get; } = new();
+    /// <summary>Guards <see cref="_schedulePages"/>: tests move the schedule on while
+    /// capture is polling it.</summary>
+    private readonly Lock _scheduleGate = new();
+
+    /// <summary>The body served for <c>/v1/games</c>, verbatim — the schedule as one page,
+    /// which is what a test that is not about paging means by it.</summary>
+    public byte[] Schedule
+    {
+        get
+        {
+            lock (_scheduleGate)
+                return _schedulePages[0];
+        }
+        set
+        {
+            lock (_scheduleGate)
+            {
+                _schedulePages.Clear();
+                _schedulePages.Add(value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Serves the schedule a page at a time, in offset order. A page answers the request
+    /// whose <c>offset</c> is where that page starts — counted off the pages' own
+    /// <c>games</c> arrays — and every other offset is answered with the empty envelope the
+    /// provider serves past the end of a collection.
+    /// </summary>
+    /// <remarks>
+    /// <c>limit</c> is recorded and decides nothing, which is the point: the observed feed
+    /// honours it, but a page is the provider's to choose — it served 50 entries to a
+    /// request that asked for no limit at all, and that truncated the season for a fortnight
+    /// (api-recon caveat 48). A capture that only works when it is given the page size it
+    /// asked for is the bug itself, so nothing here hands it that.
+    /// </remarks>
+    public void ServeSchedulePages(params byte[][] pages)
+    {
+        lock (_scheduleGate)
+        {
+            _schedulePages.Clear();
+            _schedulePages.AddRange(pages);
+        }
+    }
+
+    /// <summary>The page whose entries start at <paramref name="offset"/>, or the empty
+    /// envelope when no page does.</summary>
+    private byte[] SchedulePageAt(int offset)
+    {
+        lock (_scheduleGate)
+        {
+            var start = 0;
+            foreach (var page in _schedulePages)
+            {
+                if (start == offset)
+                    return page;
+                start += ScheduleEntryCount(page);
+            }
+
+            return """{"count":0,"games":[]}"""u8.ToArray();
+        }
+    }
+
+    private static int ScheduleEntryCount(byte[] page)
+    {
+        using var document = JsonDocument.Parse(page);
+        return document.RootElement.TryGetProperty("games", out var games)
+               && games.ValueKind == JsonValueKind.Array
+            ? games.GetArrayLength()
+            : 0;
+    }
+
+    /// <summary>Each schedule request's limit and offset, in order. What a poll costs the
+    /// provider is no longer what it costs the Archive — a repeat is not filed (#57) — so a
+    /// test about cadence has to count requests rather than objects.</summary>
+    public ConcurrentQueue<(string Limit, string Offset)> ScheduleRequests { get; } = new();
 
     /// <summary>Each boxscore request's game id, in order.</summary>
     public ConcurrentQueue<string> BoxscoreRequests { get; } = new();
@@ -140,10 +213,12 @@ public sealed class FakePresto : IAsyncDisposable
         app.UseWebSockets();
         // Results.Bytes, not Results.Json: the point of this server is that what capture
         // archives is what was served, down to the byte.
-        app.MapGet("/v1/games", () =>
+        app.MapGet("/v1/games", (HttpContext http) =>
         {
-            presto.ScheduleRequests.Enqueue(DateTimeOffset.UtcNow);
-            return Results.Bytes(presto.Schedule, "application/json");
+            presto.ScheduleRequests.Enqueue(
+                (http.Request.Query["limit"].ToString(), http.Request.Query["offset"].ToString()));
+            var offset = int.TryParse(http.Request.Query["offset"], out var requested) ? requested : 0;
+            return Results.Bytes(presto.SchedulePageAt(offset), "application/json");
         });
         app.MapGet("/v1/games/{gameId}/boxscore", (string gameId) =>
         {

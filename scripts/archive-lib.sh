@@ -19,7 +19,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 log()  { printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${SCRIPT_NAME:-archive}" "$*"; }
 fail() { printf '%s [%s] ERROR: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${SCRIPT_NAME:-archive}" "$*" >&2; exit 1; }
 
-# The Archive's layout is an interface (ADR-0003): `rest/games/<stamp>.json`,
+# The Archive's layout is an interface (ADR-0003): `rest/games/<stamp>-<offset>.json`
+# (one object per page of a poll since 2026-09-03, `<stamp>.json` before it),
 # `rest/boxscore/<game>/<stamp>.json`, `rest/standings/<season>/<stamp>.json`,
 # `ws/<game>/<date>.jsonl`, and `wp/<collection>/<stamp>-p<page>.json` — the
 # league's own records, a second provider on a second host. Anything else

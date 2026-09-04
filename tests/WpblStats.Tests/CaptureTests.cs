@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using WpblStats.Capture;
 using WpblStats.Core.Archive;
 using WpblStats.Tests.Harness;
@@ -17,6 +18,10 @@ namespace WpblStats.Tests;
 public sealed class CaptureTests
 {
     private const string GameId = "qk2oug9ikob2a1hl";
+
+    /// <summary>A game that exists only past the first page of the schedule.</summary>
+    private const string TailGameId = "gstfxmwv1zkcza31";
+
     private const string ScheduleFixture = "presto-schedule-live.json";
     private const string BoxscoreFixture = "boxscore-qk2oug9ikob2a1hl-20260803T004813Z.json";
     private const string ActivityFixture = "activity-qk2oug9ikob2a1hl-20260810T131209Z.json";
@@ -42,6 +47,107 @@ public sealed class CaptureTests
             await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, "rest/games/"));
         Assert.Equal(presto.Boxscores[GameId],
             await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, $"rest/boxscore/{GameId}/"));
+
+        // Asked for as a page, from an offset, which is what makes the schedule walkable.
+        Assert.Equal(("1000", "0"), presto.ScheduleRequests.First());
+    }
+
+    [Fact]
+    public async Task AFullFirstPage_IsNotTakenForTheWholeSchedule()
+    {
+        // The bug this fixes, and the shape it had in production: `GET /v1/games` serves 50
+        // entries when nothing tells it otherwise, and says nothing about the rest. The
+        // season grew past 50 on 2026-08-30 and capture, ingest and the site all stopped
+        // hearing about the tail — including a game that had already gone final
+        // (api-recon caveat 48). A full page is a reason to ask again, never an answer.
+        await using var presto = await FakePresto.StartAsync();
+        presto.ServeSchedulePages(
+            SchedulePage(0, 50),
+            ScheduleWith((TailGameId, "In Progress - Top of 3rd", null)));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // The game only the second page mentions gets a socket like any other: hearing the
+        // tail at all is the whole of what was lost.
+        await CaptureHarness.WaitForAsync(
+            () => presto.Subscriptions.Contains($"game:{TailGameId},boxscore:{TailGameId}"),
+            "a socket on the game past the first page");
+    }
+
+    [Fact]
+    public async Task AScheduleOfSeveralPages_IsArchivedWhole()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.ServeSchedulePages(SchedulePage(0, 50), SchedulePage(50, 50), SchedulePage(100, 8));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ScheduleKeys(capture).Count >= 3, "all three pages of the schedule");
+
+        // A short page ends the walk: the second and third are asked for because the pages
+        // before them were full, and no fourth is asked for because the third was not.
+        Assert.Equal(["0", "100", "50"], presto.ScheduleRequests.Select(r => r.Offset).Distinct().Order(StringComparer.Ordinal));
+
+        // The pages of one poll share a stamp and differ only by offset, so they sort into
+        // the order they were served.
+        var keys = ScheduleKeys(capture).Take(3).ToList();
+        Assert.EndsWith("-000000.json", keys[0]);
+        Assert.EndsWith("-000050.json", keys[1]);
+        Assert.EndsWith("-000100.json", keys[2]);
+        Assert.Equal(keys[0][..keys[0].LastIndexOf('-')], keys[2][..keys[2].LastIndexOf('-')]);
+    }
+
+    [Fact]
+    public async Task AScheduleThatEndsOnAPageBoundary_IsWalkedToTheEmptyPageAfterIt()
+    {
+        // A schedule of exactly one full page cannot be told from one with more behind it
+        // until the next page comes back empty. Stopping on the full page would be the same
+        // truncation one page along, so the empty page is asked for and filed: it is the
+        // provider saying the schedule ends there, on a day we can name.
+        await using var presto = await FakePresto.StartAsync();
+        presto.ServeSchedulePages(SchedulePage(0, 50));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        await CaptureHarness.WaitForAsync(
+            () => ScheduleKeys(capture).Count >= 2, "the full page and the empty one after it");
+
+        var keys = ScheduleKeys(capture).Take(2).ToList();
+        Assert.EndsWith("-000000.json", keys[0]);
+        Assert.EndsWith("-000050.json", keys[1]);
+        Assert.Equal(
+            """{"count":0,"games":[]}""",
+            await File.ReadAllTextAsync(Path.Combine(capture.WorkingCopy, keys[1])));
+
+        // And it stops there rather than walking on to the bound.
+        await CaptureHarness.WaitForAsync(
+            () => presto.ScheduleRequests.Count >= 4, "a second poll of both pages");
+        Assert.Equal(["0", "50"], presto.ScheduleRequests.Select(r => r.Offset).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AProviderServingOneFullPageForever_IsStoppedAndSaysSo()
+    {
+        // The failure the bound is really for: a feed that ignores `offset` and answers
+        // every request with page one. Walking twenty pages of it every minute would be
+        // twenty ways of being told the same thing, so a full page that held nothing new
+        // ends the walk — out loud, because a schedule that has stopped growing is exactly
+        // what shipped silently the first time.
+        var logs = new ServerLogCapture(LogLevel.Warning);
+        var page = SchedulePage(0, 50);
+        await using var presto = await FakePresto.StartAsync();
+        presto.ServeSchedulePages(page, page);
+        await using var capture = await CaptureHarness.StartAsync(
+            presto, configureServices: services => services.AddSingleton<ILoggerProvider>(logs));
+
+        await CaptureHarness.WaitForAsync(
+            () => logs.Lines.Any(line => line.Contains("held nothing the pages before it did not")),
+            "the line an operator is meant to act on");
+
+        // Two requests, not twenty — and the repeat is still filed, because a page of a
+        // pass that is missing is worse to leave behind than one that is a duplicate.
+        Assert.Equal(["0", "50"], presto.ScheduleRequests.Select(r => r.Offset).Distinct().Order(StringComparer.Ordinal));
+        var keys = ScheduleKeys(capture).Take(2).ToList();
+        Assert.EndsWith("-000050.json", keys[1]);
+        Assert.Equal(page, await File.ReadAllBytesAsync(Path.Combine(capture.WorkingCopy, keys[1])));
     }
 
     [Fact]
@@ -721,6 +827,12 @@ public sealed class CaptureTests
             () => ArchivedFrames(capture, SettlingGame).Count == burst.Count,
             "the burst, on the connection the watch made");
     }
+
+    /// <summary>A page of the schedule holding <paramref name="count"/> entries numbered
+    /// from <paramref name="from"/>: enough of the envelope to page on, and no more.</summary>
+    private static byte[] SchedulePage(int from, int count) =>
+        ScheduleWith([.. Enumerable.Range(from, count)
+            .Select(entry => ($"g{entry:D4}", "Not Started", (string?)null))]);
 
     private static byte[] ScheduleWith(params (string GameId, string Status, string? CompletedAt)[] games) =>
         JsonSerializer.SerializeToUtf8Bytes(new

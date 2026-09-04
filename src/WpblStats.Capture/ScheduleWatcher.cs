@@ -145,25 +145,123 @@ public sealed class ScheduleWatcher(
         _standingsCapturedAt = now;
     }
 
+    /// <summary>How many schedule entries to ask for at once. The endpoint honours
+    /// <c>limit</c> and a whole season is 58 entries, so a poll costs one request that
+    /// carries the season and one that comes back empty behind it.</summary>
+    private const int SchedulePageSize = 1000;
+
+    /// <summary>
+    /// The page <c>/v1/games</c> serves when nothing tells it otherwise: 50 entries. It is
+    /// the threshold rather than <see cref="SchedulePageSize"/> because it is the smallest
+    /// page the provider has ever been observed to choose for itself, so a page at least
+    /// this full is never evidence that the schedule ended — whatever <c>limit</c> asked
+    /// for, and whether or not the provider honoured it.
+    /// </summary>
+    /// <remarks>
+    /// This is the whole of the fix for the truncation that shipped: the call went out with
+    /// no paging at all, took the provider's default 50 for the season, and everything
+    /// downstream stopped hearing about the games past it (api-recon caveat 48). Asking for
+    /// 1000 and stopping on the first page short of 1000 would fix today's feed and re-break
+    /// the day the provider caps <c>limit</c> at its own page again, silently, exactly as
+    /// before. Stopping short of the provider's own page cannot: the only page that ends the
+    /// walk is one smaller than any the provider serves unasked.
+    /// </remarks>
+    private const int ProviderSchedulePage = 50;
+
+    /// <summary>
+    /// A bound on paging, so a provider that ignored <c>offset</c> and served page one
+    /// forever would cost a cycle rather than the container. Twenty pages is 20,000 entries
+    /// at the size asked for and 1,000 at the provider's own — some hundreds of seasons
+    /// either way.
+    /// </summary>
+    private const int MaxSchedulePages = 20;
+
+    /// <summary>
+    /// The whole schedule, page by page, each page archived as it arrives — or null when a
+    /// page could not be read, which is not the same as a schedule with nothing in it.
+    /// </summary>
+    /// <remarks>
+    /// A page capture could not read ends the walk rather than shortening it: half a
+    /// schedule is worse than none here, because the games past the failure would read as
+    /// gone and their sockets would be released on the strength of a request that failed.
+    /// The pages that did arrive are archived either way — they are things the provider
+    /// said, and what is done with them afterwards is not capture's business (ADR-0003).
+    /// </remarks>
+    private async Task<IReadOnlyList<ScheduledGame>?> ScheduleAsync(CancellationToken stoppingToken)
+    {
+        // One stamp for every page of one poll, so the pages of a schedule file together
+        // and a reader can tell them from the next poll's. Same shape as a game's tracking
+        // list, and the working copy already reads the offset suffix as naming a page — so
+        // each page dedups against the same page of the previous poll rather than against
+        // the page before it (#57).
+        var stamp = WorkingCopy.Stamp(DateTimeOffset.UtcNow);
+        var scheduled = new List<ScheduledGame>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var offset = 0;
+
+        for (var page = 0; page < MaxSchedulePages; page++)
+        {
+            var (status, body) = await feed.GetAsync(
+                $"/v1/games?limit={SchedulePageSize}&offset={offset}", stoppingToken);
+            if (status != 200)
+            {
+                logger.LogWarning("Schedule poll returned HTTP {Status} at offset {Offset}", status, offset);
+                return null;
+            }
+
+            // Archived before it is read: the snapshot is the artifact, and the parse below
+            // only steers sockets and decides whether to ask for another page.
+            await workingCopy.WriteSnapshotAsync($"rest/games/{stamp}-{offset:D6}.json", body, stoppingToken);
+
+            var served = Schedule.EntryCount(body);
+            var added = 0;
+            foreach (var game in Schedule.Parse(body))
+            {
+                if (seen.Add(game.GameId))
+                {
+                    scheduled.Add(game);
+                    added++;
+                }
+            }
+
+            if (served < ProviderSchedulePage)
+                return scheduled;
+
+            if (added == 0)
+            {
+                // A full page holding nothing new is a provider serving the same page
+                // whatever `offset` asks for. Said out loud rather than paged past, because
+                // another nineteen requests would say the same thing — and because a
+                // schedule that stops growing is precisely the failure this walk exists to
+                // stop happening in silence.
+                logger.LogWarning(
+                    "Schedule page at offset {Offset} was full and held nothing the pages before it did not; "
+                    + "stopping at {Count} games", offset, scheduled.Count);
+                return scheduled;
+            }
+
+            // By what arrived rather than by what was asked for: the provider decides how
+            // big a page is, and an offset stepped by anything else would skip or repeat.
+            offset += served;
+        }
+
+        logger.LogWarning(
+            "Schedule was still a full page after {Pages} pages; capturing the {Count} games read so far",
+            MaxSchedulePages, scheduled.Count);
+        return scheduled;
+    }
+
     private async Task<Dictionary<string, CaptureIntent>> WantedGamesAsync(CancellationToken stoppingToken)
     {
-        var (status, body) = await feed.GetAsync("/v1/games", stoppingToken);
-        if (status != 200)
+        if (await ScheduleAsync(stoppingToken) is not { } scheduled)
         {
-            logger.LogWarning("Schedule poll returned HTTP {Status}", status);
             // A poll capture could not make never changes its mind about anything: every
             // running capture carries on exactly as it is.
             return _active.ToDictionary(active => active.Key, active => active.Value.Intent);
         }
 
-        // Archived before it is read: the snapshot is the artifact, the parse below only
-        // steers sockets.
-        await workingCopy.WriteSnapshotAsync(
-            $"rest/games/{WorkingCopy.Stamp(DateTimeOffset.UtcNow)}.json", body, stoppingToken);
-
         // Read from the schedule whatever the override modes below decide about sockets:
         // which seasons exist is a fact about the feed, not about what we listen to.
-        var scheduled = Schedule.Parse(body);
         _seasons = Schedule.SeasonIds(scheduled);
 
         // Same precedence as capture.py: --game wins over --all, and both bypass the

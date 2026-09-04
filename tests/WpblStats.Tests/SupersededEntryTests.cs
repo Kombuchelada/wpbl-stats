@@ -39,6 +39,24 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     /// </summary>
     private const string EightMinuteMargin = "games-index-20260808T163309Z.json";
 
+    /// <summary>
+    /// The two pages of one poll on 2026-09-04, the season having outgrown the 50 entries
+    /// <c>/v1/games</c> serves when nothing asks it for more (api-recon caveat 48). The
+    /// first page ends on the abandoned Aug 30 entry and the second opens with the game
+    /// that was played, which is exactly the pair the truncation kept apart.
+    /// </summary>
+    private const string TruncatedFirstPage = "games-index-20260904T003617Z-000000.json";
+
+    private const string TailPage = "games-index-20260904T003617Z-000050.json";
+
+    private const string FirstPageKey = "rest/games/20260904T003617Z-000000.json";
+
+    private const string TailPageKey = "rest/games/20260904T003617Z-000050.json";
+
+    private const string AbandonedAugustThirtieth = "pvp728vuqo0l7sh2";
+
+    private const string PlayedAugustThirtieth = "gstfxmwv1zkcza31";
+
     private const string AbandonedAugustNinth = "kjjb80bc5thdl7x0";
     private const string PlayedAugustNinth = "uqnlzivjhyjg4cj9";
     private const string AbandonedAugustEighth = "3cqcsl5hdrdcd85s";
@@ -330,6 +348,39 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         var html = await site.WaitForPageAsync(
             "/", page => page.Contains($"data-game-id=\"{PlayedAugustNinth}\""));
         Assert.DoesNotContain($"data-game-id=\"{AbandonedAugustNinth}\"", html);
+    }
+
+    [Fact]
+    public async Task AReplacementPastTheFirstPage_ResolvesWhenThatPageIsCapturedToo()
+    {
+        // What the truncated schedule poll cost a reader (api-recon caveat 48). These are the
+        // two pages of one real poll: the Aug 30 fixture's abandoned entry is the last of the
+        // provider's 50-entry default page and the game that was actually played is the first
+        // of the page after it. For as long as capture asked for one page, the site had the
+        // placeholder and not the game — so it served an empty box score for a fixture that
+        // had been played and finished, and 404ed the page that held it.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.ArchiveFixtureAsync(FirstPageKey, TruncatedFirstPage);
+        await site.WaitForIngestAsync(FirstPageKey);
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await site.GetWithoutRedirectsAsync($"/games/{AbandonedAugustThirtieth}")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await site.GetWithoutRedirectsAsync($"/games/{PlayedAugustThirtieth}")).StatusCode);
+
+        // The second page of the same poll, ingested from its own key: nothing else changes,
+        // and the placeholder stops being a game.
+        await site.ArchiveFixtureAsync(TailPageKey, TailPage);
+        await site.WaitForIngestAsync(TailPageKey);
+
+        var response = await site.GetWithoutRedirectsAsync($"/games/{AbandonedAugustThirtieth}");
+        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+        Assert.Equal($"/games/{PlayedAugustThirtieth}", response.Headers.Location?.ToString());
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await site.GetWithoutRedirectsAsync($"/games/{PlayedAugustThirtieth}")).StatusCode);
     }
 
     [Fact]
