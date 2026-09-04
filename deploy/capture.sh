@@ -45,7 +45,7 @@ REGISTRY_USER=Kombuchelada
 IMAGE_REPO="$REGISTRY/kombuchelada/wpbl-stats/capture"
 ENV_FILE=/etc/wpbl/capture.env
 WORKING_COPY=/var/lib/wpbl/archive
-FEED_URL=https://stats.womensprobaseballleague.com/v1/games
+FEED_URL="https://stats.womensprobaseballleague.com/v1/games?limit=1000"
 
 log() { printf '[capture %s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 fail() { printf '[capture] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -68,6 +68,9 @@ grep -q '^Capture__HeartbeatUrl=.\+' "$ENV_FILE" \
 # gate: the feed being unreachable is also a moment someone might legitimately
 # need to restart capture, and a script that refuses then is a script that gets
 # worked around with `docker` directly.
+# Asked for with a limit, because the endpoint serves 50 unasked and gives no
+# total: an unpaged read of it cannot see a game at the end of the season, which
+# is exactly when this guard matters most (docs/api-recon.md, PR #205).
 if LIVE="$(curl -fsS --max-time 10 "$FEED_URL" 2>/dev/null)"; then
     # Only the status fields. A team called "In Progress" is not the concern; a
     # guard that matches anywhere in an 80 KB body is one that eventually refuses
