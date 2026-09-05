@@ -394,17 +394,22 @@
         // single season: the player's most recent one, i.e. the highest season id she
         // has a season line in (seasons are created in the order the league publishes
         // them). Older seasons' lines and logs are simply not rendered yet.
+        // Regular season, on all three, and the filter is load-bearing rather than tidy:
+        // phase is in the aggregate key since ADR-0012, so a woman who has played in the
+        // postseason holds two rows per family and the SingleOrDefault below would throw
+        // on her page. Her postseason set is #215's to render; until it lands, her season
+        // tables mean what their heading says and nothing here shows her September twice.
         var battingLines = await Db.SeasonBattingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == _player.Id && l.Phase == GamePhase.RegularSeason)
             .ToListAsync();
         var pitchingLines = await Db.SeasonPitchingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == _player.Id && l.Phase == GamePhase.RegularSeason)
             .ToListAsync();
         var fieldingLines = await Db.SeasonFieldingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == _player.Id && l.Phase == GamePhase.RegularSeason)
             .ToListAsync();
         // Fielding counts toward which season is "hers" like the other two: a player who
         // only ever took the field has no other line to date the page from, and leaving
@@ -417,18 +422,24 @@
         _seasonBatting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _seasonPitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _seasonFielding = fieldingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
-        _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId);
+        _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId, GamePhase.RegularSeason);
 
+        // The logs name the phase too, and for a sharper reason than the totals do: a log
+        // sits under the total it adds up to, so a postseason row here would read as an
+        // arithmetic error in the table above it rather than as a game from another part
+        // of the season. Postseason logs go under the postseason heading in #215.
         _battingLog = await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
+            .Where(l => l.Game!.Phase == GamePhase.RegularSeason)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
         _pitchingLog = await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
+            .Where(l => l.Game!.Phase == GamePhase.RegularSeason)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
@@ -438,6 +449,7 @@
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
+            .Where(l => l.Game!.Phase == GamePhase.RegularSeason)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
@@ -451,7 +463,8 @@
         // line of any kind — the only time either can arise.
         _appeared = latestSeasonId == 0 && await HasAppearedAsync(_player.Id);
 
-        _leagueFigures = await LeagueFigures.BehindPlayerAsync(Db, _player.Id, latestSeasonId);
+        _leagueFigures = await LeagueFigures.BehindPlayerAsync(
+            Db, _player.Id, latestSeasonId, GamePhase.RegularSeason);
 
         // Last statement in the method, and it must stay last: it is what tells the
         // markup every field it dereferences is populated.

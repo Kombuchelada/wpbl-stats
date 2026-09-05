@@ -113,13 +113,15 @@
             _ => _sort.DescendingByDefault,
         };
 
+        // The batting board's note about naming the phase applies here unchanged.
         var lines = await Db.SeasonPitchingLines.AsNoTracking()
             .Include(l => l.Player)
             .Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason)
             .ToListAsync();
 
         _leagueFigures = await LeagueFigures.BehindSeasonsAsync(
-            Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Pitching);
+            Db, lines.Select(l => l.SeasonId).Distinct(), GamePhase.RegularSeason, StatFamily.Pitching);
 
         if (!ShowAll)
         {

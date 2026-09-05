@@ -268,10 +268,15 @@
         // proved, the league's where it was not (ADR-0011) — reusing the season-line
         // entities for their rate math. Gated on the same predicate SeasonAggregator uses,
         // in memory for the same reason: a status is a prefix of a provider string.
+        // And on the phase, which the predicate above says nothing about: the Total row
+        // under these means one thing, and the moment a postseason line is summed into it
+        // that stops being true (ADR-0012, issue #213). This club's postseason batting and
+        // pitching get their own section, with their own Total, in #215.
         var battingLines = (await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game)
             .Include(l => l.Player)
-            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings)
+            .Where(l => l.Game!.Phase == GamePhase.RegularSeason).ToListAsync())
             .Where(l => l.Game!.CountsTowardSeasonTotals)
             .ToList();
 
@@ -299,7 +304,8 @@
         var pitchingLines = (await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game)
             .Include(l => l.Player)
-            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings)
+            .Where(l => l.Game!.Phase == GamePhase.RegularSeason).ToListAsync())
             .Where(l => l.Game!.CountsTowardSeasonTotals)
             .ToList();
 
@@ -319,7 +325,7 @@
             .ThenBy(row => Display.PlayerLabel(row.Player), StringComparer.Ordinal)
             .ToList();
 
-        _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, _team.Id);
+        _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, _team.Id, GamePhase.RegularSeason);
     }
 
     /// <summary>

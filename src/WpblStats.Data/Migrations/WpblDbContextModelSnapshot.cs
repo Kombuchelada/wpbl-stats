@@ -1020,6 +1020,10 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("HomeRuns")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("PlateAppearances")
                         .HasColumnType("integer");
 
@@ -1062,7 +1066,7 @@ namespace WpblStats.Data.Migrations
 
                     b.HasIndex("TeamId");
 
-                    b.HasIndex("SeasonId", "PlayerId")
+                    b.HasIndex("SeasonId", "Phase", "PlayerId")
                         .IsUnique();
 
                     b.ToTable("SeasonBattingLines");
@@ -1097,6 +1101,10 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("PassedBalls")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("PlayerId")
                         .HasColumnType("integer");
 
@@ -1122,7 +1130,7 @@ namespace WpblStats.Data.Migrations
 
                     b.HasIndex("TeamId");
 
-                    b.HasIndex("SeasonId", "PlayerId")
+                    b.HasIndex("SeasonId", "Phase", "PlayerId")
                         .IsUnique();
 
                     b.ToTable("SeasonFieldingLines");
@@ -1157,6 +1165,10 @@ namespace WpblStats.Data.Migrations
                     b.Property<int>("Outs")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("PlayerId")
                         .HasColumnType("integer");
 
@@ -1181,7 +1193,7 @@ namespace WpblStats.Data.Migrations
 
                     b.HasIndex("TeamId");
 
-                    b.HasIndex("SeasonId", "PlayerId")
+                    b.HasIndex("SeasonId", "Phase", "PlayerId")
                         .IsUnique();
 
                     b.ToTable("SeasonPitchingLines");

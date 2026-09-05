@@ -75,13 +75,21 @@
         // preference PlayerPage's identity block already states, extended by one because
         // this page would otherwise print no club for a player who only ever took the
         // field, and a fielding line names her club as honestly as the other two.
+        //
+        // Phase is the one axis this page reads across rather than picking from, and it is
+        // the honest answer here where it would be the wrong one on a total (ADR-0012,
+        // issue #213). What a directory row prints is the badge on her chest, not a
+        // figure, and a postseason line names her club as truthfully as a regular-season
+        // one — more recently, in fact, which is why it sorts ahead of it. Excluding it
+        // would leave a woman whose only line the site holds is a postseason one with no
+        // club printed at all, and a blank club is a worse answer than a late one.
         const int batting = 0, pitching = 1, fielding = 2;
         var appearances = await Db.SeasonBattingLines.AsNoTracking()
-            .Select(l => new { l.PlayerId, l.SeasonId, l.TeamId, Family = batting })
+            .Select(l => new { l.PlayerId, l.SeasonId, l.Phase, l.TeamId, Family = batting })
             .Concat(Db.SeasonPitchingLines.AsNoTracking()
-                .Select(l => new { l.PlayerId, l.SeasonId, l.TeamId, Family = pitching }))
+                .Select(l => new { l.PlayerId, l.SeasonId, l.Phase, l.TeamId, Family = pitching }))
             .Concat(Db.SeasonFieldingLines.AsNoTracking()
-                .Select(l => new { l.PlayerId, l.SeasonId, l.TeamId, Family = fielding }))
+                .Select(l => new { l.PlayerId, l.SeasonId, l.Phase, l.TeamId, Family = fielding }))
             .ToListAsync();
         var clubs = await Db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id);
         var teams = appearances
@@ -89,7 +97,9 @@
             .ToDictionary(
                 g => g.Key,
                 g => clubs.GetValueOrDefault(g
-                    .OrderByDescending(a => a.SeasonId).ThenBy(a => a.Family)
+                    .OrderByDescending(a => a.SeasonId)
+                    .ThenByDescending(a => a.Phase == GamePhase.Postseason)
+                    .ThenBy(a => a.Family)
                     .First().TeamId));
 
         // Name order, ordinal, matching a team page's roster. Deliberately the whole

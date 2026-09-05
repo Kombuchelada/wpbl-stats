@@ -174,10 +174,15 @@
     private async Task<IReadOnlyList<Leader>> ComputeLeadersAsync()
     {
         var teamGames = await TeamGames.CountAsync(Db);
+        // Regular season, named for the boards' reason: this strip links to them and has
+        // to agree with what they rank, and phase is in the aggregate key since ADR-0012
+        // so a query that named none would tile a total spanning both (issue #213).
         var batting = await Db.SeasonBattingLines.AsNoTracking()
-            .Include(l => l.Player).Include(l => l.Team).ToListAsync();
+            .Include(l => l.Player).Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason).ToListAsync();
         var pitching = await Db.SeasonPitchingLines.AsNoTracking()
-            .Include(l => l.Player).Include(l => l.Team).ToListAsync();
+            .Include(l => l.Player).Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason).ToListAsync();
 
         // One bar per family, her team's completed games, with nothing subtracted from it
         // since #171 — the rate-stat tiles rank the same qualified set the boards do.
@@ -187,7 +192,7 @@
             l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
 
         var seasonIds = batting.Select(l => l.SeasonId).Concat(pitching.Select(l => l.SeasonId)).Distinct().ToList();
-        _leagueFigures = await LeagueFigures.BehindSeasonsAsync(Db, seasonIds);
+        _leagueFigures = await LeagueFigures.BehindSeasonsAsync(Db, seasonIds, GamePhase.RegularSeason);
 
         var leaders = new List<Leader>();
         Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!, l => l.Team,

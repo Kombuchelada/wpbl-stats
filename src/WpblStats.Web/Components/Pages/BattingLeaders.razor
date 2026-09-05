@@ -120,13 +120,20 @@
             _ => _sort.DescendingByDefault,
         };
 
+        // The regular season, named rather than assumed: phase is in the aggregate key
+        // since ADR-0012, so this table holds a row per player per phase and a query that
+        // did not say which one would rank a woman's summer against another's September.
+        // There is no postseason board and there is not going to be one — at most eight
+        // games and possibly two, and a rate-stat board over two games ranks whoever got
+        // hot (ADR-0012, issue #213).
         var lines = await Db.SeasonBattingLines.AsNoTracking()
             .Include(l => l.Player)
             .Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason)
             .ToListAsync();
 
         _leagueFigures = await LeagueFigures.BehindSeasonsAsync(
-            Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Batting);
+            Db, lines.Select(l => l.SeasonId).Distinct(), GamePhase.RegularSeason, StatFamily.Batting);
 
         if (!ShowAll)
         {

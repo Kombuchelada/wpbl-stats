@@ -38,9 +38,19 @@ public sealed class LeagueLeads
         _qualifiedPitching = pitching.Where(Qualifies).ToList();
     }
 
-    public static async Task<LeagueLeads> ComputeAsync(WpblDbContext db, int seasonId) =>
-        new(await db.SeasonBattingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
-            await db.SeasonPitchingLines.AsNoTracking().Where(l => l.SeasonId == seasonId).ToListAsync(),
+    /// <summary>
+    /// The leads for one season, over one phase. Phase is named rather than defaulted for
+    /// the reason it is in the aggregate key at all (ADR-0012, issue #213): a bold figure
+    /// on a player page means she leads the league, and leading the league is a claim
+    /// about a set of totals that all cover the same set of games. Comparing a
+    /// regular-season line against a field that included postseason ones would bold the
+    /// wrong woman and say nothing about why.
+    /// </summary>
+    public static async Task<LeagueLeads> ComputeAsync(WpblDbContext db, int seasonId, GamePhase phase) =>
+        new(await db.SeasonBattingLines.AsNoTracking()
+                .Where(l => l.SeasonId == seasonId && l.Phase == phase).ToListAsync(),
+            await db.SeasonPitchingLines.AsNoTracking()
+                .Where(l => l.SeasonId == seasonId && l.Phase == phase).ToListAsync(),
             await TeamGames.CountAsync(db));
 
     private bool Qualifies(SeasonBattingLine line) =>

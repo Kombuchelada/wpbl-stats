@@ -30,6 +30,22 @@ namespace WpblStats.Data;
 /// which can disagree until the second catches up. See <see cref="RecomputeFieldingAsync"/>
 /// for the gate all three now share.
 /// </para>
+/// <para>
+/// All three also group on the game's <see cref="Game.Phase"/> alongside its season and
+/// the player, and write one row per player per phase (ADR-0012, issue #213). That is the
+/// grouping and not a filter on purpose: this class is the only writer of the three season
+/// tables, so summing a postseason game into a regular-season total is not something it
+/// declines to do — it is a row shape the unique key refuses. The figures are untouched by
+/// it. A postseason slugging percentage is computed identically to a regular-season one,
+/// and nothing below reads the phase except the key it is grouped into.
+/// </para>
+/// <para>
+/// The cost is stated in <see cref="GamesIndexIngestor"/> rather than here, because that is
+/// where it lands: aggregates recompute on boxscore ingest and a phase is written at
+/// games-index ingest, so a game the date backstop called regular and a later snapshot
+/// calls postseason has to trigger this directly or leave a total spanning two phases
+/// behind it.
+/// </para>
 /// </summary>
 public sealed class SeasonAggregator(WpblDbContext db)
 {
@@ -73,13 +89,18 @@ public sealed class SeasonAggregator(WpblDbContext db)
         var lines = loaded.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
 
         var existing = await db.SeasonFieldingLines
-            .ToDictionaryAsync(l => (l.SeasonId, l.PlayerId), cancellationToken);
+            .ToDictionaryAsync(l => (l.SeasonId, l.Phase, l.PlayerId), cancellationToken);
 
-        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.PlayerId)))
+        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, l.PlayerId)))
         {
             if (!existing.Remove(group.Key, out var season))
             {
-                season = new SeasonFieldingLine { SeasonId = group.Key.SeasonId, PlayerId = group.Key.PlayerId };
+                season = new SeasonFieldingLine
+                {
+                    SeasonId = group.Key.SeasonId,
+                    Phase = group.Key.Phase,
+                    PlayerId = group.Key.PlayerId,
+                };
                 db.SeasonFieldingLines.Add(season);
             }
 
@@ -137,13 +158,18 @@ public sealed class SeasonAggregator(WpblDbContext db)
         var lines = loaded.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
 
         var existing = await db.SeasonBattingLines
-            .ToDictionaryAsync(l => (l.SeasonId, l.PlayerId), cancellationToken);
+            .ToDictionaryAsync(l => (l.SeasonId, l.Phase, l.PlayerId), cancellationToken);
 
-        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.PlayerId)))
+        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, l.PlayerId)))
         {
             if (!existing.Remove(group.Key, out var season))
             {
-                season = new SeasonBattingLine { SeasonId = group.Key.SeasonId, PlayerId = group.Key.PlayerId };
+                season = new SeasonBattingLine
+                {
+                    SeasonId = group.Key.SeasonId,
+                    Phase = group.Key.Phase,
+                    PlayerId = group.Key.PlayerId,
+                };
                 db.SeasonBattingLines.Add(season);
             }
 
@@ -181,13 +207,18 @@ public sealed class SeasonAggregator(WpblDbContext db)
         var lines = loaded.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
 
         var existing = await db.SeasonPitchingLines
-            .ToDictionaryAsync(l => (l.SeasonId, l.PlayerId), cancellationToken);
+            .ToDictionaryAsync(l => (l.SeasonId, l.Phase, l.PlayerId), cancellationToken);
 
-        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.PlayerId)))
+        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, l.PlayerId)))
         {
             if (!existing.Remove(group.Key, out var season))
             {
-                season = new SeasonPitchingLine { SeasonId = group.Key.SeasonId, PlayerId = group.Key.PlayerId };
+                season = new SeasonPitchingLine
+                {
+                    SeasonId = group.Key.SeasonId,
+                    Phase = group.Key.Phase,
+                    PlayerId = group.Key.PlayerId,
+                };
                 db.SeasonPitchingLines.Add(season);
             }
 
