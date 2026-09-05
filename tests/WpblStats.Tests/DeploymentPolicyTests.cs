@@ -59,6 +59,35 @@ public sealed class DeploymentPolicyTests
         Assert.DoesNotContain("sha-$SHA", script);
     }
 
+    /// <summary>
+    /// The admin listener (#119) is a second Kestrel binding that Caddy does not proxy and
+    /// the internet cannot reach. Both halves are properties of this file and of nothing at
+    /// runtime: a wildcard publish or a reverse_proxy pointed one port along would put the
+    /// site's own freshness scheme on the public site, and the site would look identical.
+    /// </summary>
+    [Fact]
+    public void TheAdminListener_IsBoundOnLoopbackAndNeverProxied()
+    {
+        var stack = File.ReadAllText(Path.Combine(Deploy, "docker-compose.prod.yml"));
+        var caddyfile = File.ReadAllText(Path.Combine(Deploy, "Caddyfile"));
+
+        // Site first, admin second: ASPNETCORE_URLS' order is not cosmetic to a reader who
+        // assumes the first one is the one Caddy talks to.
+        Assert.Contains("ASPNETCORE_URLS: http://0.0.0.0:8080;http://0.0.0.0:8081", stack);
+        Assert.Contains("- \"127.0.0.1:8081:8081\"", stack);
+        Assert.DoesNotContain("- \"8081:8081\"", stack);
+
+        // Caddy reaches web on the site's port only. Every reverse_proxy in the file, so a
+        // site block added later cannot quietly be the exception.
+        // Directive lines, not the prose: the file's comments name `reverse_proxy` while
+        // explaining what it does, and a test that read those as configuration would be
+        // asserting against an explanation.
+        var proxied = Regex.Matches(caddyfile, @"^\s*reverse_proxy\s+(\S+)", RegexOptions.Multiline)
+            .Select(match => match.Groups[1].Value);
+        Assert.NotEmpty(proxied);
+        Assert.All(proxied, upstream => Assert.Equal("web:8080", upstream));
+    }
+
     /// <summary>The service names a stack file defines, ignoring the prose around them.</summary>
     private static IReadOnlyList<string> Services(string file)
     {

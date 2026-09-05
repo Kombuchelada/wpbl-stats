@@ -23,7 +23,10 @@ services:
       target: web
     environment:
       ConnectionStrings__wpbl: Host=postgres;Database=wpbl;Username=wpbl;Password=wpbl
-      ASPNETCORE_URLS: http://0.0.0.0:8080
+      # Site first, admin listener second — the same two listeners as production, so the
+      # admin endpoints can be exercised on a laptop exactly as the droplet serves them
+      # (deploy/docker-compose.prod.yml has the argument).
+      ASPNETCORE_URLS: http://0.0.0.0:8080;http://0.0.0.0:8081
       Archive__Root: /archive
     volumes:
       - ./archive:/archive:ro
@@ -32,6 +35,9 @@ services:
       # sent — behind Caddy in production nothing else can reach it — so this port must
       # not be the LAN's to send them on.
       - "127.0.0.1:8090:8080"
+      # The admin listener. Loopback for the same reason and one more: dev-site.sh serves
+      # 8090 on the tailnet, and the admin listener is not a thing to hand to a tailnet.
+      - "127.0.0.1:8091:8081"
     depends_on:
       postgres:
         condition: service_healthy

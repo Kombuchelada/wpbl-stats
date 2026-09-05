@@ -112,3 +112,38 @@ parked at `./archive.local-capture` (#160). So what enrols is `archive.local-cap
 the symlink goes back to *that* name — one at `./archive` would clobber a live symlink to
 a different thing. Nothing about the decision changes; the tree ADR-0008 calls the witness
 is the tree that moves.
+
+## Amended by #115 — 2026-09-05: a third thing enrols, and one rejected option was rejected for a wrong reason
+
+**The edge analytics store is the third Homelab-only tree, and it enrolled by moving.** The
+Context above names two. `scripts/edge-analytics-pull.sh` (#116) built a third: the only
+record of per-route readership older than Cloudflare's eight days, which since #93 exists
+nowhere else at all. It now lives at `$WPBL_DATA_ROOT/wpbl-only/wpbl-edge`, moved there from
+`$WPBL_DATA_ROOT/backups/wpbl-edge` with its twenty-five days intact. Nothing else was needed and
+nothing else was edited, which is the decision working as designed: the category is a
+directory, `ls` answers "is it covered", and the next such thing enrols the same way.
+
+Two operational notes came with it. The pull's own `pull.log` stays *outside* the contract
+directory, for the reason `access-log-pull.sh` already documents — a log that grows while
+the push is reading it reddens a switch over a copy that was fine. And the Vault push's
+documented slot moved from 06:00 to **06:30**, because 06:00 was already the edge pull's
+and this job has to run after everything that writes into `wpbl-only`. That ordering is now
+the stated rule: new writers go earlier, the push goes later.
+
+**#118 asked for the thing this ADR rejects, and the rejection holds — but not on the
+reason written down.** #118 proposed a second DigitalOcean Spaces bucket for exactly this
+store. The Considered Options section rejects that on two grounds and **one of them is
+factually wrong**: Spaces *does* have object versioning, and this project's own Archive
+bucket has had it enabled since creation (`terraform/spaces.tf:13`, with a comment
+explaining why it had to be on from the first write). That sentence should never have been
+written and is corrected here rather than quietly edited, because an ADR that silently
+improves its own arguments is not a record.
+
+The decision survives on the other ground, which was checked against the live provider
+while #118 was being built: a Spaces key grant is a bucket name plus
+`read`/`readwrite`/`fullaccess`, with no prefix field and no write-without-delete. So a key
+that can add to a Spaces bucket can also empty it, and "a hostile Homelab cannot destroy
+the Vault" — the property the B2 key's missing `deleteFiles` provides — is not available
+there at any price. Versioning would have softened that and does not remove it. The
+coupling objection also stands: a second bucket in the same account as the droplet is one
+compromised account away from both copies.

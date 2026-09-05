@@ -24,9 +24,10 @@
 name: wpbl
 
 services:
-  # The only container with a published port, and it publishes exactly one. The DO
-  # firewall admits 443 from Cloudflare's ranges alone, so this socket is reachable from
-  # the edge and from nowhere else.
+  # The only container with a port the internet can reach, and it publishes exactly one.
+  # The DO firewall admits 443 from Cloudflare's ranges alone, so this socket is reachable
+  # from the edge and from nowhere else. Web publishes a second one below, bound to the
+  # droplet's loopback — read its comment before treating the two as the same kind of thing.
   caddy:
     image: caddy:2-alpine
     ports:
@@ -61,16 +62,21 @@ services:
       web:
         condition: service_started
 
-  # Serves the site and ingests the Archive in one process (ADR-0003). No ports: the only
-  # route in is Caddy, over the compose network — which is also why the web host trusts
-  # the X-Forwarded-* headers it receives.
+  # Serves the site and ingests the Archive in one process (ADR-0003). The site's port is
+  # not published at all: the only route to it is Caddy, over the compose network — which
+  # is also why the web host trusts the X-Forwarded-* headers it receives.
   web:
     image: ${WPBL_WEB_IMAGE:-wpbl-web:local}
     build:
       context: ..
       target: web
+    # Two listeners, site first. 8081 is the admin listener (WpblStats.Web/AdminListener.cs,
+    # `Admin:Port` in appsettings.json): Caddy proxies 8080 and only 8080, so nothing the
+    # admin listener answers is part of the site or appears in the access log. Swap the
+    # order, or point Caddy's reverse_proxy at 8081, and the site publishes the admin
+    # endpoints — which is the one thing they exist not to be.
     environment:
-      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ASPNETCORE_URLS: http://0.0.0.0:8080;http://0.0.0.0:8081
       ASPNETCORE_ENVIRONMENT: Production
       # Composed here rather than written out in the env file, so the database password
       # is one string in one place: a connection string carrying its own copy would drift
@@ -82,6 +88,26 @@ services:
       Archive__Store: s3
     env_file:
       - /etc/wpbl/wpbl.env
+    ports:
+      # The admin listener, on the droplet's loopback and nowhere else, so that
+      # scripts/edge-analytics-pull.sh can read the nightly freshness snapshot over SSH as
+      # `deploy` (#119). Not the wildcard: the DO firewall would refuse a wildcard bind
+      # anyway, and this way the refusal is not the only thing standing between the box's
+      # admin endpoints and the internet.
+      #
+      # It is the least authority that answers the question. The alternatives were a
+      # Postgres connection from Homelab — rejected on the ticket, since a nightly job
+      # asking for a few hundred strings should not hold a database credential — and
+      # `docker exec` on the box, which needs the docker group and is root by another name.
+      # This is one read-only GET, from a user that already has SSH for the log pull.
+      #
+      # The cost, stated rather than left to be discovered: anything running on the droplet
+      # can now reach the app directly, including with forged X-Forwarded-* headers that
+      # Caddy would otherwise have overwritten. The blast radius is a response only that
+      # local caller sees — the site's canonical URLs are built per request — and the set of
+      # local callers is root and `deploy`. If that ever stops being true, a unix socket in
+      # the wpbl-group directory replaces this without the app changing.
+      - "127.0.0.1:8081:8081"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]

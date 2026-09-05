@@ -7,7 +7,7 @@ question belongs to which source, so that is the first section rather than the l
 | | Origin access log | Cloudflare |
 | --- | --- | --- |
 | Where | `/var/log/wpbl/caddy/access.log` on the droplet, mirrored to Homelab | GraphQL API, `api.cloudflare.com/client/v4/graphql` |
-| Retention | 30 days on the box, indefinite on Homelab | 8 days detailed, 365 days of daily totals |
+| Retention | 30 days on the box, indefinite on Homelab | 8 days detailed, 365 days of daily totals — and, since 2026-08-19, indefinite on Homelab too, for the two series [pulled nightly](#the-second-long-copy-the-edge-analytics-store-116) (which is also where the site's own nightly freshness snapshot lands, from neither of these two sources) |
 | Sampling | None. Every request that reached us | Adaptive sampling on the detailed datasets |
 | Sees | Cache **misses** only, since 2026-08-13 — how long we took, and where those readers came from | Everything that reached the edge, including what never reached us |
 
@@ -248,6 +248,176 @@ select ip, count(distinct uri) pages, min(at_utc) first_seen
 from req group by 1 having pages > 1 order by pages desc;
 ```
 
+## The second long copy: the edge analytics store (#116)
+
+The access log above is the long copy of what the **origin** did. Since 2026-08-13 that is
+no longer the same thing as what readers read, and the only record of the difference is at
+Cloudflare, which keeps 8 days of it. `scripts/edge-analytics-pull.sh` runs on Homelab at
+06:00 nightly and writes that detail to `$WPBL_DATA_ROOT/wpbl-only/wpbl-edge` before it expires.
+Read its header before changing it; it is dense on purpose, and three of the traps it names
+have each cost a session.
+
+**Its own second copy is the Vault, and the path is how.** The store is under
+`$WPBL_DATA_ROOT/wpbl-only/`, which is the contract
+[ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md) defines: being
+in that directory is the entire act of enrolling something for the nightly encrypted push
+off this machine, and there is no list anywhere to add it to as well. #118 asked instead
+for a DigitalOcean Spaces bucket of its own; ADR-0009 rejects a second Spaces bucket by
+name, because no key there can write without also being able to delete, and the point of
+an off-site copy is that the machine making it cannot destroy it. Move this destination
+out from under `wpbl-only` and the off-site copy stops with nothing to say so.
+
+Two things to know about the state of that today. The Vault is **built but not deployed** —
+`scripts/wizard-vault.sh` has not been run, so no bucket, key or cron line exists and the
+store still has exactly one copy on one disk. Being in the right directory now means it is
+swept from the first night the Vault is stood up, rather than remembered then. And the
+job's own `pull.log` is deliberately **not** in the store: it stays at
+`$WPBL_DATA_ROOT/backups/wpbl-edge/pull.log`, one tree over, because the push reads the directory
+while the pull may still be appending to it — the same trap `scripts/access-log-pull.sh`
+names, and the only reason that `backups/` directory still exists.
+
+Three series, one gzipped NDJSON file per (series, UTC day), so a re-run overwrites exactly
+one day and never double-counts:
+
+| File | Fields | Source |
+| --- | --- | --- |
+| `readership-<day>.ndjson.gz` | `date, path, cacheStatus, count` | `httpRequestsAdaptiveGroups`, grouped at the source |
+| `crawlers-<day>.ndjson.gz` | `date, asn, asnDescription, userAgent, count` | raw `httpRequestsAdaptive`, grouped in the job |
+| `freshness-<day>.ndjson.gz` | `date, path, tier` | the site's own admin listener, once a night (#119) |
+
+**`clientIP` is never in the crawler projection** — not requested, not received, not
+written. This store therefore holds no personal data and has no retention policy, which is
+the whole reason it can be kept forever. Adding a visitor identifier to it would quietly
+convert it into something governed by the section at the bottom of this file. Debug against
+the access log, which is already the place for that.
+
+`clientAsn` is `authz`-denied on the *grouped* dataset for this zone, which is why the
+crawler series reads raw and aggregates locally rather than asking the API to do it.
+
+### The freshness series is the origin's, not Cloudflare's (#119)
+
+`freshness-<day>.ndjson.gz` is a nightly census of **which page is on which freshness tier**
+— one row per page, the same tier `PageFreshness` computes for a request (ADR-0007). It is
+the other half of what #120 has to join: `readership` says how often a path was read,
+`freshness` says what the site would have been willing to cache it for that day.
+
+It comes off an **admin listener** on the web process — a second Kestrel binding on 8081 —
+fetched by the same nightly job over SSH:
+
+```sh
+ssh deploy@wpbl-stats-1 curl -sS http://127.0.0.1:8081/internal/page-freshness
+```
+
+Three properties of that sentence are decisions rather than plumbing:
+
+- **Not on the site, and not a response header.** The tiering scheme is how this site
+  decides what is settled, and serving it would show that to Cloudflare and to every reader.
+  A header would also mean deleting the `resp_headers delete` line in the Caddyfile and then
+  curating everything else it currently removes for free.
+- **Not in the access log, by construction.** The log directive is imported into site blocks
+  only; no site block covers 8081, so this nightly GET cannot appear in the file the way the
+  admin healthcheck cannot.
+- **Not a database connection from Homelab.** The question is a few hundred strings and the
+  job holds an unprivileged SSH login it already has for the access-log pull. A Postgres
+  credential, or `docker exec` (which needs the docker group), would both be more authority
+  than the question needs. The port is published on the droplet's **loopback only**
+  (`deploy/docker-compose.prod.yml`).
+
+**A missed night is gone.** `game.Settled` is computed from the row as it stands and nothing
+keeps a transition history, so unlike the two Cloudflare series there is no backfill and no
+re-derivation: a night without a snapshot is a permanent hole in the record. The job leaves
+a day it already holds alone — the first snapshot of a day is the one kept — and
+`EDGE_ANALYTICS_REDO=1` overwrites it with a *later* measurement wearing the same date.
+
+Until the endpoint reaches production the fetch is refused — a stack that predates the
+change binds 8080 alone, so curl gets a refused connection; a stack with the port but an
+older image answers 404 — and the job logs the skip and carries on. That tolerance ends on
+`EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY` (2026-09-19), after which either symptom fails the
+run and trips the switch. A skip with no expiry is a job that reports success while
+collecting nothing.
+
+The crawler series has a truncation guard and the readership series does not, and that
+asymmetry is deliberate: readership cardinality is bounded by the route list (177 rows on
+2026-08-12 against a 10,000 cap), while raw rows scale with traffic. A crawler day coming
+back at ≥90% of the cap is refused and nothing is written for it — a missing day gets
+re-pulled or trips the switch, a silently partial one becomes a permanently wrong number.
+
+```sh
+./scripts/edge-analytics-pull.sh                    # by hand, any time; fills gaps only
+DRY_RUN=1 ./scripts/edge-analytics-pull.sh          # what it would fetch
+EDGE_ANALYTICS_REDO=1 ./scripts/edge-analytics-pull.sh   # re-pull days already held
+```
+
+**Query it with DuckDB**, the same way as the access log:
+
+```sql
+create view readership as select * from
+  read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-edge/readership-*.ndjson.gz',
+            format='newline_delimited', sample_size=-1);
+create view crawlers as select * from
+  read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-edge/crawlers-*.ndjson.gz',
+            format='newline_delimited', sample_size=-1);
+create view freshness as select * from
+  read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-edge/freshness-*.ndjson.gz',
+            format='newline_delimited', sample_size=-1);
+```
+
+```sql
+-- What was actually read, cache and all. This is the number the origin log stopped
+-- being able to produce on 2026-08-13.
+select path, sum(count) as reads from readership
+where path like '/players/%' or path like '/teams/%'
+group by 1 order by reads desc limit 25;
+
+-- The miss rate per route, which is the multiplier the origin log is missing: an
+-- origin-derived count of a route is roughly `miss_share` of the truth.
+select path, sum(count) as reads,
+       round(sum(count) filter (where cacheStatus in ('miss','expired','dynamic','none'))
+             * 1.0 / sum(count), 3) as miss_share
+from readership group by 1 having reads > 50 order by reads desc;
+
+-- Who is asking. `groups` is a DuckDB reserved word, so do not alias a count to it —
+-- it is a parser error rather than a column.
+select asnDescription, sum(count) as requests, count(*) as agents
+from crawlers group by 1 order by requests desc limit 20;
+
+-- The join #119 exists for: how much reading happened on each tier. Reads on a tier that
+-- is settled are reads a longer TTL could have served from the edge; reads on `Live` are
+-- the ones no widening would ever have touched. Both keys are (date, path).
+select f.tier, sum(r.count) as reads, count(distinct r.path) as paths
+from readership r join freshness f on f.date = r.date and f.path = r.path
+group by 1 order by reads desc;
+
+-- How long a page actually stayed on the tier it is on — the input to a TTL argument, and
+-- the reason a night with no snapshot cannot be filled in later.
+select path, tier, min(date) as from_day, max(date) as to_day, count(*) as nights
+from freshness group by 1, 2 order by path, from_day;
+```
+
+**The two series do not agree on a day's total, and must not be divided into each other.**
+Summing `count` over a day gives ~25% more from `readership` than from `crawlers` — the
+ratio ran 0.73–0.84 across 2026-08-11..18, stably. The grouped dataset's `count` is
+sample-weighted; the raw dataset hands back the sampled rows themselves, and
+`sampleInterval` is not a field on it (see the traps below), so there is nothing to
+reweight by. Crawler counts are a **floor**. Use `readership` for how much and `crawlers`
+for who, and in what proportion.
+
+Two dates in this store are not what they look like, and both are also in its own
+`README.md`:
+
+- **2026-08-06 to 2026-08-10 do not exist and never will.** Retention is a rolling 8-day
+  *timestamp* cutoff (`notOlderThan: 691200`), not a calendar boundary, and those days
+  expired before any job existed to pull them. Nothing is missing by mistake.
+- **2026-08-11 covers 12:00Z–24:00Z only.** It was rescued by hand on 2026-08-19, hours
+  before it expired, and converted into this format. Every other day is a full UTC day, so
+  any per-day rate that includes 08-11 compares half a day with whole ones. It is
+  deliberately *not* filed under a different name — a file the glob misses is a file nobody
+  remembers exists.
+
+That leaves 08-11 (half) and 08-12 (whole) as the only surviving measurement of this site's
+pre-cache era, since 08-13 straddles the Cache Rule flip at 22:00Z. Anything #115 wants to
+say about what caching bought is measured from those two days or from nothing.
+
 ## The Cloudflare side
 
 Read-only Analytics token at `~/.config/wpbl/cf-analytics.token` — the Terraform token has
@@ -323,6 +493,19 @@ The other two both surface as errors that read like something else:
   day arithmetically yields `2026-08-7`, and the API rejects it as
   `datetime_lt: not an iso8601 time` — which reads as a malformed *timestamp* rather than
   a malformed *date*, and sends you looking at the wrong end of the string.
+
+Two more, learned while building the nightly pull (#116):
+
+- **Retention is a rolling timestamp, not a calendar boundary.** `notOlderThan` is 691200
+  seconds, subtracted from *now*, so asking at 13:00Z for a day that began at 00:00Z eight
+  days back is refused with a `quota` error — "cannot request data older than 1w1d" — and
+  the answer is a refusal, not a short one. The oldest *complete* UTC day available at any
+  hour is therefore today-minus-**7**, never today-minus-8. Backfill windows sized in
+  calendar days lose a day they think they have.
+- **A settled day re-pulls identically.** Two pulls of 2026-08-12 taken hours apart matched
+  to the row, in both series, so re-running a day is safe and a differing re-pull would be
+  a finding rather than sampling noise. Do not assume the adaptive sampling makes these
+  numbers irreproducible; it does not, once the day is closed.
 
 **Cloudflare's "unique visitors" is unique IPs.** It is not a count of people, and cellular
 addresses rotate. The honest human count is still the RUM beacon.

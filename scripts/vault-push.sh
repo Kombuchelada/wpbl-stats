@@ -57,9 +57,14 @@
 #   being copied grows while the copy is reading it, and the verification would
 #   then fail every night on the one file the job itself wrote.
 #
-# CRON (06:00 daily — after archive-pull's 04:30 and access-log-pull's 05:30, so
-# the night's new bytes are already on the disk this reads):
-#   0 6 * * * ~/wpbl-stats/scripts/vault-push.sh >> $WPBL_DATA_ROOT/backups/wpbl-vault-push.log 2>&1
+# CRON (06:30 daily — LAST of the nightly jobs, and that is the ordering rule
+# rather than a free choice: this reads what the others write, so every job that
+# lands something under wpbl-only has to have finished. After archive-pull's
+# 04:30, access-log-pull's 05:30 and edge-analytics-pull's 06:00. It was 06:00
+# until #115 enrolled the edge store, which collided with that pull; anything
+# added under wpbl-only later goes before this and this one moves later, not the
+# other way round.
+#   30 6 * * * ~/wpbl-stats/scripts/vault-push.sh >> $WPBL_DATA_ROOT/backups/wpbl-vault-push.log 2>&1
 #
 # USAGE
 #   ./scripts/vault-push.sh
