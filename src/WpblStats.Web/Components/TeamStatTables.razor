@@ -120,10 +120,10 @@
     /// What this section is called. "Season stats" and not "Team stats", which is what the
     /// one section here was headed until #215: with a second section under it, a heading
     /// that named the club rather than the part of the year would have read as though it
-    /// covered both.
+    /// covered both. The word itself is <see cref="Display.PhaseWord"/>'s, shared with the
+    /// player's sections.
     /// </summary>
-    private string Heading =>
-        Lines.Phase == GamePhase.RegularSeason ? "Season stats" : $"{Lines.Phase} stats";
+    private string Heading => $"{Display.PhaseWord(Lines.Phase)} stats";
 
     /// <summary>
     /// A test hook, valueless where it names a table and carrying a player id where it
@@ -137,6 +137,6 @@
         {
             [Lines.Phase == GamePhase.RegularSeason
                 ? $"data-team-{table}"
-                : $"data-team-{Lines.Phase.ToString().ToLowerInvariant()}-{table}"] = value ?? true,
+                : $"data-team-{Display.PhaseSlug(Lines.Phase)}-{table}"] = value ?? true,
         };
 }

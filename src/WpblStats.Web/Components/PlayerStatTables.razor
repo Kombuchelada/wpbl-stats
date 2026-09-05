@@ -68,7 +68,7 @@
                 {
                     <tr @attributes='RowHook("log-game-id", line.Game!.ProviderId)'>
                         <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
-                        <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                         <td>@line.AtBats</td>
                         <td>@line.Runs</td>
                         <td>@line.Hits</td>
@@ -126,7 +126,7 @@
                 {
                     <tr @attributes='RowHook("log-game-id", line.Game!.ProviderId)'>
                         <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
-                        <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
                         <td>@Innings.FromOuts(line.Outs)</td>
                         <td>@line.Hits</td>
                         <td>@line.Runs</td>
@@ -224,13 +224,12 @@
     [Parameter] public LeagueLeads? Leads { get; set; }
 
     /// <summary>
-    /// What this section's headings call the phase — "Season batting", "Postseason
-    /// batting". The regular season is "Season" and not "Regular season" because it is
-    /// what the site has always called it and what the glossary's <b>Phase</b> entry
-    /// contrasts a postseason line against: "a line beside her season".
+    /// What this section's headings call the phase and the table under it — "Season
+    /// batting", "Postseason batting". <see cref="Display.PhaseWord"/> holds the word,
+    /// shared with the club's sections so the two cannot come to disagree about what
+    /// September is called.
     /// </summary>
-    private string Heading(string table) =>
-        $"{(Lines.Phase == GamePhase.RegularSeason ? "Season" : Lines.Phase.ToString())} {table}";
+    private string Heading(string table) => $"{Display.PhaseWord(Lines.Phase)} {table}";
 
     /// <summary>
     /// A table's test hook, as a valueless <c>data-*</c> attribute — hooks are for tests
@@ -259,14 +258,8 @@
             Lines.Phase == GamePhase.RegularSeason ? $"data-{hook}" : $"data-{Slug}-{hook}",
             gameProviderId);
 
-    /// <summary>
-    /// The phase in a hook and in nothing else. <c>Exhibition</c> has no games and no page
-    /// yet; it is declared here rather than thrown on so that the league scheduling one is
-    /// a heading and not a 500 (ADR-0012 declares the member for the same reason).
-    /// </summary>
-    private string Slug => Lines.Phase == GamePhase.RegularSeason
-        ? "season"
-        : Lines.Phase.ToString().ToLowerInvariant();
+    /// <summary>The phase in a hook and in nothing else — see <see cref="Display.PhaseSlug"/>.</summary>
+    private string Slug => Display.PhaseSlug(Lines.Phase);
 
     /// <summary>
     /// One attribute, splatted. Blazor renders a <c>true</c> attribute value as the bare

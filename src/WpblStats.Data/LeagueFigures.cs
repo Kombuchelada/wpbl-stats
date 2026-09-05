@@ -89,19 +89,14 @@ public static class LeagueFigures
     /// page renders, not to her career: everything on that page is one season's, so a
     /// notice counting an earlier one would name games no row there comes from.
     /// </summary>
-    public static Task<IReadOnlyList<Game>> BehindPlayerAsync(
-        WpblDbContext db, int playerId, int seasonId, GamePhase phase,
-        CancellationToken cancellationToken = default) =>
-        BehindPlayerAsync(db, playerId, seasonId, [phase], cancellationToken);
-
-    /// <summary>
-    /// The same, for a page that renders more than one phase. The player page does since
-    /// #215 — her season and her postseason are two sections of one page — and the notice
-    /// is the page's rather than any table's (ADR-0011), so it counts the games behind
-    /// every figure on it. Still a list a caller names rather than a phase left unsaid:
-    /// what a page discloses is what a page shows, and the way to get that wrong is to
-    /// stop stating it.
-    /// </summary>
+    /// <remarks>
+    /// A list of phases rather than one, because the player page has rendered more than one
+    /// since #215 — her season and her postseason are two sections of one page — and the
+    /// notice is the page's rather than any table's (ADR-0011), so it counts the games
+    /// behind every figure on it. Still a list a caller names rather than a phase left
+    /// unsaid: what a page discloses is what a page shows, and the way to get that wrong is
+    /// to stop stating it.
+    /// </remarks>
     public static async Task<IReadOnlyList<Game>> BehindPlayerAsync(
         WpblDbContext db, int playerId, int seasonId, IReadOnlyList<GamePhase> phases,
         CancellationToken cancellationToken = default) =>
@@ -111,13 +106,9 @@ public static class LeagueFigures
     /// <summary>
     /// The games behind one team's totals. Scoped by the team on the published line rather
     /// than by the game's two clubs: a fallback in the other dugout is not this team's
-    /// column to answer for.
+    /// column to answer for. Over the phases the caller names, as the team page has
+    /// rendered more than one of since #215.
     /// </summary>
-    public static Task<IReadOnlyList<Game>> BehindTeamAsync(
-        WpblDbContext db, int teamId, GamePhase phase, CancellationToken cancellationToken = default) =>
-        BehindTeamAsync(db, teamId, [phase], cancellationToken);
-
-    /// <summary>The same over several phases, as the team page has rendered since #215.</summary>
     public static async Task<IReadOnlyList<Game>> BehindTeamAsync(
         WpblDbContext db, int teamId, IReadOnlyList<GamePhase> phases,
         CancellationToken cancellationToken = default) =>

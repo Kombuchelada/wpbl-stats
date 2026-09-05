@@ -201,6 +201,35 @@ public static class Display
     public static bool OpensAPhase(IReadOnlyList<Game> games, int index) =>
         index > 0 && games[index].Phase != games[index - 1].Phase;
 
+    /// <summary>
+    /// What a stat section's heading calls a phase — "Season batting", "Postseason
+    /// batting". The regular season is "Season" and not "Regular season" because it is what
+    /// the site has always called it and what the glossary's <b>Phase</b> entry contrasts a
+    /// postseason line against: "a line beside her season".
+    /// </summary>
+    /// <remarks>
+    /// Here rather than on either component because the player's three families and the
+    /// club's two both head their sections with it, and two copies of a one-word decision
+    /// is how the two sections come to disagree about what September is called. It is
+    /// deliberately not what <c>PhaseDivider</c> says: there the word is the whole label
+    /// rather than a qualifier on a family, and a schedule reading "Season" over a run of
+    /// games would be naming the year instead of the part of it — that component says why,
+    /// beside the exception.
+    /// </remarks>
+    public static string PhaseWord(GamePhase phase) =>
+        phase == GamePhase.RegularSeason ? "Season" : phase.ToString();
+
+    /// <summary>
+    /// The same word in a <c>data-*</c> hook — hooks are for tests and classes are for
+    /// styling, and nothing may be styled off one (docs/agents/styling.md).
+    /// </summary>
+    /// <remarks>
+    /// <c>Exhibition</c> is spelled here rather than thrown on: ADR-0012 declares the member
+    /// ahead of anything that reads it, and the league scheduling one should be a heading
+    /// rather than a 500.
+    /// </remarks>
+    public static string PhaseSlug(GamePhase phase) => PhaseWord(phase).ToLowerInvariant();
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId
