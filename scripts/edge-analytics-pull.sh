@@ -161,6 +161,37 @@
 #       is an error like any other and trips the switch. Move the date only with a
 #       reason; deleting it turns this series into one that never has to work.
 #
+# WHERE THE STORE LIVES: UNDER THE VAULT'S CONTRACT, NOT UNDER backups/
+#   $WPBL_DATA_ROOT/wpbl-only/wpbl-edge. Read scripts/vault-push.sh and ADR-0009 before
+#   moving it: `$WPBL_DATA_ROOT/wpbl-only/` is a contract, not a tidy folder name. Being
+#   under it is the whole of what enrols a thing in the Vault — there is no
+#   allow-list anywhere to add this to — and moving this destination out from
+#   under it stops the only off-site copy, silently.
+#
+#   #118 asked for a second copy in a DigitalOcean Spaces bucket of its own, and
+#   that is not what this is. ADR-0009 rejects a second Spaces bucket by name, on
+#   the threat model rather than on cost: no key there can write without also
+#   being able to delete, so a hostile Homelab could destroy the copy it just
+#   made. The Vault's B2 key has no delete capability at all. Nothing about this
+#   store argues for an exception — it holds grouped counts and no personal data
+#   (see clientIP above), so it could in principle have gone in the league's own
+#   bucket, but "could" is not a reason to build a second answer beside the one
+#   the project already decided on.
+#
+#   UNTIL scripts/wizard-vault.sh HAS RUN, NOTHING SWEEPS THIS DIRECTORY. The
+#   Vault is built but not deployed: no B2 bucket, no key, no cron line. So today
+#   this store has exactly one copy, on one disk, exactly as it did before — what
+#   the move buys is that the day the Vault is stood up, this is already in it and
+#   nobody has to remember. That is the point of the contract being a directory.
+#
+#   THIS JOB'S OWN LOG DOES NOT GO IN THERE, and the reason is the one
+#   access-log-pull.sh's header gives: the push reads the directory while this job
+#   would still be appending to it, so a run that went long would leave the
+#   verification comparing a file that grew mid-copy and redden a switch over a
+#   copy that was fine. The cron line below writes it to
+#   $WPBL_DATA_ROOT/backups/wpbl-edge/pull.log, one tree over, which is why that
+#   directory still exists holding nothing else.
+#
 # ONE FILE PER (DATASET, DAY), AND WHY THERE IS NO .duckdb HERE
 #   <dataset>-<YYYY-MM-DD>.ndjson.gz, gzipped NDJSON, one UTC day per file, read
 #   by globbing the directory — the same shape deploy/ANALYTICS.md already uses
@@ -217,8 +248,31 @@
 #   EDGE_ANALYTICS_DAYS=3 ./scripts/edge-analytics-pull.sh   # shorter window
 #
 # CRON (06:00 daily — after archive-pull's 04:30, the sibling repo's 05:00 and
-# access-log-pull's 05:30; 06:00 local is 13:00Z, so yesterday UTC is complete):
-#   0 6 * * * ~/wpbl-stats/scripts/edge-analytics-pull.sh >> $WPBL_DATA_ROOT/backups/wpbl-edge/pull.log 2>&1
+# access-log-pull's 05:30, and before vault-push's 06:30, which copies what this
+# leaves; 06:00 local is 13:00Z, so yesterday UTC is complete). The log goes one
+# tree over from the store, for the reason WHERE THE STORE LIVES gives:
+#
+#   0 6 * * * P=~/wpbl-stats; if [ -x $P/scripts/edge-analytics-pull.sh ]; then $P/scripts/edge-analytics-pull.sh; else echo "$(date -Is) MISSING: scripts/edge-analytics-pull.sh is not in $P — is the checkout on a branch without it?"; curl -fsS -m 10 --data-raw "edge-analytics-pull.sh is missing from the checkout at $P" "$(sed -n 's/^EDGE_ANALYTICS_HEALTHCHECK_URL=//p' $P/.env)/fail"; fi >> $WPBL_DATA_ROOT/backups/wpbl-edge/pull.log 2>&1
+#
+#   THE `else` HALF IS NOT DECORATION — IT IS THE FIX FOR A SIX-NIGHT OUTAGE.
+#   Every nightly job in this repo is invoked by absolute path into a *working
+#   tree*, and a working tree is a mutable thing: this script lived only on a
+#   branch, the checkout moved to another one, and the file cron was pointed at
+#   ceased to exist. Six nights ran into `No such file or directory` in a log
+#   nobody reads. The dead-man's switch could not help, because a switch that
+#   alerts only on silence takes three nights *by design* here (see above) and by
+#   then the failure looked like weather.
+#
+#   So the guard reports the one failure the switch is worst at. It reads the ping
+#   URL out of `.env`, which is the point of the shape: `.env` is untracked, so it
+#   survives every branch switch, rebase and checkout that can take this file
+#   away. `/fail` marks the check DOWN immediately, grace or no grace, so a wrong
+#   branch is a mail that morning rather than a hole discovered later.
+#
+#   The real fix is that unattended jobs should not run out of a working tree at
+#   all, and this repo has no answer for that yet — deploy/MONITORING.md records
+#   it as an open hazard rather than pretending the guard closed it. What the
+#   guard buys is that the hazard is now loud.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -236,7 +290,9 @@ load_env DRY_RUN EDGE_ANALYTICS_DEST EDGE_ANALYTICS_DAYS EDGE_ANALYTICS_REDO \
          EDGE_ANALYTICS_FRESHNESS_DEPLOYED_BY
 DRY_RUN="${DRY_RUN:-0}"
 
-DEST="${EDGE_ANALYTICS_DEST:-$WPBL_DATA_ROOT/backups/wpbl-edge}"
+# Under the Vault's contract directory, which is what enrols the store off-site —
+# see WHERE THE STORE LIVES above before changing this.
+DEST="${EDGE_ANALYTICS_DEST:-$WPBL_DATA_ROOT/wpbl-only/wpbl-edge}"
 DAYS="${EDGE_ANALYTICS_DAYS:-7}"
 REDO="${EDGE_ANALYTICS_REDO:-0}"
 ZONE="${EDGE_ANALYTICS_ZONE:-82db33ccc719a5413dbb5be2c4f8e86f}"

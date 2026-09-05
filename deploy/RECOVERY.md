@@ -137,14 +137,17 @@ bucket, push the copy back up with
 database by replay — the same replay measured above, and the remaining reason that script
 still exists.
 
-**Homelab is gone.** Two things had this machine as their only durable home — the site's
-traffic history past the origin's 30 days, and the frozen capture copy that is ADR-0008's
-sole witness to the Archive's one recorded gap. Since #114 both live under
-`$WPBL_DATA_ROOT/wpbl-only/`, and everything under that directory is copied nightly to the
-**Vault**: a private Backblaze B2 bucket, encrypted by `rclone crypt` before it leaves the
-machine ([ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md),
-[`scripts/vault-push.sh`](../scripts/vault-push.sh)). Restoring is four steps and no
-running infrastructure:
+**Homelab is gone.** Three things have this machine as their only durable home — the site's
+traffic history past the origin's 30 days, the frozen capture copy that is ADR-0008's sole
+witness to the Archive's one recorded gap, and since #115 the edge analytics store, which
+is the only record of per-route readership older than Cloudflare's 8 days
+([`deploy/ANALYTICS.md`](ANALYTICS.md)). All three live under `$WPBL_DATA_ROOT/wpbl-only/`, and
+everything under that directory is copied nightly to the **Vault**: a private Backblaze B2
+bucket, encrypted by `rclone crypt` before it leaves the machine
+([ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md),
+[`scripts/vault-push.sh`](../scripts/vault-push.sh)). Nothing had to be added to a list for
+the third one: the directory is the enrolment, which is the whole of why ADR-0009 made the
+category a place. Restoring is four steps and no running infrastructure:
 
 ```sh
 # 1. rclone on the replacement machine. Nothing else is needed to read the Vault — no
@@ -180,6 +183,13 @@ rclone copy vault: $WPBL_DATA_ROOT/wpbl-only -P
 git clone git@github.com:Kombuchelada/wpbl-stats.git && cd wpbl-stats
 ./scripts/wizard-vault.sh
 ```
+
+**None of that has run yet.** As of 2026-09-05 `scripts/wizard-vault.sh` has not been run:
+there is no B2 bucket, no application key and no cron line, so the three trees above still
+have exactly one copy each, on one disk. The paragraph is machinery that exists, not a
+recovery that has been tested — the first run of the wizard is what makes it true, and the
+first passing `cryptcheck` is what makes it believable. Everything already being in
+`$WPBL_DATA_ROOT/wpbl-only/` means that run needs no inventory-taking.
 
 **The drill, and why it is unscheduled.** `rclone lsl vault: | head` on any machine with
 the two passwords proves the whole chain — B2 reachable, key valid, names decrypting — in

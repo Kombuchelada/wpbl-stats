@@ -253,9 +253,28 @@ from req group by 1 having pages > 1 order by pages desc;
 The access log above is the long copy of what the **origin** did. Since 2026-08-13 that is
 no longer the same thing as what readers read, and the only record of the difference is at
 Cloudflare, which keeps 8 days of it. `scripts/edge-analytics-pull.sh` runs on Homelab at
-06:00 nightly and writes that detail to `$WPBL_DATA_ROOT/backups/wpbl-edge` before it expires.
+06:00 nightly and writes that detail to `$WPBL_DATA_ROOT/wpbl-only/wpbl-edge` before it expires.
 Read its header before changing it; it is dense on purpose, and three of the traps it names
 have each cost a session.
+
+**Its own second copy is the Vault, and the path is how.** The store is under
+`$WPBL_DATA_ROOT/wpbl-only/`, which is the contract
+[ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md) defines: being
+in that directory is the entire act of enrolling something for the nightly encrypted push
+off this machine, and there is no list anywhere to add it to as well. #118 asked instead
+for a DigitalOcean Spaces bucket of its own; ADR-0009 rejects a second Spaces bucket by
+name, because no key there can write without also being able to delete, and the point of
+an off-site copy is that the machine making it cannot destroy it. Move this destination
+out from under `wpbl-only` and the off-site copy stops with nothing to say so.
+
+Two things to know about the state of that today. The Vault is **built but not deployed** —
+`scripts/wizard-vault.sh` has not been run, so no bucket, key or cron line exists and the
+store still has exactly one copy on one disk. Being in the right directory now means it is
+swept from the first night the Vault is stood up, rather than remembered then. And the
+job's own `pull.log` is deliberately **not** in the store: it stays at
+`$WPBL_DATA_ROOT/backups/wpbl-edge/pull.log`, one tree over, because the push reads the directory
+while the pull may still be appending to it — the same trap `scripts/access-log-pull.sh`
+names, and the only reason that `backups/` directory still exists.
 
 Three series, one gzipped NDJSON file per (series, UTC day), so a re-run overwrites exactly
 one day and never double-counts:
@@ -333,13 +352,13 @@ EDGE_ANALYTICS_REDO=1 ./scripts/edge-analytics-pull.sh   # re-pull days already 
 
 ```sql
 create view readership as select * from
-  read_json('$WPBL_DATA_ROOT/backups/wpbl-edge/readership-*.ndjson.gz',
+  read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-edge/readership-*.ndjson.gz',
             format='newline_delimited', sample_size=-1);
 create view crawlers as select * from
-  read_json('$WPBL_DATA_ROOT/backups/wpbl-edge/crawlers-*.ndjson.gz',
+  read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-edge/crawlers-*.ndjson.gz',
             format='newline_delimited', sample_size=-1);
 create view freshness as select * from
-  read_json('$WPBL_DATA_ROOT/backups/wpbl-edge/freshness-*.ndjson.gz',
+  read_json('$WPBL_DATA_ROOT/wpbl-only/wpbl-edge/freshness-*.ndjson.gz',
             format='newline_delimited', sample_size=-1);
 ```
 

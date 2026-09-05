@@ -65,14 +65,14 @@
 #   from under wpbl-only and the long copy stops leaving Homelab, silently.
 #
 #   THIS JOB'S OWN LOG DOES NOT GO IN THERE. It used to sit beside the logs it
-#   fetches, and under wpbl-only that is a trap: the Vault push at 06:00 reads
+#   fetches, and under wpbl-only that is a trap: the Vault push at 06:30 reads
 #   the directory this job is still appending to, so on a night the pull ran
 #   long the push's verification would find a file that had grown since it
 #   started and redden a switch on a copy that was fine. The cron line below
 #   writes it one level up, outside the Vault's source.
 #
 # CRON (05:30 daily — after archive-pull's 04:30 and the sibling repo's 05:00,
-# and before the Vault push's 06:00, which copies what this leaves):
+# and before the Vault push's 06:30, which copies what this leaves):
 #   30 5 * * * ~/wpbl-stats/scripts/access-log-pull.sh >> $WPBL_DATA_ROOT/backups/wpbl-access-pull.log 2>&1
 # ---------------------------------------------------------------------------
 set -euo pipefail

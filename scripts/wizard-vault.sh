@@ -413,7 +413,7 @@ say "Vault provably matches Homelab."
 printf '\n'
 open_url "https://healthchecks.io/checks/"
 step "Add Check, named:  wpbl vault-push"
-step "Schedule: cron  0 6 * * *  — timezone America/Los_Angeles (Homelab's)."
+step "Schedule: cron  30 6 * * *  — timezone America/Los_Angeles (Homelab's)."
 step "Grace: 3 hours. The first push carries the whole 2.9 GB frozen copy."
 step "Create it PAUSED: a check with no cron behind it yet goes down two hours"
 step "  after its first missed slot and alerts about nothing. The first real"
@@ -444,10 +444,11 @@ if confirm "Run the real push now? (the first one carries ~3 GB)"; then
   ./scripts/vault-push.sh || warn "the push failed; the cron line below is still worth installing"
 fi
 printf '\n'
-say "Finally, the cron line. 06:00, after archive-pull's 04:30 and the log"
-say "pull's 05:30, so it copies a disk that already has the night's new bytes."
+say "Finally, the cron line. 06:30 — last of the nightly jobs, after archive-pull's"
+say "04:30, the log pull's 05:30 and the edge pull's 06:00, so it copies a disk that"
+say "already has everything the night wrote under wpbl-only."
 printf '\n'
-CRON_LINE="0 6 * * * $REPO/scripts/vault-push.sh >> $WPBL_DATA_ROOT/backups/wpbl-vault-push.log 2>&1"
+CRON_LINE="30 6 * * * $REPO/scripts/vault-push.sh >> $WPBL_DATA_ROOT/backups/wpbl-vault-push.log 2>&1"
 if crontab -l 2>/dev/null | grep -qF "vault-push.sh"; then
   note "crontab already runs vault-push.sh — leaving it alone"
 elif confirm "Add it to this user's crontab?"; then

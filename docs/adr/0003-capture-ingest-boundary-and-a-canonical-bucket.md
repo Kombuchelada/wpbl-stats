@@ -80,6 +80,18 @@ Homelab*, and a key the droplet also holds is not that: it would mean the machin
 likely to be compromised knows how to read the backup, and that rotating it after such a
 compromise silently breaks the backup at the same time.
 
+> Amended by #115 — 2026-09-05: **Homelab still holds no key that can write to Spaces, and
+> that is now a rule with a named alternative rather than a happy accident.** #118 proposed
+> giving the edge analytics store a second copy in a Spaces bucket of its own, which would
+> have put the first write-capable Spaces credential on Homelab since this ADR removed the
+> last one — and the narrowest such key the provider can issue is still `readwrite` on a
+> whole bucket, so the direction of the promise above would have been reversed to buy one
+> store an off-site copy. That copy is real and wanted; it is
+> [ADR-0009](0009-homelab-only-data-leaves-homelab-encrypted.md)'s Vault that provides it,
+> to a different provider, with a key that cannot delete. So the answer to "this
+> Homelab-only thing needs to survive Homelab" is the Vault, and never a Spaces key. The
+> pull stays a pull.
+
 ## Considered options
 
 **One combined worker** — capture and ingest in the same process, as the plan originally

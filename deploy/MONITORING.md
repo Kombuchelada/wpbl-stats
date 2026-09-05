@@ -643,11 +643,23 @@ the 12 was confirmed, with three games six-plus days final back under watch.
 
 ## The Vault push pings on a verified copy, not a finished one
 
-`scripts/vault-push.sh`, 06:00 nightly from Homelab's crontab — switch *wpbl vault-push*.
+`scripts/vault-push.sh`, 06:30 nightly from Homelab's crontab — switch *wpbl vault-push*.
 It copies everything under `$WPBL_DATA_ROOT/wpbl-only/` to a Backblaze B2 bucket through an
 `rclone crypt` remote ([ADR-0009](../docs/adr/0009-homelab-only-data-leaves-homelab-encrypted.md),
-#114), which is the only off-site copy the site's traffic history and the frozen capture
-tree have.
+#114), which is the only off-site copy the site's traffic history, the frozen capture tree
+and the edge analytics store have.
+
+**06:30 is last on purpose, and that is the rule rather than the slot.** This job reads
+what the other nightly jobs write, so every one of them has to have finished: archive-pull
+at 04:30, access-log-pull at 05:30, edge-analytics-pull at 06:00. It was documented at
+06:00 until #115 enrolled the edge store and collided with that pull. Anything enrolled in
+`wpbl-only` later goes *before* this, and this one moves later — never the reverse.
+
+**The job is written and not yet running.** As of 2026-09-05 `scripts/wizard-vault.sh` has
+not been run: there is no B2 bucket, no application key and no crontab line, so nothing
+under `wpbl-only` has left the machine yet. That is worth knowing before reading a silent
+switch as good news, and it is the one thing standing between the edge store's second copy
+and existing.
 
 The ping fires **after `rclone cryptcheck` passes**, never after the copy alone. That is
 not belt-and-braces: cryptcheck decrypts the remote's file names and compares plaintext
@@ -748,6 +760,34 @@ and worth not confusing with it: the switch notices a job that stopped, and the 
 notices a job that ran and got half an answer. A silently partial day would never trip the
 switch at all, because the job would have succeeded. See the script's header and
 [`ANALYTICS.md`](ANALYTICS.md).
+
+### The failure that actually happened: cron points at a working tree
+
+Worth reading before designing the next unattended job, because the switch performed
+exactly as specified and the outage still lasted six nights.
+
+Every nightly job here is invoked by absolute path into `~/wpbl-stats`,
+which is a **working tree** — a mutable thing with a branch. `edge-analytics-pull.sh`
+existed only on `epic-115`; the checkout moved to another branch, and the file cron was
+pointed at stopped existing. Six runs went into `No such file or directory` in a log nobody
+reads. The switch could not rescue it, because this switch alerts on the *third* missed
+night by design (above), and by then a red check on a job known to be mid-development read
+as weather rather than as a fault.
+
+The crontab line now guards the case it can (`scripts/edge-analytics-pull.sh`'s header
+carries it verbatim): if the script is not there, it pings the switch's `/fail` directly
+using the URL read out of `.env`. That is deliberate in its one detail — `.env` is
+untracked, so it is the one file in that directory that *cannot* be taken away by a branch
+change — and `/fail` marks the check down immediately rather than after the 50-hour grace.
+
+**That is a smoke alarm, not a fix, and the difference is the point.** The real defect is
+that unattended jobs run out of a tree a human edits, and this repo has no answer for it:
+`archive-pull.sh`, `access-log-pull.sh` and (once the wizard runs) `vault-push.sh` have the
+same shape. They are safer only because they are on `main` and every branch that gets
+checked out has them — which is a property of recent history, not a guarantee. A checkout
+on an old tag or a detached ref breaks all four. Anyone building a fifth job should either
+add the same guard or, better, give the cron jobs a checkout of their own that nobody
+develops in.
 
 ## The uptime monitor probes `/health`, not `/`
 
@@ -985,7 +1025,7 @@ created until the site was public.
      2026-08-05 and grows all
      season). `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it.
-   - *wpbl vault-push* — wired by `scripts/wizard-vault.sh`, cron `0 6 * * *`
+   - *wpbl vault-push* — wired by `scripts/wizard-vault.sh`, cron `30 6 * * *`
      **America/Los_Angeles**, grace 3 hours (the first push carries 2.9 GB; later ones are
      seconds). `VAULT_PUSH_HEALTHCHECK_URL` in Homelab's `.env`, outside the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it. Like *wpbl reconciliation* it
