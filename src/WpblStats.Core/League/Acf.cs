@@ -83,6 +83,40 @@ internal static partial class Acf
     /// </summary>
     public static string ProfileUrl(JsonElement record) => HttpUrl(Text(record, "link"));
 
+    /// <summary>
+    /// The term slugs a record carries in one taxonomy, read off WordPress's
+    /// <c>class_list</c> — the body classes it would render the post with, where a term in
+    /// taxonomy <c>t</c> appears as <c>t-slug</c>. So <c>game_type-regular-season</c> reads
+    /// back as <c>regular-season</c>, and a record in no term of the taxonomy reads back
+    /// as nothing.
+    /// </summary>
+    /// <remarks>
+    /// The record also carries the taxonomy as an array of term ids — <c>"game_type": [47]</c>
+    /// — and an id is the better key of the two, being immune to a slug being renamed. What
+    /// it is not is a key we can resolve on its own: the id-to-slug map is the separate
+    /// <c>game_type</c> collection (issue #208), captured under its own prefix, ingested by
+    /// nothing, and read on its own cycle — so joining through it would mean a term table,
+    /// an ingestor for it, and a games ingest that is wrong until that table is populated,
+    /// all to learn a word this record already contains. Issue #211's notes sanction reading
+    /// the class list for exactly that reason. The taxonomy stays the better source for
+    /// anything the class list cannot answer, which is everything about a term but its slug.
+    /// </remarks>
+    public static IReadOnlyList<string> TermSlugs(JsonElement record, string taxonomy)
+    {
+        if (!record.TryGetProperty("class_list", out var classes) ||
+            classes.ValueKind != JsonValueKind.Array)
+            return [];
+
+        var prefix = taxonomy + "-";
+        return
+        [
+            .. classes.EnumerateArray()
+                .Select(entry => entry.ValueKind == JsonValueKind.String ? entry.GetString() ?? "" : "")
+                .Where(entry => entry.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(entry => entry[prefix.Length..]),
+        ];
+    }
+
     /// <summary>The post title, which WordPress publishes as rendered HTML.</summary>
     public static string Title(JsonElement record) =>
         record.TryGetProperty("title", out var title) ? StripHtml(Text(title, "rendered")) : "";

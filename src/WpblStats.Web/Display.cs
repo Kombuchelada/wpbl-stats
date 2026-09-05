@@ -181,6 +181,55 @@ public static class Display
     public static string StatusLabel(string status) =>
         GameStatus.IsFinal(status) ? "Final" : status;
 
+    /// <summary>
+    /// Whether a schedule row opens a phase the row above it was not in, which is where
+    /// the <c>PhaseDivider</c> goes (ADR-0012, #216).
+    /// </summary>
+    /// <remarks>
+    /// The first row never opens one: a divider above everything is a heading for the
+    /// whole table and not a break in it, and a schedule holding only postseason games is
+    /// a club eliminated before the boundary or an archive read from the middle, neither
+    /// of which is a boundary a reader is looking at.
+    /// <para>
+    /// Stated as "differs from the row above" rather than "is the postseason" so that the
+    /// exhibition ADR-0012 declared and nobody has scheduled divides when one is finally
+    /// played — including a mid-season one, after which the regular season resumes and
+    /// gets a break of its own. Both schedules are ordered by scheduled start, so the
+    /// phases a season is actually played in come out contiguous.
+    /// </para>
+    /// </remarks>
+    public static bool OpensAPhase(IReadOnlyList<Game> games, int index) =>
+        index > 0 && games[index].Phase != games[index - 1].Phase;
+
+    /// <summary>
+    /// What a stat section's heading calls a phase — "Season batting", "Postseason
+    /// batting". The regular season is "Season" and not "Regular season" because it is what
+    /// the site has always called it and what the glossary's <b>Phase</b> entry contrasts a
+    /// postseason line against: "a line beside her season".
+    /// </summary>
+    /// <remarks>
+    /// Here rather than on either component because the player's three families and the
+    /// club's two both head their sections with it, and two copies of a one-word decision
+    /// is how the two sections come to disagree about what September is called. It is
+    /// deliberately not what <c>PhaseDivider</c> says: there the word is the whole label
+    /// rather than a qualifier on a family, and a schedule reading "Season" over a run of
+    /// games would be naming the year instead of the part of it — that component says why,
+    /// beside the exception.
+    /// </remarks>
+    public static string PhaseWord(GamePhase phase) =>
+        phase == GamePhase.RegularSeason ? "Season" : phase.ToString();
+
+    /// <summary>
+    /// The same word in a <c>data-*</c> hook — hooks are for tests and classes are for
+    /// styling, and nothing may be styled off one (docs/agents/styling.md).
+    /// </summary>
+    /// <remarks>
+    /// <c>Exhibition</c> is spelled here rather than thrown on: ADR-0012 declares the member
+    /// ahead of anything that reads it, and the league scheduling one should be a heading
+    /// rather than a 500.
+    /// </remarks>
+    public static string PhaseSlug(GamePhase phase) => PhaseWord(phase).ToLowerInvariant();
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId

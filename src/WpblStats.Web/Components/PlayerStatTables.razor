@@ -1,0 +1,287 @@
+@using WpblStats.Core.Derived
+@using WpblStats.Core.Domain
+
+@* One player's stat tables for one phase — her three season lines and the three game logs
+   under them (ADR-0012, issue #215). The player page renders this twice, once for the
+   regular season and once for the postseason, which is the whole of what a reader gets
+   out of #207: her September beside her summer rather than inside it.
+
+   It is one component rather than six because the two sets are the same six tables. A
+   postseason slugging percentage is computed identically to a regular-season one and a
+   postseason game log has the same columns, so the alternative was two copies of a
+   hundred and eighty lines of markup, where a column added to one and not the other would
+   be silently half-right — the same failure the aggregate key exists to make impossible
+   one layer down (ADR-0012, "Phase joins the aggregate key").
+
+   Absence is a section that is not here. Each table is gated on its own line, so a woman
+   with no postseason play renders no Postseason heading at all rather than an empty table
+   under one, which would say she was there and did nothing — false for all but a handful
+   of the league, since two of the four clubs are not in Series A. *@
+
+@if (Lines.Batting is { } batting)
+{
+    <h2 class="batting">@Heading("batting")</h2>
+    <StatTable Label='@Heading("batting")'>
+        <table class="batting" @attributes='Hook("batting")'>
+            <thead>
+                <tr>
+                    <th scope="col">G</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
+                    <th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th><th scope="col">CS</th>
+                    <th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>@BattingCell(batting, l => l.Games)</td>
+                    <td>@BattingCell(batting, l => l.PlateAppearances)</td>
+                    <td>@BattingCell(batting, l => l.AtBats)</td>
+                    <td>@BattingCell(batting, l => l.Runs)</td>
+                    <td>@BattingCell(batting, l => l.Hits)</td>
+                    <td>@BattingCell(batting, l => l.Doubles)</td>
+                    <td>@BattingCell(batting, l => l.Triples)</td>
+                    <td>@BattingCell(batting, l => l.HomeRuns)</td>
+                    <td>@BattingCell(batting, l => l.RunsBattedIn)</td>
+                    <td>@BattingCell(batting, l => l.Walks)</td>
+                    <td>@BattingCell(batting, l => l.Strikeouts)</td>
+                    <td>@BattingCell(batting, l => l.StolenBases)</td>
+                    <td>@BattingCell(batting, l => l.CaughtStealing)</td>
+                    <td>@BattingRateCell(batting, l => l.BattingAverage)</td>
+                    <td>@BattingRateCell(batting, l => l.OnBasePercentage)</td>
+                    <td>@BattingRateCell(batting, l => l.Slugging)</td>
+                    <td>@BattingRateCell(batting, l => l.Ops)</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    <h2 class="batting">@Heading("batting game log")</h2>
+    <StatTable Label='@Heading("batting game log")'>
+        <table class="batting" @attributes='Hook("batting-log")'>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th>
+                    <th scope="col">HR</th><th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in Lines.BattingLog)
+                {
+                    <tr @attributes='RowHook("log-game-id", line.Game!.ProviderId)'>
+                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
+                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td>@line.AtBats</td>
+                        <td>@line.Runs</td>
+                        <td>@line.Hits</td>
+                        <td>@line.Doubles</td>
+                        <td>@line.Triples</td>
+                        <td>@line.HomeRuns</td>
+                        <td>@line.RunsBattedIn</td>
+                        <td>@line.Walks</td>
+                        <td>@line.Strikeouts</td>
+                        <td>@line.StolenBases</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
+}
+
+@if (Lines.Pitching is { } pitching)
+{
+    <h2 class="pitching">@Heading("pitching")</h2>
+    <StatTable Label='@Heading("pitching")'>
+        <table class="pitching" @attributes='Hook("pitching")'>
+            <thead>
+                <tr>
+                    <th scope="col">G</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
+                    <th scope="col">ERA</th><th scope="col">WHIP</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>@PitchingCell(pitching, l => l.Games)</td>
+                    <td>@InningsPitchedCell(pitching)</td>
+                    <td>@PitchingCell(pitching, l => l.Hits)</td>
+                    <td>@PitchingCell(pitching, l => l.Runs)</td>
+                    <td>@PitchingCell(pitching, l => l.EarnedRuns)</td>
+                    <td>@PitchingCell(pitching, l => l.Walks)</td>
+                    <td>@PitchingCell(pitching, l => l.Strikeouts)</td>
+                    <td>@PitchingRateCell(pitching, l => l.EarnedRunAverage)</td>
+                    <td>@PitchingRateCell(pitching, l => l.Whip)</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    <h2 class="pitching">@Heading("pitching game log")</h2>
+    <StatTable Label='@Heading("pitching game log")'>
+        <table class="pitching" @attributes='Hook("pitching-log")'>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in Lines.PitchingLog)
+                {
+                    <tr @attributes='RowHook("log-game-id", line.Game!.ProviderId)'>
+                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
+                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td>@Innings.FromOuts(line.Outs)</td>
+                        <td>@line.Hits</td>
+                        <td>@line.Runs</td>
+                        <td>@line.EarnedRuns</td>
+                        <td>@line.Walks</td>
+                        <td>@line.Strikeouts</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
+}
+
+@* Fielding sits outside the batting/pitching axis rather than beside it as a third stat
+   family (CONTEXT.md, "Fielding line"). It carries no family hue — ADR-0004 reserves that
+   as a deliberate act, not a drift — so the heading and the table are bare elements and
+   take the house style, which is what element-first is for. *@
+@if (Lines.Fielding is { } fielding)
+{
+    <h2>@Heading("fielding")</h2>
+    <StatTable Label='@Heading("fielding")'>
+        <table @attributes='Hook("fielding")'>
+            <thead>
+                <tr>
+                    <th scope="col" class="text">Pos</th><th scope="col">G</th><th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th>
+                    <th scope="col">DP</th><th scope="col">FLD%</th><th scope="col">SBA</th><th scope="col">CSB</th><th scope="col">PB</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="text">@Display.PositionLabel(fielding.Positions)</td>
+                    <td>@fielding.Games</td>
+                    <td>@fielding.TotalChances</td>
+                    <td>@fielding.Putouts</td>
+                    <td>@fielding.Assists</td>
+                    <td>@fielding.Errors</td>
+                    <td>@fielding.DoublePlays</td>
+                    <td>@Display.Rate3(fielding.FieldingPercentage)</td>
+                    <td>@fielding.StolenBasesAllowed</td>
+                    <td>@fielding.CaughtStealingBy</td>
+                    <td>@fielding.PassedBalls</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    <h2>@Heading("fielding game log")</h2>
+    <StatTable Label='@Heading("fielding game log")'>
+        <table @attributes='Hook("fielding-log")'>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col" class="text">Pos</th>
+                    <th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th><th scope="col">DP</th>
+                </tr>
+            </thead>
+            <tbody>
+                @* Its own row hook, not the two logs' shared one. That one means "a game
+                   she has a batting or pitching line in", and a fielder can have a row
+                   here and none there — sharing the hook would make the two
+                   indistinguishable to a test asking which. *@
+                @foreach (var line in Lines.FieldingLog)
+                {
+                    <tr @attributes='RowHook("fielding-log-game-id", line.Game!.ProviderId)'>
+                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
+                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
+                        <td class="text">@Display.PositionLabel(line.Position)</td>
+                        <td>@line.TotalChances</td>
+                        <td>@line.Putouts</td>
+                        <td>@line.Assists</td>
+                        <td>@line.Errors</td>
+                        <td>@line.DoublePlays</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </StatTable>
+}
+
+@code {
+    /// <summary>This phase's lines and logs — see <see cref="PlayerLines"/>.</summary>
+    [Parameter, EditorRequired] public required PlayerLines Lines { get; set; }
+
+    /// <summary>
+    /// The league-leading values a figure is bolded for, or null to bold nothing.
+    /// <para>
+    /// Null is what the postseason set is rendered with, and that is a decision rather
+    /// than an omission. A bold figure on this site means "leads the league" as the two
+    /// leaderboards define it, and those rank the regular season only — deliberately, on
+    /// sample size, because a rate-stat board over two games ranks whoever got hot
+    /// (ADR-0012). Bolding a postseason figure would point a reader at a ranking the site
+    /// declines to publish, and the legend's one line explaining the convention would be
+    /// describing two different claims on the same page.
+    /// </para>
+    /// </summary>
+    [Parameter] public LeagueLeads? Leads { get; set; }
+
+    /// <summary>
+    /// What this section's headings call the phase and the table under it — "Season
+    /// batting", "Postseason batting". <see cref="Display.PhaseWord"/> holds the word,
+    /// shared with the club's sections so the two cannot come to disagree about what
+    /// September is called.
+    /// </summary>
+    private string Heading(string table) => $"{Display.PhaseWord(Lines.Phase)} {table}";
+
+    /// <summary>
+    /// A table's test hook, as a valueless <c>data-*</c> attribute — hooks are for tests
+    /// and classes are for styling, and nothing here may be styled off one
+    /// (docs/agents/styling.md).
+    /// <para>
+    /// The regular season's two logs keep the names they were born with —
+    /// <c>data-batting-log</c>, not <c>data-season-batting-log</c> — because renaming a
+    /// hook to tidy a prefix breaks every test that reads it while proving nothing. The
+    /// season tables were already <c>data-season-*</c> and so need no exception.
+    /// </para>
+    /// </summary>
+    private IReadOnlyDictionary<string, object> Hook(string table) =>
+        Attribute(Lines.Phase == GamePhase.RegularSeason && table.EndsWith("-log")
+            ? $"data-{table}"
+            : $"data-{Slug}-{table}");
+
+    /// <summary>
+    /// A log row's hook, carrying the game it is a row for. Prefixed by phase for the same
+    /// reason the fielding log has a hook of its own: a test asking whether a September
+    /// game is under the September heading must be able to tell the two logs apart, and a
+    /// shared hook would answer "it is on the page somewhere".
+    /// </summary>
+    private IReadOnlyDictionary<string, object> RowHook(string hook, string gameProviderId) =>
+        Attribute(
+            Lines.Phase == GamePhase.RegularSeason ? $"data-{hook}" : $"data-{Slug}-{hook}",
+            gameProviderId);
+
+    /// <summary>The phase in a hook and in nothing else — see <see cref="Display.PhaseSlug"/>.</summary>
+    private string Slug => Display.PhaseSlug(Lines.Phase);
+
+    /// <summary>
+    /// One attribute, splatted. Blazor renders a <c>true</c> attribute value as the bare
+    /// name, which is what keeps <c>data-season-batting</c> valueless the way it was
+    /// written by hand — a value would put an <c>=</c> where every test's regex expects
+    /// whitespace or a close bracket.
+    /// </summary>
+    private static IReadOnlyDictionary<string, object> Attribute(string name, object value = null!) =>
+        new Dictionary<string, object> { [name] = value ?? true };
+
+    private MarkupString BattingCell(SeasonBattingLine line, Func<SeasonBattingLine, int> stat) =>
+        Display.StatCell(stat(line).ToString(), Leads?.LeadsBatting(line, stat) ?? false);
+
+    private MarkupString BattingRateCell(SeasonBattingLine line, Func<SeasonBattingLine, double?> stat) =>
+        Display.StatCell(Display.Rate3(stat(line)), Leads?.LeadsQualifiedBatting(line, stat) ?? false);
+
+    private MarkupString PitchingCell(SeasonPitchingLine line, Func<SeasonPitchingLine, int> stat) =>
+        Display.StatCell(stat(line).ToString(), Leads?.LeadsPitching(line, stat) ?? false);
+
+    private MarkupString InningsPitchedCell(SeasonPitchingLine line) =>
+        Display.StatCell(line.InningsPitched, Leads?.LeadsPitching(line, l => l.Outs) ?? false);
+
+    private MarkupString PitchingRateCell(SeasonPitchingLine line, Func<SeasonPitchingLine, double?> stat) =>
+        Display.StatCell(Display.Fixed2(stat(line)), Leads?.LeadsQualifiedPitchingLow(line, stat) ?? false);
+}

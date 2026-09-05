@@ -120,21 +120,31 @@
             _ => _sort.DescendingByDefault,
         };
 
+        // The regular season, named rather than assumed: phase is in the aggregate key
+        // since ADR-0012, so this table holds a row per player per phase and a query that
+        // did not say which one would rank a woman's summer against another's September.
+        // There is no postseason board and there is not going to be one — at most eight
+        // games and possibly two, and a rate-stat board over two games ranks whoever got
+        // hot (ADR-0012, issue #213).
         var lines = await Db.SeasonBattingLines.AsNoTracking()
             .Include(l => l.Player)
             .Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason)
             .ToListAsync();
 
         _leagueFigures = await LeagueFigures.BehindSeasonsAsync(
-            Db, lines.Select(l => l.SeasonId).Distinct(), StatFamily.Batting);
+            Db, lines.Select(l => l.SeasonId).Distinct(), GamePhase.RegularSeason, StatFamily.Batting);
 
         if (!ShowAll)
         {
-            // Her team's completed games, flat. The subtraction #82 built came off this
-            // denominator for every game the site withheld a line from, and #171 removed
-            // it with the withholding: every line publishes, so every player on this board
-            // is measured against every game her team played (ADR-0011).
-            var teamGames = await TeamGames.CountAsync(Db);
+            // Her team's completed regular-season games, flat. The subtraction #82 built
+            // came off this denominator for every game the site withheld a line from, and
+            // #171 removed it with the withholding: every line publishes, so every player
+            // on this board is measured against every game her team played (ADR-0011).
+            // The phase is the same one the lines above were read under and it has to be —
+            // this board ranks the regular season, so the bar counts the regular season,
+            // and it stops rising the day that ends rather than through October (#214).
+            var teamGames = await TeamGames.CountAsync(Db, GamePhase.RegularSeason);
             lines = lines
                 .Where(l => Qualification.BatterQualifies(
                     l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)))

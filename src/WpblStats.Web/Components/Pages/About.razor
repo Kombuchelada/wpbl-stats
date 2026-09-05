@@ -1,4 +1,8 @@
 @page "/about"
+@using Microsoft.EntityFrameworkCore
+@using WpblStats.Core.Domain
+@using WpblStats.Data
+@inject WpblDbContext Db
 
 <PageTitle>About — WPBL Stats</PageTitle>
 <PageMetadata Title="About WPBL Stats"
@@ -78,11 +82,42 @@
         league's in every game, so there is nothing to prove and nothing to disagree, and
         no page says it per game because it is true of all of them.
     </p>
+    <h2>What the league's own site adds</h2>
     <p>
         Player portraits, club logos, and biographical details come from the league's site.
         They are shown from where the league publishes them — no copy is held here — and
         credited where they appear.
     </p>
+    <p>
+        So does everything about a game that is not a statistic: the stadium, the ticket
+        link, the ways to watch, and the start time, which the league states to the minute
+        and in the zone it is meant in. The league keeps its own record of each game for
+        that, and each record is joined to a game here by an id the league fills in once
+        that game has gone final — and before that, by the date and the two teams the
+        record names.
+    </p>
+
+    @* The number this paragraph exists for is dropped entirely when nothing has been read
+       yet, rather than rendered as nought of nought: that is the shape of a site whose
+       league capture has never run, and it must not be shown to a reader as though every
+       record had joined. *@
+    @if (_join is { } join)
+    {
+        @* A count on a page rather than an alarm, which is the whole of ADR-0012's decision
+           about it (issue #210). A record the league has posted and not finished filling in
+           joins to nothing for weeks at a time and that is correct — the eleven postseason
+           fixtures posted in August carry a date and nothing else — so the register here is
+           the one the rest of this page uses for a standing limit, and the number is offered
+           for comparison with the last one rather than as something wrong. *@
+        <p data-league-game-records="@join.Records" data-unmatched-league-games="@join.Unmatched">
+            A record the league has posted and not yet finished filling in has nothing here
+            to join to: no id, and often no time and neither team either. That is what a
+            fixture waiting to be played looks like rather than something gone astray — the
+            game is on the schedule regardless, with the start the feed gives it, and the
+            record joins itself as soon as the league completes the entry. Of the
+            @join.Records game records the league publishes today, @Joined(join).
+        </p>
+    }
 
     <h2>The league</h2>
     <p>
@@ -106,3 +141,34 @@
         <a href="mailto:voting_wheeler9v@icloud.com">voting_wheeler9v@icloud.com</a>.
     </p>
 </div>
+
+@code {
+    /// <summary>
+    /// How the league's game records met the games the feed produced, at the last reading
+    /// of the collection — or null where there has been no reading. This is the one thing
+    /// on an otherwise static page that the site itself can change, which is why
+    /// <see cref="Freshness.PageSubject"/> still calls this route copy: the paragraph moves
+    /// at the daily cadence the league's collections are captured on, every tier is worth
+    /// the same sixty seconds today, and the footer's own count has bound
+    /// <c>FreshnessTier.Copy</c> to the data version since long before this (see
+    /// <see cref="Freshness.PageFreshness"/>, which records that as the thing to answer
+    /// before any tier widens).
+    /// </summary>
+    private LeagueGameJoin? _join;
+
+    protected override async Task OnInitializedAsync() =>
+        _join = await Db.LeagueGameJoins.AsNoTracking().SingleOrDefaultAsync();
+
+    /// <summary>
+    /// How the collection joined, as the end of the sentence above it. Three shapes rather
+    /// than a number and a noun, because none of them is the same sentence: nought is the
+    /// state where there is nothing to say about, one does not take a plural verb, and the
+    /// rest are the case the count exists for.
+    /// </summary>
+    private static string Joined(LeagueGameJoin join) => join.Unmatched switch
+    {
+        0 => "every one is joined to a game here",
+        1 => "one is not yet joined to a game here",
+        var unmatched => $"{unmatched} are not yet joined to a game here",
+    };
+}

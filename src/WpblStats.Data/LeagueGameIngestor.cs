@@ -22,7 +22,8 @@ namespace WpblStats.Data;
 /// teams meet at most once on a day, so a same-day pair of games tells itself apart.
 /// <para>
 /// An ambiguous match is no match. Nothing here is worth writing a start onto the wrong
-/// game for, and the count of unmatched records is the signal that the shape changed.
+/// game for, and the count of unmatched records is the signal that the shape changed —
+/// which is why it is kept rather than logged and forgotten (<see cref="LeagueGameJoin"/>).
 /// </para>
 /// </remarks>
 public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameIngestor>? logger = null)
@@ -47,6 +48,7 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
         var venues = await db.Venues.ToDictionaryAsync(v => v.LeaguePostId, cancellationToken);
 
         var matched = 0;
+        var seasonsSpokenFor = new HashSet<int>();
         foreach (var record in payload.Games)
         {
             var game = Match(record, byProviderId, games);
@@ -54,8 +56,11 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
                 continue;
 
             matched++;
+            seasonsSpokenFor.Add(game.SeasonId);
             Apply(record, game, venues);
         }
+
+        await StoreRegularSeasonEndAsync(payload, seasonsSpokenFor, cancellationToken);
 
         // Recomputed here as well as in the games index because this ingestor writes the
         // authority the resolution prefers: the league naming an entry by stats_game_id
@@ -64,6 +69,24 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
         await SupersededEntryResolver.StageAsync(db, games, cancellationToken);
 
         var unmatched = payload.Games.Count - matched;
+
+        // Written down as well as logged, because a log line is dropped the moment nobody
+        // is reading it and this number only says anything next to the last one (ADR-0012,
+        // issue #210). One row rewritten on every reading of the collection, which is
+        // captured whole: what is true is true of this reading, and nothing accumulates.
+        // Staged before the bump below on purpose — a changed count is news a reader's page
+        // has to be re-rendered for, and a re-read that finds the same two numbers is not,
+        // so it leaves the version and every cached page alone.
+        var join = await db.LeagueGameJoins.SingleOrDefaultAsync(cancellationToken);
+        if (join is null)
+        {
+            join = new LeagueGameJoin();
+            db.LeagueGameJoins.Add(join);
+        }
+
+        join.Records = payload.Games.Count;
+        join.Unmatched = unmatched;
+
         if (unmatched > 0)
             logger?.LogInformation(
                 "League games: {Unmatched} record(s) matched no game the feed has produced; skipped",
@@ -72,6 +95,46 @@ public sealed class LeagueGameIngestor(WpblDbContext db, ILogger<LeagueGameInges
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return (matched, unmatched);
+    }
+
+    /// <summary>
+    /// Writes the end of the regular season onto the seasons this collection speaks for
+    /// (ADR-0012, issue #211). This ingestor is the one that can say: the league files each
+    /// of its game records under a <c>game_type</c> term, and the latest date among those
+    /// filed under <c>regular-season</c> is the boundary, which no part of the stats feed
+    /// publishes and which the feed's own season end date actively misstates
+    /// (<see cref="Season.RegularSeasonEnd"/>).
+    /// </summary>
+    /// <remarks>
+    /// Two halves, deliberately asymmetric. The boundary is derived from every record in the
+    /// collection, matched or not — a record's date is a fact the league published about its
+    /// own schedule, and it does not stop being one because the stats feed has yet to mint a
+    /// game for it. But which season that boundary belongs to can only come from the join:
+    /// these records carry no season key of any kind, the same gap the team and player
+    /// collections have, and the only thing in the payload that names a season is the games
+    /// it matched. So a collection whose records join to nothing writes nothing, and the
+    /// curated stand-in stays.
+    /// <para>
+    /// The consequence, stated rather than discovered later: a league collection spanning two
+    /// seasons would write the later season's boundary onto both. That cannot happen while
+    /// the league has played one season and publishes one schedule, and the fix when it can
+    /// is a season key on the record rather than anything here — matching each record to its
+    /// own game instead would make the boundary depend on the join succeeding for exactly the
+    /// last game of the year, which is the failure this method is arranged to avoid.
+    /// </para>
+    /// </remarks>
+    private async Task StoreRegularSeasonEndAsync(
+        LeagueGamePayload payload, IReadOnlyCollection<int> seasonIds, CancellationToken cancellationToken)
+    {
+        if (seasonIds.Count == 0 || RegularSeasonBoundary.Derive(payload.Games) is not { } boundary)
+            return;
+
+        var seasons = await db.Seasons
+            .Where(season => seasonIds.Contains(season.Id))
+            .ToListAsync(cancellationToken);
+
+        foreach (var season in seasons)
+            season.RegularSeasonEnd = boundary;
     }
 
     /// <summary>The game this record is about, or null when nothing says so unambiguously.</summary>

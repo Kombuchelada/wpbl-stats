@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Tests.Harness;
 
@@ -21,6 +22,22 @@ public sealed class LeagueGameRecordTests(PostgresFixture postgres)
 
     /// <summary>Aug 20, still to be played: no id on its record, so it joins on date and teams.</summary>
     private const string ScheduledId = "zt2mnfuxzjr3dbaw";
+
+    /// <summary>
+    /// The whole season as the feed served it on 2026-09-04, in the two pages one poll
+    /// takes past the fiftieth entry (api-recon caveat 48) — every regular-season game the
+    /// league's records name, so what does not join below did not fail to.
+    /// </summary>
+    private const string WholeSeasonFirstPage = "games-index-20260904T003617Z-000000.json";
+
+    private const string WholeSeasonTailPage = "games-index-20260904T003617Z-000050.json";
+
+    /// <summary>
+    /// The league's records of 2026-08-10. Its first entry is <c>Playoffs Game 1</c>,
+    /// posted a month before it is played and filled in with nothing but a date: no stats
+    /// game id, no time, neither team.
+    /// </summary>
+    private const string RecordsIncludingAPlayoffFixture = "wp-games-20260810T132353Z.json";
 
     private static async Task<SiteHarness> StartWithRecordsAsync(PostgresFixture postgres)
     {
@@ -233,5 +250,64 @@ public sealed class LeagueGameRecordTests(PostgresFixture postgres)
 
         Assert.DoesNotContain("data-game-venue", html);
         Assert.Contains("San Francisco Firebells", html);
+    }
+
+    /// <summary>
+    /// The count of records that joined to nothing reaches a page (issue #210, ADR-0012).
+    /// The whole of the 2026 schedule is in the database here, so the one record left over
+    /// is the postseason fixture the league posted in August and has yet to fill in — the
+    /// expected miss, and the reason the number is worth rendering at all: it is only by
+    /// being visible that it can be noticed changing.
+    /// </summary>
+    [Fact]
+    public async Task ARecordThatJoinsToNoGame_IsCountedOnAPageAReaderCanSee()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(WholeSeasonFirstPage);
+        await site.IngestGamesIndexAsync(WholeSeasonTailPage);
+        await site.IngestLeagueRecordsAsync(Venues, Teams, RecordsIncludingAPlayoffFixture);
+
+        var html = await site.GetPageAsync("/about");
+
+        Assert.Contains("data-league-game-records=\"31\"", html);
+        Assert.Contains("data-unmatched-league-games=\"1\"", html);
+    }
+
+    /// <summary>
+    /// And says so as a state rather than a fault. The eleven postseason fixtures will sit
+    /// here for weeks with nothing wrong (api-recon caveat 2), so the copy around the number
+    /// may not read as an alarm — this pins the register the same way
+    /// <c>AboutPageTests</c> pins the disclosure's.
+    /// </summary>
+    [Fact]
+    public async Task TheCountOfRecordsThatJoinedToNothing_ReadsAsInformationAndNotAsAFault()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(WholeSeasonFirstPage);
+        await site.IngestGamesIndexAsync(WholeSeasonTailPage);
+        await site.IngestLeagueRecordsAsync(Venues, Teams, RecordsIncludingAPlayoffFixture);
+
+        var prose = Regex.Replace(await site.GetPageAsync("/about"), @"\s+", " ");
+
+        Assert.Contains("one is not yet joined to a game here", prose);
+        Assert.DoesNotMatch(
+            new Regex(@"error|fail\w*|wrong|missing|broken", RegexOptions.IgnoreCase),
+            Regex.Match(prose, @"<p data-league-game-records[^>]*>.*?</p>").Value);
+    }
+
+    /// <summary>
+    /// A site that has read no league records claims nothing. The count is a fact about a
+    /// collection that has been read, and "0 of 0" is not that fact — it is the shape of a
+    /// site whose league capture has never run, which a reader must not be shown as though
+    /// every record joined.
+    /// </summary>
+    [Fact]
+    public async Task BeforeAnyLeagueRecordsAreRead_ThePageOffersNoCount()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+
+        var html = await site.GetPageAsync("/about");
+
+        Assert.DoesNotContain("data-unmatched-league-games", html);
     }
 }

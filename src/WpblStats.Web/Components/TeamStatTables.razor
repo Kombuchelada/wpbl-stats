@@ -1,0 +1,142 @@
+@using WpblStats.Core.Domain
+
+@* One club's two stat tables for one phase, each closing on the Total its own rows add up
+   to (ADR-0012, issue #215). The team page renders this once per phase, which is what
+   makes "the Total row means one thing" true of both of them: a September at-bat is never
+   handed to the August accumulator, because the split happens before the summing
+   (see TeamLines.From).
+
+   The regular season always renders and the phases below it do so only when they hold
+   something. That is not an inconsistency: every club has a regular season, so a table of
+   zeros in April is a true statement about a year that is under way, while a Postseason
+   heading over an empty table says a club played in one — and two of the four are not in
+   Series A at all. *@
+
+@if (Lines.Phase == GamePhase.RegularSeason || !Lines.IsEmpty)
+{
+    <h2>@Heading</h2>
+
+    <StatTable Label='@($"{Heading} batting")'>
+        <table class="batting" @attributes='Hook("batting")'>
+            <thead>
+                <tr>
+                    <th scope="col">Batting</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
+                    <th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th>
+                    <th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Lines.Batters)
+                {
+                    <tr @attributes='Hook("batting-player-id", row.Player.ProviderId)'>
+                        <th scope="row"><a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a></th>
+                        <td>@row.Line.PlateAppearances</td>
+                        <td>@row.Line.AtBats</td>
+                        <td>@row.Line.Runs</td>
+                        <td>@row.Line.Hits</td>
+                        <td>@row.Line.Doubles</td>
+                        <td>@row.Line.Triples</td>
+                        <td>@row.Line.HomeRuns</td>
+                        <td>@row.Line.RunsBattedIn</td>
+                        <td>@row.Line.Walks</td>
+                        <td>@row.Line.Strikeouts</td>
+                        <td>@row.Line.StolenBases</td>
+                        <td>@Display.Rate3(row.Line.BattingAverage)</td>
+                        <td>@Display.Rate3(row.Line.OnBasePercentage)</td>
+                        <td>@Display.Rate3(row.Line.Slugging)</td>
+                        <td>@Display.Rate3(row.Line.Ops)</td>
+                    </tr>
+                }
+                @* Last row of the tbody rather than a tfoot: the scorecard's closing rule is
+                   drawn on `tbody tr:last-child` (base.css), and the total is what the table
+                   closes on. Every column above it is additive, which is why there is no G
+                   here — see the ticket. *@
+                <tr @attributes='Hook("batting-total")'>
+                    <th scope="row">Total</th>
+                    <td>@Lines.Batting.PlateAppearances</td>
+                    <td>@Lines.Batting.AtBats</td>
+                    <td>@Lines.Batting.Runs</td>
+                    <td>@Lines.Batting.Hits</td>
+                    <td>@Lines.Batting.Doubles</td>
+                    <td>@Lines.Batting.Triples</td>
+                    <td>@Lines.Batting.HomeRuns</td>
+                    <td>@Lines.Batting.RunsBattedIn</td>
+                    <td>@Lines.Batting.Walks</td>
+                    <td>@Lines.Batting.Strikeouts</td>
+                    <td>@Lines.Batting.StolenBases</td>
+                    <td>@Display.Rate3(Lines.Batting.BattingAverage)</td>
+                    <td>@Display.Rate3(Lines.Batting.OnBasePercentage)</td>
+                    <td>@Display.Rate3(Lines.Batting.Slugging)</td>
+                    <td>@Display.Rate3(Lines.Batting.Ops)</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    <StatTable Label='@($"{Heading} pitching")'>
+        <table class="pitching" @attributes='Hook("pitching")'>
+            <thead>
+                <tr>
+                    <th scope="col">Pitching</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
+                    <th scope="col">ERA</th><th scope="col">WHIP</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Lines.Pitchers)
+                {
+                    <tr @attributes='Hook("pitching-player-id", row.Player.ProviderId)'>
+                        <th scope="row"><a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a></th>
+                        <td>@row.Line.InningsPitched</td>
+                        <td>@row.Line.Hits</td>
+                        <td>@row.Line.Runs</td>
+                        <td>@row.Line.EarnedRuns</td>
+                        <td>@row.Line.Walks</td>
+                        <td>@row.Line.Strikeouts</td>
+                        <td>@Display.Fixed2(row.Line.EarnedRunAverage)</td>
+                        <td>@Display.Fixed2(row.Line.Whip)</td>
+                    </tr>
+                }
+                <tr @attributes='Hook("pitching-total")'>
+                    <th scope="row">Total</th>
+                    <td>@Lines.Pitching.InningsPitched</td>
+                    <td>@Lines.Pitching.Hits</td>
+                    <td>@Lines.Pitching.Runs</td>
+                    <td>@Lines.Pitching.EarnedRuns</td>
+                    <td>@Lines.Pitching.Walks</td>
+                    <td>@Lines.Pitching.Strikeouts</td>
+                    <td>@Display.Fixed2(Lines.Pitching.EarnedRunAverage)</td>
+                    <td>@Display.Fixed2(Lines.Pitching.Whip)</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+}
+
+@code {
+    /// <summary>This phase's rows and totals — see <see cref="TeamLines"/>.</summary>
+    [Parameter, EditorRequired] public required TeamLines Lines { get; set; }
+
+    /// <summary>
+    /// What this section is called. "Season stats" and not "Team stats", which is what the
+    /// one section here was headed until #215: with a second section under it, a heading
+    /// that named the club rather than the part of the year would have read as though it
+    /// covered both. The word itself is <see cref="Display.PhaseWord"/>'s, shared with the
+    /// player's sections.
+    /// </summary>
+    private string Heading => $"{Display.PhaseWord(Lines.Phase)} stats";
+
+    /// <summary>
+    /// A test hook, valueless where it names a table and carrying a player id where it
+    /// names a row — hooks are for tests and classes are for styling, and nothing here may
+    /// be styled off one (docs/agents/styling.md). The regular season's hooks keep the
+    /// names they were born with, so <c>data-team-batting</c> is still what a test that
+    /// predates the postseason asks for.
+    /// </summary>
+    private IReadOnlyDictionary<string, object> Hook(string table, object value = null!) =>
+        new Dictionary<string, object>
+        {
+            [Lines.Phase == GamePhase.RegularSeason
+                ? $"data-team-{table}"
+                : $"data-team-{Display.PhaseSlug(Lines.Phase)}-{table}"] = value ?? true,
+        };
+}

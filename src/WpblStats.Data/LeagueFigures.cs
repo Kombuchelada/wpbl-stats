@@ -60,10 +60,19 @@ public static class LeagueFigures
     /// <paramref name="family"/> scopes it to the one a page is showing, and is not
     /// optional decoration: a batting board whose every figure this site proved must not
     /// carry a notice because some pitcher's line elsewhere fell back.
+    ///
+    /// <para>
+    /// <paramref name="phase"/> is required for the same reason and one step further: the
+    /// totals a board ranks are one phase's since ADR-0012, so a notice that counted the
+    /// other one would name games no row on the page comes from. Required rather than
+    /// defaulted, because a default is exactly the unanswered question issue #213 exists
+    /// to make impossible.
+    /// </para>
     /// </summary>
     public static async Task<IReadOnlyList<Game>> BehindSeasonsAsync(
         WpblDbContext db,
         IEnumerable<int> seasonIds,
+        GamePhase phase,
         StatFamily? family = null,
         CancellationToken cancellationToken = default)
     {
@@ -72,7 +81,7 @@ public static class LeagueFigures
             return [];
 
         return LeagueFigure.Games(await FiguresAsync(
-            db, family, ids, playerId: null, teamId: null, cancellationToken));
+            db, family, ids, playerId: null, teamId: null, [phase], cancellationToken));
     }
 
     /// <summary>
@@ -80,20 +89,31 @@ public static class LeagueFigures
     /// page renders, not to her career: everything on that page is one season's, so a
     /// notice counting an earlier one would name games no row there comes from.
     /// </summary>
+    /// <remarks>
+    /// A list of phases rather than one, because the player page has rendered more than one
+    /// since #215 — her season and her postseason are two sections of one page — and the
+    /// notice is the page's rather than any table's (ADR-0011), so it counts the games
+    /// behind every figure on it. Still a list a caller names rather than a phase left
+    /// unsaid: what a page discloses is what a page shows, and the way to get that wrong is
+    /// to stop stating it.
+    /// </remarks>
     public static async Task<IReadOnlyList<Game>> BehindPlayerAsync(
-        WpblDbContext db, int playerId, int seasonId, CancellationToken cancellationToken = default) =>
+        WpblDbContext db, int playerId, int seasonId, IReadOnlyList<GamePhase> phases,
+        CancellationToken cancellationToken = default) =>
         LeagueFigure.Games(await FiguresAsync(
-            db, family: null, seasonIds: [seasonId], playerId, teamId: null, cancellationToken));
+            db, family: null, seasonIds: [seasonId], playerId, teamId: null, phases, cancellationToken));
 
     /// <summary>
     /// The games behind one team's totals. Scoped by the team on the published line rather
     /// than by the game's two clubs: a fallback in the other dugout is not this team's
-    /// column to answer for.
+    /// column to answer for. Over the phases the caller names, as the team page has
+    /// rendered more than one of since #215.
     /// </summary>
     public static async Task<IReadOnlyList<Game>> BehindTeamAsync(
-        WpblDbContext db, int teamId, CancellationToken cancellationToken = default) =>
+        WpblDbContext db, int teamId, IReadOnlyList<GamePhase> phases,
+        CancellationToken cancellationToken = default) =>
         LeagueFigure.Games(await FiguresAsync(
-            db, family: null, seasonIds: null, playerId: null, teamId, cancellationToken));
+            db, family: null, seasonIds: null, playerId: null, teamId, phases, cancellationToken));
 
     /// <summary>
     /// How many games across the site have a figure of the league's behind them — the
@@ -101,6 +121,13 @@ public static class LeagueFigures
     /// rather than a set. Two column projections and a distinct, no entities loaded: the
     /// footer used to be one cheap query and must not become the reason a page render
     /// slows down.
+    /// <para>
+    /// Phase-blind, like <see cref="EverywhereAsync"/> and for its reason: this is a count
+    /// of games and not a total, it renders under a postseason box score as readily as
+    /// under a leaderboard, and the page it links to lists every one of them. The scoping
+    /// methods above are where a phase is named, because those answer for a figure on the
+    /// page rather than for the site.
+    /// </para>
     /// </summary>
     public static async Task<int> CountAsync(
         WpblDbContext db, CancellationToken cancellationToken = default)
@@ -134,9 +161,14 @@ public static class LeagueFigures
     public static async Task<IReadOnlyList<LeagueFigure>> EverywhereAsync(
         WpblDbContext db, CancellationToken cancellationToken = default)
     {
+        // Every phase, and the one caller that says so. This is a list of games whose
+        // figures are the league's rather than a total of anything, and a postseason game
+        // whose line fell back is exactly as much the league's as an August one — leaving
+        // it out would make /quarantine quietly stop describing part of the site
+        // (ADR-0012, issue #213).
         var figures = await FiguresAsync(
-            db, family: null, seasonIds: null, playerId: null, teamId: null, cancellationToken,
-            withTeams: true);
+            db, family: null, seasonIds: null, playerId: null, teamId: null, phases: null,
+            cancellationToken: cancellationToken, withTeams: true);
 
         var playerIds = figures.Select(f => f.PlayerId).Distinct().ToList();
         var players = await db.Players.AsNoTracking()
@@ -168,6 +200,7 @@ public static class LeagueFigures
         IReadOnlyList<int>? seasonIds,
         int? playerId,
         int? teamId,
+        IReadOnlyList<GamePhase>? phases,
         CancellationToken cancellationToken,
         bool withTeams = false)
     {
@@ -185,6 +218,8 @@ public static class LeagueFigures
                     .Include(l => l.Game!).ThenInclude(g => g.HomeTeam)
                     .Include(l => l.Game!).ThenInclude(g => g.AwayTeam);
 
+            if (phases is not null)
+                batting = batting.Where(l => phases.Contains(l.Game!.Phase));
             if (seasonIds is not null)
                 batting = batting.Where(l => seasonIds.Contains(l.Game!.SeasonId));
             if (playerId is { } player)
@@ -215,6 +250,8 @@ public static class LeagueFigures
                     .Include(l => l.Game!).ThenInclude(g => g.HomeTeam)
                     .Include(l => l.Game!).ThenInclude(g => g.AwayTeam);
 
+            if (phases is not null)
+                pitching = pitching.Where(l => phases.Contains(l.Game!.Phase));
             if (seasonIds is not null)
                 pitching = pitching.Where(l => seasonIds.Contains(l.Game!.SeasonId));
             if (playerId is { } player)

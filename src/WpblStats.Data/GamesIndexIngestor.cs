@@ -46,12 +46,13 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
             .ToDictionaryAsync(t => (t.Season!.ProviderId, t.ProviderId), cancellationToken);
         var games = await db.Games.ToDictionaryAsync(g => g.ProviderId, cancellationToken);
 
+        var reclassified = false;
         foreach (var entry in payload.Games)
         {
             var season = UpsertSeason(seasons, entry);
             var homeTeam = UpsertTeam(teams, season, entry.HomeTeamId, entry.HomeTeamName);
             var awayTeam = UpsertTeam(teams, season, entry.AwayTeamId, entry.AwayTeamName);
-            UpsertGame(games, season, homeTeam, awayTeam, entry, snapshotKey);
+            reclassified |= UpsertGame(games, season, homeTeam, awayTeam, entry, snapshotKey);
         }
 
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
@@ -66,6 +67,26 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         await SupersededEntryResolver.StageAsync(db, games.Values, cancellationToken);
         await DataVersions.BumpIfChangedAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+
+        // A game that changed phase takes its totals with it, here rather than waiting for
+        // a box score (ADR-0012, issue #213). The two clocks are what make this necessary:
+        // aggregates recompute on boxscore ingest, and the phase they group on is written
+        // here, so a game the date backstop called regular and this snapshot calls
+        // postseason would otherwise leave a total spanning both phases behind it until
+        // the provider happened to send a new box score — which for a game already final
+        // it may never do (caveat 2). Ingest is repeatable by definition; a
+        // reclassification that does not propagate is what breaks that promise, and it
+        // breaks it silently, which is the whole reason this ticket exists.
+        //
+        // Only on a change, and only on a game that was already stored: a game arriving
+        // for the first time has no lines and so no total to move, and the recompute is a
+        // full pass over three tables that would otherwise run on every poll of a feed
+        // that is quiet all winter. No bump is needed after it either — the phase edit
+        // that triggered it is reader-visible and has already bumped above, and both land
+        // inside the transaction, so no version ever names a state where the game has
+        // moved and its totals have not.
+        if (reclassified)
+            await new SeasonAggregator(db).RecomputeAsync(cancellationToken);
 
         // Both bumps commit here too, so no version ever names the half-resolved state and
         // nothing can be cached against one — which matters more since #94, because a
@@ -85,6 +106,16 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
 
         if (entry.SeasonName.Length > 0)
             season.Name = entry.SeasonName;
+
+        // The recorded judgement, and only where nothing better is stored: the league's own
+        // game records are what actually settle this, and they are captured once a day where
+        // this runs every poll, so the fallback's job is the hours before those records have
+        // been read and never a correction to them (ADR-0012, issue #211). Written from here
+        // rather than left to the league ingest so that a site whose league capture is
+        // failing — an unreachable WordPress, a collection that changed shape — still knows
+        // when the regular season ended, which is the one input the phase of every game
+        // depends on and the one whose absence nothing downstream can notice.
+        season.RegularSeasonEnd ??= RegularSeasonBoundary.Curated(season.ProviderId);
         return season;
     }
 
@@ -102,9 +133,19 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         return team;
     }
 
-    private void UpsertGame(
+    /// <returns>
+    /// Whether this snapshot moved a game that was already stored from one phase to
+    /// another — the one edit here that invalidates a total nothing else will recompute.
+    /// See the caller for what it does about it.
+    /// </returns>
+    private bool UpsertGame(
         Dictionary<string, Game> games, Season season, Team homeTeam, Team awayTeam, GamesIndexGame entry, string snapshotKey)
     {
+        // The phase the row arrived holding, and null where there was no row: a snapshot
+        // can only invalidate a total by moving a game that already had one, and a game
+        // minted here has no lines behind it yet.
+        GamePhase? phaseBefore = null;
+
         if (!games.TryGetValue(entry.GameId, out var game))
         {
             game = new Game { ProviderId = entry.GameId };
@@ -115,7 +156,11 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         {
             // Snapshots can be ingested out of capture order (late-arriving files,
             // restarts); the provider's per-game clock decides which state is newest.
-            return;
+            return false;
+        }
+        else
+        {
+            phaseBefore = game.Phase;
         }
 
         game.Season = season;
@@ -131,6 +176,15 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         // Recomputed on every snapshot rather than left alone, so a league record ingested
         // since the last poll reaches the column without waiting for anything.
         game.ScheduledStart = GameStart.Resolve(game.LeagueStart, entry.ScheduledStart, entry.TimeZone);
+        // Read from the start above rather than from the feed's own value, and so written
+        // after it: the classification's third signal is when the game is played, and the
+        // feed's raw start is an hour early on most entries (caveat 22). Recomputed on
+        // every snapshot for GameStart's reason as well as its own — the boundary this is
+        // read against is written by the league-records ingest, which runs on a daily
+        // cycle where this runs every poll, so the phase of every game catches up with a
+        // boundary that moved within a snapshot of it moving (ADR-0012, issue #212).
+        game.Phase = GamePhases.Classify(
+            entry.IsPostSeason, entry.GameType, game.ScheduledStart, season.RegularSeasonEnd);
         game.CompletedAt = entry.CompletedAt;
         game.SourceUpdatedAt = entry.UpdatedAt ?? game.SourceUpdatedAt;
         game.HomeScore = entry.HomeScore;
@@ -158,5 +212,7 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         // Stamped after the staleness guard above, so the key always names the snapshot
         // whose values the row is actually holding.
         game.GamesIndexSnapshotKey = snapshotKey;
+
+        return phaseBefore is { } before && game.Phase != before;
     }
 }

@@ -10,15 +10,26 @@ a two-day-old feed is not a stable contract.
 `https://stats.womensprobaseballleague.com` serves a static shell at `/games/<id>`
 whose `/games/app.js` bundle fetches same-origin JSON. Public endpoints need **no
 authentication** — no key, no cookie, no `Referer` check. Requests send
-`Accept: application/json`.
+`Accept: application/json`. (Two doors have shut since: the spec endpoints below, and
+one `/v1/…` route noted in the table.)
 
 **The service publishes its own OpenAPI contract** (found 2026-08-09, after the original
 recon reverse-engineered the API from `app.js`): Swagger UI at `/docs`, spec at
 [`/openapi.yaml`](https://stats.womensprobaseballleague.com/openapi.yaml). It calls
 itself the *WPBL Stats Collector API* and tags every operation `Public`, `Partner`,
-`Admin`, `WebSocket`, or `Webhook`. **Read the spec before reverse-engineering anything
-here** — `app.js` only calls a fraction of what exists, and the endpoints it never
-touches are the interesting ones (§ Endpoints).
+`Admin`, `WebSocket`, or `Webhook`. `app.js` only calls a fraction of what exists, and
+the endpoints it never touches are the interesting ones (§ Endpoints).
+
+**Both spec endpoints are shut as of 2026-09-05.** `/openapi.yaml` and `/docs` now answer
+`401 authentication required` with `WWW-Authenticate: Basic realm="WPBL Stats"` — HTTP
+Basic at the proxy in front of the service, not the `X-API-Key` scheme the spec itself
+describes, so a partner key would not open it either. This section used to say "read the
+spec before reverse-engineering anything here" and that instruction is no longer
+followable: the endpoint table below, with its operation tags, is now the only record of
+what the spec said while it was open, it cannot be re-read, and nothing will say whether
+it has changed since 2026-08-09. Everything the site runs on is unaffected — every
+`Public` `/v1/…` route tried that day answered 200 unauthenticated exactly as before,
+with the one exception in the table.
 
 Public responses are *delayed*, and the delay is advertised in an `X-Data-Delay-Seconds`
 response header. Measured value: **5 seconds**. `Partner` endpoints take an `X-API-Key`
@@ -41,7 +52,7 @@ found in `/openapi.yaml` on 2026-08-09 and are not called by `app.js`.
 | `GET /v1/games` | `{count, games[]}` — **paginated: 50 entries unless asked otherwise** (58 in the season on 2026-09-03) | Full season schedule; same per-game shape as the single-game endpoint, plus a `state` summary. `limit`/`offset` both work and `count` is the page's, not the season's — **caveat 48**, which cost a fortnight of truncated schedule |
 | `GET /v1/games/<id>` | game metadata, ~2.7 KB | IDs, names, `game_type`, `counts_in_standings`, `scheduled_start`, `completed_at`, `status`, `presto_data` |
 | `GET /v1/games/<id>/boxscore` | full boxscore, ~82 KB | The substantive payload — see below. Its `tracking_activity` is capped at 200; **the cap is the embed, not the data** — see § TrackMan |
-| `GET /v1/games/<id>/activity` | **(new)** complete tracking, paginated | `limit`/`offset`, `limit=1000` accepted. **The uncapped TrackMan feed** — the single most important endpoint we were not calling. See § TrackMan |
+| `GET /v1/games/<id>/activity` | **(new)** complete tracking, paginated — **🔑 as of 2026-09-05** | `limit`/`offset`, `limit=1000` accepted. **The uncapped TrackMan feed** — the single most important endpoint we were not calling. See § TrackMan. It answered `401 missing api key` for every game tried on 2026-09-05, having served a 200 as recently as the capture of 2026-08-30; alone among the `Public` `/v1/…` routes, it now needs the key |
 | `GET /v1/games/<id>/state` | **(new)** live state only | Cheap poll for score/inning/count without the 82 KB boxscore |
 | `GET /v1/games/<id>/changes` | **(new)** 🔑 | Ordered change events with `afterSequence` **replay** — the partner answer to a dropped socket |
 | `GET /v1/games/<id>/pitches` | **(new)** 🔑 | Pitch events |
@@ -63,6 +74,12 @@ found in `/openapi.yaml` on 2026-08-09 and are not called by `app.js`.
 Season id for 2026 is `c9sgab9f9yx00z75` ("Womens Pro Baseball League 2026",
 `startDate` 2026-03-01, `endDate` 2026-11-15). Presto classifies the league under
 organization "Other (unaffiliated) pro baseball leagues" (`OPB`), sport `bsb`.
+
+**`endDate` is not the end of the regular season and is not the end of play.** The last
+regular-season game is 2026-09-06 and the Championship finishes on 2026-09-22; 2026-11-15
+is the outer bound of the competition and nothing happens between. It is neither ingested
+nor rendered, and ADR-0012 turns on not using it: the regular-season boundary comes from
+the league's own game records instead (§ "The `game_type` taxonomy", issue #211).
 
 ## Boxscore payload
 
@@ -297,7 +314,8 @@ Verified three ways on 2026-08-09:
 The practical consequence is large: **766 activities are retrievable for the two tracked
 games where we could previously see 400**, and no data was ever lost. The live frame
 burst is *not* the only complete copy, catching the burst is not load-bearing, and
-`qk2oug9ikob2a1hl`'s innings 1–3 are recoverable with a single unauthenticated GET.
+`qk2oug9ikob2a1hl`'s innings 1–3 were recoverable with a single unauthenticated GET —
+until 2026-09-05, when the endpoint started answering `401 missing api key` (§ Endpoints).
 This substantially undercuts the rationale for #68 and #69 — reduced from "the only way
 to ever obtain this data" to a latency and belt-and-braces argument. Revisit both.
 
@@ -317,6 +335,11 @@ the provider's to keep serving, and it demotes the socket and the boxscore embed
 they now are: a faster copy and a partial one. The two failures are contained separately,
 so a provider having a bad minute with one snapshot still files the other, and neither can
 take the socket down.
+
+**That capture cannot succeed while the endpoint is keyed** (observed 2026-09-05, § Endpoints).
+The last archived page is from 2026-08-30 and the two tracked games were backfilled long
+before, so nothing is known to be lost; a third tracked game arriving while the door stays
+shut would leave the boxscore's 200-item embed and the socket as the only copies.
 
 An empty list is archived like any other body. It is not nothing: tracking arrives days
 late and per-game, so a dated "no tracking for this game yet" is how the arrival of a
@@ -538,7 +561,8 @@ observation is the durable part and the response is in the ADR.
    `GET /v1/seasons/<sid>/standings` returns ranked teams with W/L, winning percentage,
    games behind, runs for/against, run differential, home/away splits, last ten, and
    streak — plus the metadata that matters for us: `provisional`, `source_through`,
-   `calculation_version` (`baseball-v3`), `tie_policy` (`mlb`), and
+   `calculation_version` (`baseball-v4` as of 2026-09-05, `baseball-v3` when this was
+   written; the payload's shape and field names are unchanged), `tie_policy` (`mlb`), and
    **`tiebreak_policy: "unresolved"`**. That last field is the league's own admission,
    in machine-readable form, that no tiebreaker has been published — the same conclusion
    we reached independently, and a better thing to cite than our own reasoning.
@@ -590,8 +614,10 @@ observation is the durable part and the response is in the ADR.
    `isConference`/`isDivision`/`isNational`/`isRegional`/`isNeutral` false for every
    entry — so they distinguish nothing and stay in the Archive only. Same for `notes`
    (modelled, empty everywhere so far), `tba` (false everywhere), `ranks` and `links`
-   (empty), and `startDateTime`/`lastUpdatedDateTime`/`timeZoneDisplay`/`eventTypeCode`
-   (redundant with fields already stored).
+   (empty), and `startDateTime`/`lastUpdatedDateTime`/`timeZoneDisplay` (redundant with
+   fields already stored). `eventTypeCode` was in that list until 2026-09-05 and is not
+   redundant any more — caveat 52 registers it and `eventTypeDescription` beside it, and
+   says what changed.
 
    The feed carries no stadium *features* anywhere — no surface, no dimensions, no
    outfield depth — and no weather beyond the status prose and `eventType.isWeatherDelay`
@@ -1603,6 +1629,30 @@ observation is the durable part and the response is in the ADR.
     game disagrees by SF and SH in opposite directions, which names the play rather than
     quietly moving a number.
 
+52. **`presto_data.eventTypeCode` and `presto_data.eventTypeDescription` are the feed's
+    third and fourth words for the phase of a game, and all four say "regular".**
+    Registered 2026-09-05 by ADR-0012, which needed to know everything the feed could say
+    about the postseason. A schedule entry states it four times over: the top-level
+    `game_type` (`"regular"`), `presto_data.eventType.isPostSeason` (`false`), and these
+    two — `eventTypeCode: "regular"` with `eventTypeDescription: "Regular Season"`, the
+    code and the label Presto renders from it. Every one of the four is constant across all
+    fifty-nine games in the live feed and all fifteen games-index fixtures in the repo, the
+    eleven postseason fixtures included.
+
+    **`eventTypeCode` is listed in caveat 5 as "redundant with fields already stored", and
+    that has stopped being true.** It was written when nothing on the site read a phase, so
+    a second spelling of `game_type` was worth nothing; since ADR-0012 a phase is a column,
+    the site's classification takes `game_type` and `isPostSeason` as its first two signals,
+    and a third independent statement of the same claim is a thing that can disagree with
+    them. It is also the likeliest of the four to move first, being the code the description
+    is rendered from rather than a field the proxy composes.
+
+    Neither is ingested. They carry nothing `game_type` does not while all four agree, and
+    a column for a constant is a column that hides the day it stops being one — the Archive
+    holds every byte of them regardless, and this entry is what makes them findable when
+    somebody has reason to look. The related open question below, whether `game_type` values
+    other than `regular` ever appear, is the same question asked of all four.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
@@ -1771,6 +1821,60 @@ alone ("New York") where the feed gives the full club name ("New York Heights"),
 collection is **not** a naming authority the way the player directory is — `Team.Name`
 keeps coming from the feed. The colours are stored and rendered nowhere; team colour on a
 stat page is a design decision (ADR-0004), not an ingest one.
+
+### The `game_type` taxonomy
+
+Recon 2026-09-05, prompted by ADR-0012. `wpbl_game` records are tagged from a real
+WordPress taxonomy, and it is the only machine-readable source anywhere of which games are
+postseason — the Presto feed has never emitted a `game_type` other than `regular` on any of
+its fifty-nine games.
+
+```
+GET /wp-json/wp/v2/game_type?per_page=100
+```
+
+Five terms, served as one page (`X-WP-TotalPages: 1`), each with an `id`, `name`, `slug`
+and a `count` of the posts tagged with it:
+
+| id | slug | name | count |
+| --- | --- | --- | --- |
+| 47 | `regular-season` | Regular Season | 30 |
+| 48 | `playoffs` | Playoffs | 6 |
+| 49 | `championship` | Championship | 5 |
+| 74 | `postseason` | Postseason | 11 |
+| 46 | `exhibition` | Exhibition | 0 |
+
+It is two-level rather than five flat buckets: `postseason`'s eleven posts are exactly
+`playoffs`' six plus `championship`'s five, which is the structure a bracket would need
+(ADR-0012 keeps Round as a separate, empty axis for it).
+
+Captured daily under `wp/game-types/<stamp>-p<NN>.json`, alongside the four post types and
+under the same cycle stamp. A taxonomy is not a post type, but WordPress serves it under
+`wp/v2` with the same envelope, the same `per_page` maximum and the same `X-WP-TotalPages`
+header, so capture asks for it exactly as it asks for `wpbl_game` — the collection is named
+by its rest base rather than by a post type for that reason (issue #208).
+
+**Every `wpbl_game` record carries its terms twice, and the second copy is the usable
+one.** The post has a `game_type` array of term ids (`"game_type": [47]`) and a
+`class_list` carrying the same terms as slugs (`"game_type-regular-season"`) — WordPress's
+body classes, where a term in taxonomy `t` renders as `t-slug`. The id is the better key of
+the two in principle, being immune to a rename, but resolving one needs the taxonomy above,
+which is a separate collection on a separate cycle; the slug is on the record already. So
+the boundary work reads the class list (issue #211), and the taxonomy itself is still read
+by nothing.
+
+**The postseason posts were tagged some time between 2026-08-10 and 2026-09-05.** The
+archived collection of 2026-08-10 has `Playoffs Game 1` in `game_type: []` with no
+`game_type-` class at all; on 2026-09-05 all 41 posts are tagged, and each of the eleven
+postseason posts carries two terms — its round *and* `postseason`. A record tagged with
+nothing is therefore normal for a fixture the league has posted but not finished filling
+in, and must not be read as a regular-season game by default.
+
+**Nothing reads the terms per game.** The taxonomy is captured ahead of any consumer
+because capture is unrepeatable and the postseason it describes runs 2026-09-09 to
+2026-09-22: what is not recorded in that window is gone. The join that would make it useful
+per game is `stats_game_id`, which is `""` on all eleven postseason posts and fills only
+once a game goes final (caveat 2).
 
 ## Implications for ingestion
 

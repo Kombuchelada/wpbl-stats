@@ -54,9 +54,9 @@
    six-column grid says less than nothing. *@
 @if (_standings.Count > 0)
 {
-<h2>Standings</h2>
+<h2>@StandingsHeading</h2>
 
-<StatTable Label="Standings">
+<StatTable Label="@StandingsHeading">
     <table data-standings>
         <thead>
             <tr>
@@ -99,8 +99,16 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var game in _games)
+            @for (var index = 0; index < _games.Count; index++)
             {
+                var game = _games[index];
+                @* Postseason games are in this schedule and in date order, behind a break
+                   where the regular season ended (ADR-0012, #216) — not in a section of
+                   their own, which would make a reader hunt for tonight's game. *@
+                @if (Display.OpensAPhase(_games, index))
+                {
+                    <PhaseDivider Phase="game.Phase" Columns="5" />
+                }
                 <tr data-game-id="@game.ProviderId">
                     <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
                     <td class="text"><TeamLink Team="game.AwayTeam" /></td>
@@ -119,6 +127,23 @@
     private IReadOnlyList<Game> _games = [];
     private IReadOnlyList<StandingsRow> _standings = [];
     private IReadOnlyList<Leader> _leaders = [];
+
+    /// <summary>
+    /// Whether the table above is the regular season's final one. See
+    /// <see cref="RegularSeasonIsOverAsync"/> for how that is decided.
+    /// </summary>
+    private bool _regularSeasonIsOver;
+
+    /// <summary>
+    /// What the standings table is called, and what its scroll region is named. The league
+    /// publishes no postseason table — the standings endpoint refuses
+    /// <c>scope=postseason</c> outright (ADR-0012) — and this one is taken and never
+    /// rebuilt (CONTEXT.md, <b>Standings</b>), so once the regular season is over it simply
+    /// stops. A stopped table left unlabelled reads as a live one; named for the part of
+    /// the year it is the record of, it reads as the record it is.
+    /// </summary>
+    private string StandingsHeading =>
+        _regularSeasonIsOver ? "Final regular-season standings" : "Standings";
 
     /// <summary>
     /// The games behind the leaders strip whose lines are the league's own — both families,
@@ -164,7 +189,59 @@
             .OrderBy(r => r.Position)
             .ThenBy(r => r.Id)
             .ToList();
+        _regularSeasonIsOver = await RegularSeasonIsOverAsync(latestSeasonId);
         _leaders = await ComputeLeadersAsync();
+    }
+
+    /// <summary>
+    /// Whether the regular season of the season the standings belong to has been played
+    /// out: every regular-season game of it settled, so there is no game left that could
+    /// move the league's table (CONTEXT.md, <b>Settled</b>, <b>Standings</b>).
+    /// </summary>
+    /// <remarks>
+    /// Read off the games rather than off the clock, for the reason
+    /// <c>Display.StartLabel</c> gives: pages are output-cached on the data version, so a
+    /// render that compared the boundary against today would freeze on whichever side of it
+    /// the cache was filled. The last regular-season game going final is a data change and
+    /// invalidates the page by itself.
+    /// <para>
+    /// A missing boundary refuses the label outright, and that is the point of asking for
+    /// it at all rather than only counting games. <see cref="Season.RegularSeasonEnd"/> is
+    /// null for a season whose league records nobody has read and whom the curation does
+    /// not name (#211) — on a static archive it stays null — and with no boundary stored,
+    /// every game of that season classified as regular season by default (ADR-0012). "All
+    /// of them are settled" would then be a claim about a season the site never found the
+    /// end of, which is exactly the season not to say "final" about.
+    /// </para>
+    /// <para>
+    /// Settled rather than final, so a suspended game holds the label back: it can be
+    /// finished on a later date and the table moved with it. Over-cautious in the same
+    /// direction <see cref="Settlement.IsSettled"/> already is, and the direction to be
+    /// wrong in — a table that is final and unlabelled for a few days says less than a
+    /// table wrongly called final says wrong.
+    /// </para>
+    /// </remarks>
+    private async Task<bool> RegularSeasonIsOverAsync(int seasonId)
+    {
+        var boundary = await Db.Seasons.AsNoTracking()
+            .Where(s => s.Id == seasonId)
+            .Select(s => s.RegularSeasonEnd)
+            .FirstOrDefaultAsync();
+        if (boundary is null)
+            return false;
+
+        // In memory, like every other read of a status on this site: a status is a prefix
+        // of a provider string and not a value to match in SQL. Superseded entries are not
+        // games anybody plays, so they cannot hold the season open (issue #16).
+        var regularSeason = await Db.Games.AsNoTracking()
+            .Where(g => g.SeasonId == seasonId
+                && g.Phase == GamePhase.RegularSeason
+                && g.SupersededByGameId == null)
+            .Select(g => new { g.Status, g.IsSuspended })
+            .ToListAsync();
+
+        return regularSeason.Count > 0
+            && regularSeason.All(g => Settlement.IsSettled(g.Status, g.IsSuspended));
     }
 
     /// <summary>
@@ -173,21 +250,28 @@
     /// </summary>
     private async Task<IReadOnlyList<Leader>> ComputeLeadersAsync()
     {
-        var teamGames = await TeamGames.CountAsync(Db);
+        var teamGames = await TeamGames.CountAsync(Db, GamePhase.RegularSeason);
+        // Regular season, named for the boards' reason: this strip links to them and has
+        // to agree with what they rank, and phase is in the aggregate key since ADR-0012
+        // so a query that named none would tile a total spanning both (issue #213).
         var batting = await Db.SeasonBattingLines.AsNoTracking()
-            .Include(l => l.Player).Include(l => l.Team).ToListAsync();
+            .Include(l => l.Player).Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason).ToListAsync();
         var pitching = await Db.SeasonPitchingLines.AsNoTracking()
-            .Include(l => l.Player).Include(l => l.Team).ToListAsync();
+            .Include(l => l.Player).Include(l => l.Team)
+            .Where(l => l.Phase == GamePhase.RegularSeason).ToListAsync();
 
-        // One bar per family, her team's completed games, with nothing subtracted from it
-        // since #171 — the rate-stat tiles rank the same qualified set the boards do.
+        // One bar per family, her team's completed regular-season games, with nothing
+        // subtracted from it since #171 and the postseason kept out of it since #214 — the
+        // rate-stat tiles rank the same qualified set the boards do, which is only true if
+        // they are pro-rated against the same denominator.
         var qualifiedBatting = batting.Where(l => Qualification.BatterQualifies(
             l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)));
         var qualifiedPitching = pitching.Where(l => Qualification.PitcherQualifies(
             l.Outs, teamGames.GetValueOrDefault(l.TeamId)));
 
         var seasonIds = batting.Select(l => l.SeasonId).Concat(pitching.Select(l => l.SeasonId)).Distinct().ToList();
-        _leagueFigures = await LeagueFigures.BehindSeasonsAsync(Db, seasonIds);
+        _leagueFigures = await LeagueFigures.BehindSeasonsAsync(Db, seasonIds, GamePhase.RegularSeason);
 
         var leaders = new List<Leader>();
         Add(leaders, "batting", "avg", "AVG", "/leaders/batting?sort=avg&dir=desc", qualifiedBatting, l => l.Player!, l => l.Team,

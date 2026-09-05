@@ -32,6 +32,7 @@ public sealed class CaptureTests
     private const string GamesFixture = "wp-games-20260807T212528Z.json";
     private const string VenuesFixture = "wp-venues-20260807T212528Z.json";
     private const string TeamsFixture = "wp-teams-20260807T212528Z.json";
+    private const string GameTypesFixture = "wp-game-types-20260905T165650Z.json";
 
     [Fact]
     public async Task RestResponses_AreArchivedExactlyAsServed()
@@ -911,13 +912,58 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task TheGameTypeTaxonomy_IsArchivedBesideThePostTypes_UnderTheSameCycleStamp()
+    {
+        await using var presto = await FakePresto.StartAsync();
+        presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
+        presto.PagesFor("wpbl_player").Add(await FixtureBytesAsync(DirectoryFixture));
+        presto.PagesFor("wpbl_venue").Add(await FixtureBytesAsync(VenuesFixture));
+        presto.PagesFor("wpbl_team").Add(await FixtureBytesAsync(TeamsFixture));
+        presto.PagesFor("wpbl_game").Add(await FixtureBytesAsync(GamesFixture));
+        presto.PagesFor("game_type").Add(await FixtureBytesAsync(GameTypesFixture));
+        await using var capture = await CaptureHarness.StartAsync(presto);
+
+        // The taxonomy is the only machine-readable source of the words "Championship
+        // Game 3", and the postseason it describes runs from the ninth to the
+        // twenty-second: what is not recorded in that window is gone, and nothing reads
+        // these terms yet (ADR-0012, issue #208). So the assertion is capture's whole
+        // contract and nothing beyond it — the bytes the league served are the bytes on
+        // disk, under a key shaped like the four collections it was added beside.
+        var served = new (string Prefix, byte[] Body)[]
+        {
+            ("wp/players/", presto.PagesFor("wpbl_player")[0]),
+            ("wp/venues/", presto.PagesFor("wpbl_venue")[0]),
+            ("wp/teams/", presto.PagesFor("wpbl_team")[0]),
+            ("wp/games/", presto.PagesFor("wpbl_game")[0]),
+            ("wp/game-types/", presto.PagesFor("game_type")[0]),
+        };
+        foreach (var (prefix, body) in served)
+            Assert.Equal(body, await CaptureHarness.WaitForObjectAsync(capture.WorkingCopy, prefix));
+
+        // And it is part of the day's cycle rather than a fifth thing on its own clock:
+        // one stamp covers all five, which is what makes a day's capture a day's capture
+        // however the key listing sorts them. Comparing the earliest key under each
+        // prefix is what keeps this honest while the harness's wound-down interval runs
+        // several cycles inside the test.
+        Assert.Single(served.Select(entry => FirstStamp(capture, entry.Prefix)).Distinct(StringComparer.Ordinal));
+    }
+
+    /// <summary>The capture stamp on the earliest-archived page under a prefix.</summary>
+    private static string FirstStamp(CaptureHarness capture, string prefix)
+    {
+        var key = CaptureHarness.Keys(capture.WorkingCopy)
+            .First(candidate => candidate.StartsWith(prefix, StringComparison.Ordinal));
+        return key[prefix.Length..key.LastIndexOf("-p", StringComparison.Ordinal)];
+    }
+
+    [Fact]
     public async Task OneCollectionFailing_DoesNotCostTheOthersTheirCapture()
     {
         await using var presto = await FakePresto.StartAsync();
         presto.Schedule = await FixtureBytesAsync(ScheduleFixture);
         // The player directory 404s — no pages configured — while the venue collection is
-        // served. They are four independent collections sharing a host, so one going away
-        // must not take the other three with it (#76).
+        // served. They are five independent collections sharing a host, so one going away
+        // must not take the other four with it (#76).
         presto.PagesFor("wpbl_venue").Add(await FixtureBytesAsync(VenuesFixture));
         await using var capture = await CaptureHarness.StartAsync(presto);
 

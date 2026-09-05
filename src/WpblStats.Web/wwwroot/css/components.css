@@ -65,6 +65,26 @@
         border-block-end-color: var(--pitching-accent);
     }
 
+    /* The break in a schedule where one phase of the season ends and the next begins
+       (ADR-0012, #216). It has to read as a rule drawn across the schedule rather than as
+       another game, so it takes the firm rule the scorecard closes on and the raised paper
+       the page uses for a notice, with the label at the start under the dates it divides.
+       Muted and a step up from agate: it is context for the rows below, not a figure among
+       them.
+
+       It out-specifies the sticky identity column above deliberately. The cell spans the
+       whole table, so being pinned to the leading edge is a no-op — but the seam border
+       that rule draws would land at the far end of the break as a stray vertical rule. */
+    .table-scroll tr.phase-divider td {
+        background: var(--surface-alt);
+        border-block-start: 2px solid var(--border-strong);
+        border-inline-end: none;
+        color: var(--text-muted);
+        font-size: var(--text-sm);
+        position: static;
+        text-align: start;
+    }
+
     /* Family coding on headings: the section rule takes the family ink. h2
        already carries a rule from base; h1 (the leaderboard headline) gets
        one here. */

@@ -43,8 +43,30 @@ public class IngestedSnapshot
     /// three games these fixes unquarantine would keep publishing the league's figures
     /// until the provider happened to send a new snapshot of each.
     /// </para>
+    /// <para>
+    /// 7 — the count of league game records that joined to no game
+    /// (<see cref="LeagueGameJoin"/>, issue #210), which is written at league-games ingest
+    /// and so exists for no snapshot already ledgered. A new table like 4 and 5, but the
+    /// reason to bump is the cadence rather than the shape: the league's collections are
+    /// captured once a day, so without this the page that renders the number would say
+    /// nothing at all for up to a day after the deploy — and the day it lands is the first
+    /// day of a postseason whose eleven fixtures are the whole reason for counting.
+    /// </para>
+    /// <para>
+    /// 8 — the phase every game is classified into (ADR-0012, issue #212), written at
+    /// games-index ingest and so holding, for every game already ledgered, whatever the
+    /// migration put there. That placeholder is the reason to bump rather than the column
+    /// being new: it says regular season for all fifty-nine games played, which is right,
+    /// and it is right by having been asserted rather than by having been read. Phase
+    /// joins the key the season lines are grouped on next (#213), so a placeholder that
+    /// happens to agree today is a wrong total the first time it does not — and unlike
+    /// version 7's cadence argument, no games-index snapshot rewrites a game the newest
+    /// index has stopped serving, which is exactly what the provider does to a superseded
+    /// entry (caveat 2). The replay makes every phase on every row the classifier's own
+    /// reading of the bytes the row came from.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 8;
 
     public int Id { get; set; }
 

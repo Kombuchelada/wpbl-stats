@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using WpblStats.Core.Domain;
 using WpblStats.Data;
 using WpblStats.Tests.Harness;
 
@@ -434,7 +435,7 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     {
         var home = await site.GetHomePageAsync();
         var team = await site.GetPageAsync("/teams/fttth861nft1j2s7");
-        var teamGames = await site.QueryAsync(db => TeamGames.CountAsync(db));
+        var teamGames = await site.QueryAsync(db => TeamGames.CountAsync(db, GamePhase.RegularSeason));
         return
         [
             string.Join(",", teamGames.OrderBy(count => count.Key).Select(count => $"{count.Key}={count.Value}")),

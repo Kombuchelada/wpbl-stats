@@ -4,10 +4,10 @@ using Microsoft.Extensions.Logging;
 namespace WpblStats.Capture;
 
 /// <summary>
-/// Captures the league's WordPress records — players, venues, teams and games — into the
-/// Archive, once a day. All four change on the scale of signings and schedule edits, not
-/// innings, so this has nothing to do with the game poll loop and runs beside it on its
-/// own clock.
+/// Captures the league's WordPress records — players, venues, teams, game types and games
+/// — into the Archive, once a day. All five change on the scale of signings, schedule
+/// edits and a taxonomy term being retagged, not innings, so this has nothing to do with
+/// the game poll loop and runs beside it on its own clock.
 /// </summary>
 /// <remarks>
 /// The one background service here that contains its failures rather than taking the host
@@ -17,13 +17,13 @@ namespace WpblStats.Capture;
 /// that a marketing site was down. Stats ingestion must not depend on this source at all
 /// (issue #33). ADR-0003 carries the amendment.
 /// <para>
-/// Containment runs per collection as well as per cycle: a post type that 404s or changes
-/// shape must not cost the other three their day's capture, because they are four
+/// Containment runs per collection as well as per cycle: a collection that 404s or changes
+/// shape must not cost the other four their day's capture, because they are five
 /// independent collections that happen to share a host and a cadence (issue #76).
 /// </para>
 /// <para>
 /// The first capture happens at startup rather than a day in. Capture restarts are a
-/// deliberate, manually timed act (ADR-0003), so that costs the league's site four extra
+/// deliberate, manually timed act (ADR-0003), so that costs the league's site five extra
 /// requests on the days we restart, and it means a fresh deployment has portraits and
 /// venues within the minute instead of tomorrow.
 /// </para>
@@ -47,8 +47,8 @@ public sealed class LeagueSiteCapture(
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                // One stamp for the whole cycle, so a day's four collections are a day's
-                // four collections however the key listing sorts them.
+                // One stamp for the whole cycle, so a day's five collections are a day's
+                // five collections however the key listing sorts them.
                 var stamp = WorkingCopy.Stamp(DateTimeOffset.UtcNow);
                 foreach (var collection in LeagueCollection.All)
                 {
@@ -59,8 +59,8 @@ public sealed class LeagueSiteCapture(
                     catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                     {
                         logger.LogError(
-                            ex, "Capturing {PostType} failed; retrying in {Interval}",
-                            collection.PostType, interval);
+                            ex, "Capturing {Collection} failed; retrying in {Interval}",
+                            collection.RestBase, interval);
                     }
                 }
 
@@ -86,7 +86,7 @@ public sealed class LeagueSiteCapture(
         while (page <= totalPages)
         {
             var (status, body, pages) = await site.GetCollectionPageAsync(
-                collection.PostType, page, cancellationToken);
+                collection.RestBase, page, cancellationToken);
             if (status != 200)
             {
                 // Not archived: an error body under this prefix is not a snapshot of the
@@ -95,8 +95,8 @@ public sealed class LeagueSiteCapture(
                 // so the warning says how much of the day landed, because the stamp they
                 // share otherwise reads as a complete capture.
                 logger.LogWarning(
-                    "{PostType} page {Page} returned HTTP {Status}; archived {Archived} page(s) under {Stamp}",
-                    collection.PostType, page, status, page - 1, stamp);
+                    "{Collection} page {Page} returned HTTP {Status}; archived {Archived} page(s) under {Stamp}",
+                    collection.RestBase, page, status, page - 1, stamp);
                 return;
             }
 
@@ -106,6 +106,6 @@ public sealed class LeagueSiteCapture(
             page++;
         }
 
-        logger.LogInformation("Captured {Pages} page(s) of {PostType}", totalPages, collection.PostType);
+        logger.LogInformation("Captured {Pages} page(s) of {Collection}", totalPages, collection.RestBase);
     }
 }

@@ -51,6 +51,7 @@ public sealed class LeagueGamePayload
         return new LeagueGameRecord
         {
             StatsGameId = Acf.Field(acf, "stats_game_id"),
+            GameTypes = Acf.TermSlugs(record, "game_type"),
             Date = date,
             Start = Start(date, Acf.Field(acf, "game_time"), Acf.Field(acf, "game_timezone")),
             Status = Acf.Field(acf, "game_status"),
@@ -114,6 +115,18 @@ public sealed class LeagueGameRecord
     /// it a record is matched on its date and its two teams.
     /// </summary>
     public required string StatsGameId { get; init; }
+
+    /// <summary>
+    /// The <c>game_type</c> terms the league filed this record under, as slugs —
+    /// <c>regular-season</c>, <c>playoffs</c>, <c>championship</c>, <c>postseason</c>,
+    /// <c>exhibition</c>. Usually one, sometimes two (the eleven postseason fixtures are
+    /// filed under <c>postseason</c> as well as under the round), and on some records
+    /// none at all: the eleven were posted in August tagged with nothing, and the league
+    /// has been filling them in since. This is the second provider's answer to a question
+    /// the first one has never answered — the Presto feed has emitted <c>game_type:
+    /// "regular"</c> on every game it has ever served (ADR-0012).
+    /// </summary>
+    public required IReadOnlyList<string> GameTypes { get; init; }
 
     public required DateOnly? Date { get; init; }
     public required DateTimeOffset? Start { get; init; }

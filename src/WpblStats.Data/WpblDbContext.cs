@@ -26,6 +26,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<SeasonFieldingLine> SeasonFieldingLines => Set<SeasonFieldingLine>();
     public DbSet<StandingsRow> StandingsRows => Set<StandingsRow>();
     public DbSet<DataVersion> DataVersions => Set<DataVersion>();
+    public DbSet<LeagueGameJoin> LeagueGameJoins => Set<LeagueGameJoin>();
     public DbSet<IngestedSnapshot> IngestedSnapshots => Set<IngestedSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -45,6 +46,11 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
         modelBuilder.Entity<Game>(game =>
         {
             game.HasIndex(g => g.ProviderId).IsUnique();
+            // As strings, like every other enum stored here: a phase is about to be part of
+            // the key three season-line tables are grouped on (#213), and a number in that
+            // column would make every ad-hoc query about a total unreadable.
+            game.Property(g => g.Phase).HasConversion<string>();
+            game.Property(g => g.Round).HasConversion<string>();
             game.HasOne(g => g.Season).WithMany().HasForeignKey(g => g.SeasonId);
             game.HasOne(g => g.HomeTeam).WithMany().HasForeignKey(g => g.HomeTeamId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -156,7 +162,13 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
 
         modelBuilder.Entity<SeasonBattingLine>(line =>
         {
-            line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
+            // Phase is in the key, not a filter each read site is trusted to remember
+            // (ADR-0012, issue #213): a total that spanned two phases is now a row that
+            // cannot be written rather than a number nobody notices. Stored as a string
+            // like every other enum here, for the reason PublishedBattingLine.Source
+            // gives — a reader at the psql prompt should not have to look up what 1 means.
+            line.HasIndex(l => new { l.SeasonId, l.Phase, l.PlayerId }).IsUnique();
+            line.Property(l => l.Phase).HasConversion<string>();
             line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -165,7 +177,9 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
 
         modelBuilder.Entity<SeasonPitchingLine>(line =>
         {
-            line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
+            // Phase in the key, for the batting line's reason above.
+            line.HasIndex(l => new { l.SeasonId, l.Phase, l.PlayerId }).IsUnique();
+            line.Property(l => l.Phase).HasConversion<string>();
             line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -174,7 +188,9 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
 
         modelBuilder.Entity<SeasonFieldingLine>(line =>
         {
-            line.HasIndex(l => new { l.SeasonId, l.PlayerId }).IsUnique();
+            // Phase in the key, for the batting line's reason above.
+            line.HasIndex(l => new { l.SeasonId, l.Phase, l.PlayerId }).IsUnique();
+            line.Property(l => l.Phase).HasConversion<string>();
             line.HasOne(l => l.Season).WithMany().HasForeignKey(l => l.SeasonId);
             line.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId)
                 .OnDelete(DeleteBehavior.Restrict);

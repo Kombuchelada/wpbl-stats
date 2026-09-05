@@ -1,0 +1,34 @@
+@using WpblStats.Core.Domain
+
+@* The break in a schedule where one phase of the season ends and the next begins
+   (ADR-0012, #216). Postseason games are in the same schedule and in date order — they
+   are the next games played, and a second table for them makes a reader hunt for
+   tonight's game — so what separates them is a row rather than a heading.
+
+   A <td> and not a <th scope="row">: this cell heads nothing. The rows under it are their
+   own rows with their own date in the identity column, and a row header claiming to name
+   them would be a claim about the row it is actually in, which has no other cells. *@
+<tr class="phase-divider" data-phase-divider="@Phase">
+    <td colspan="@Columns">@Label</td>
+</tr>
+
+@code {
+    /// <summary>The phase that starts here — the one the label names.</summary>
+    [Parameter] public required GamePhase Phase { get; set; }
+
+    /// <summary>
+    /// How many columns the schedule has, so the break runs the width of it. Passed rather
+    /// than counted: the caller is the only thing that knows its own header row, and a
+    /// divider a column short of the table reads as a cell with an empty one beside it.
+    /// </summary>
+    [Parameter] public required int Columns { get; set; }
+
+    /// <summary>
+    /// What the break calls the phase below it. Deliberately not the stat sections'
+    /// wording, where the regular season is "Season" (<c>PlayerStatTables.Heading</c>):
+    /// there the word qualifies a family — "Season batting" against "Postseason batting" —
+    /// while here it is the whole label, and a schedule that said "Season" over a run of
+    /// games would be naming the year rather than the part of it.
+    /// </summary>
+    private string Label => Phase == GamePhase.RegularSeason ? "Regular season" : Phase.ToString();
+}
