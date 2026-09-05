@@ -56,8 +56,12 @@ public static class Sitemap
         var urls = new List<XElement>
         {
             Url(baseUri, "/", league),
-            // /about is copy, changed by a deploy and by nothing this site can read, so it
-            // is listed with no lastmod rather than with an invented one.
+            // /about is copy, changed by a deploy, so it is listed with no lastmod rather
+            // than with an invented one. The one sentence on it the site itself moves —
+            // how many of the league's game records joined to a game (#210) — does not
+            // change that: there is no date on it to publish, since what it counts is the
+            // last reading of a collection and not anything a game did, and dating the
+            // page by the league's schedule would tell a crawler the copy had changed.
             Url(baseUri, "/about", null),
             // The players index lists every player, so it moves whenever the league says
             // anything about any of them — the same reach as "/".

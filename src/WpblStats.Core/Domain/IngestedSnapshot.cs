@@ -43,8 +43,17 @@ public class IngestedSnapshot
     /// three games these fixes unquarantine would keep publishing the league's figures
     /// until the provider happened to send a new snapshot of each.
     /// </para>
+    /// <para>
+    /// 7 — the count of league game records that joined to no game
+    /// (<see cref="LeagueGameJoin"/>, issue #210), which is written at league-games ingest
+    /// and so exists for no snapshot already ledgered. A new table like 4 and 5, but the
+    /// reason to bump is the cadence rather than the shape: the league's collections are
+    /// captured once a day, so without this the page that renders the number would say
+    /// nothing at all for up to a day after the deploy — and the day it lands is the first
+    /// day of a postseason whose eleven fixtures are the whole reason for counting.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     public int Id { get; set; }
 

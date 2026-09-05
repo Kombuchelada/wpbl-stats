@@ -493,6 +493,25 @@ namespace WpblStats.Data.Migrations
                     b.ToTable("IngestedSnapshots");
                 });
 
+            modelBuilder.Entity("WpblStats.Core.Domain.LeagueGameJoin", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Records")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Unmatched")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("LeagueGameJoins");
+                });
+
             modelBuilder.Entity("WpblStats.Core.Domain.Linescore", b =>
                 {
                     b.Property<int>("Id")

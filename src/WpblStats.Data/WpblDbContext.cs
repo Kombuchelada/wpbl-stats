@@ -26,6 +26,7 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
     public DbSet<SeasonFieldingLine> SeasonFieldingLines => Set<SeasonFieldingLine>();
     public DbSet<StandingsRow> StandingsRows => Set<StandingsRow>();
     public DbSet<DataVersion> DataVersions => Set<DataVersion>();
+    public DbSet<LeagueGameJoin> LeagueGameJoins => Set<LeagueGameJoin>();
     public DbSet<IngestedSnapshot> IngestedSnapshots => Set<IngestedSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

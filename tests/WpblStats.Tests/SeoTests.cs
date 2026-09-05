@@ -112,8 +112,9 @@ public sealed class SeoTests(PostgresFixture postgres)
                 $"<loc>http://localhost{path}</loc><lastmod>{Stamp(expected)}</lastmod>",
                 Regex.Replace(xml, @">\s+<", "><"));
 
-        // Every URL but /about, which is copy: a deploy changes it and nothing this site
-        // can read does, so it is listed with no date rather than with today's.
+        // Every URL but /about, which is copy: a deploy changes it, so it is listed with no
+        // date rather than with today's. Sitemap.cs carries why the one live number on it
+        // does not earn it one.
         Assert.Equal(93, Regex.Matches(xml, "<lastmod>").Count);
         Assert.DoesNotContain("<loc>http://localhost/about</loc><lastmod>",
             Regex.Replace(xml, @">\s+<", "><"));
