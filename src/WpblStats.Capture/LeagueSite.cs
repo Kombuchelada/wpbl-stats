@@ -4,9 +4,10 @@ namespace WpblStats.Capture;
 
 /// <summary>
 /// The league's own marketing site, as capture sees it: pages of WordPress records — the
-/// player directory, and the game, venue and team collections — over HTTP. Like
-/// <see cref="PrestoFeed"/> it hands back the bytes that arrived and never a parsed
-/// object; nothing may interpret a response before it is archived.
+/// player directory, the game, venue and team collections, and the <c>game_type</c>
+/// taxonomy — over HTTP. Like <see cref="PrestoFeed"/> it hands back the bytes that
+/// arrived and never a parsed object; nothing may interpret a response before it is
+/// archived.
 /// </summary>
 /// <remarks>
 /// A different host from the stats proxy, with a different etiquette. Their
@@ -21,16 +22,21 @@ public sealed class LeagueSite(HttpClient http, CaptureOptions options) : IDispo
     public const string TotalPagesHeader = "X-WP-TotalPages";
 
     /// <summary>Records per request — WordPress's own maximum for <c>per_page</c>, so the
-    /// whole player directory is two requests rather than seven, and the other three
+    /// whole player directory is two requests rather than seven, and the other four
     /// collections are one each.</summary>
     private const int PageSize = 100;
 
     /// <summary>One page of a collection: the status, the body, and how many pages exist.</summary>
-    /// <param name="postType">The <c>wp/v2</c> post type — see <see cref="LeagueCollection.All"/>.</param>
+    /// <param name="restBase">
+    /// The last segment of the <c>wp/v2</c> route — see <see cref="LeagueCollection.All"/>.
+    /// A post type for four of the collections and a taxonomy for the fifth, which is a
+    /// distinction WordPress makes and this method does not: both page identically, so
+    /// asking for <c>game_type</c> costs nothing beyond naming it (issue #208).
+    /// </param>
     public async Task<(int Status, byte[] Body, int TotalPages)> GetCollectionPageAsync(
-        string postType, int page, CancellationToken cancellationToken)
+        string restBase, int page, CancellationToken cancellationToken)
     {
-        var url = $"{options.LeagueSiteUrl}/wp-json/wp/v2/{postType}?per_page={PageSize}&page={page}";
+        var url = $"{options.LeagueSiteUrl}/wp-json/wp/v2/{restBase}?per_page={PageSize}&page={page}";
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Accept", "application/json");

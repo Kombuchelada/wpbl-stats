@@ -171,8 +171,8 @@ public sealed class FakePresto : IAsyncDisposable
     public ConcurrentQueue<DateTimeOffset> Pings { get; } = new();
 
     /// <summary>
-    /// Bodies served for the league's WordPress collections, keyed by post type, one per
-    /// page in page order. That is a second provider on a second host in production; it is
+    /// Bodies served for the league's WordPress collections, keyed by their <c>wp/v2</c>
+    /// rest base — four post types and one taxonomy — one body per page in page order. That is a second provider on a second host in production; it is
     /// served here so no test reaches the real marketing site, and left empty by default
     /// so a capture test that is not about it captures nothing from it.
     /// </summary>
@@ -182,14 +182,14 @@ public sealed class FakePresto : IAsyncDisposable
     /// <summary>The player directory's pages — the collection most tests mean.</summary>
     public IList<byte[]> PlayerDirectoryPages => PagesFor("wpbl_player");
 
-    /// <summary>Each league-site request's post type, page number and user-agent, in order.</summary>
-    public ConcurrentQueue<(string PostType, int Page, string UserAgent)> LeagueRequests { get; } = new();
+    /// <summary>Each league-site request's rest base, page number and user-agent, in order.</summary>
+    public ConcurrentQueue<(string RestBase, int Page, string UserAgent)> LeagueRequests { get; } = new();
 
-    /// <summary>The pages configured for a post type, created empty on first mention.</summary>
-    public IList<byte[]> PagesFor(string postType)
+    /// <summary>The pages configured for a rest base, created empty on first mention.</summary>
+    public IList<byte[]> PagesFor(string restBase)
     {
-        if (!LeaguePages.TryGetValue(postType, out var pages))
-            LeaguePages[postType] = pages = [];
+        if (!LeaguePages.TryGetValue(restBase, out var pages))
+            LeaguePages[restBase] = pages = [];
         return pages;
     }
 
@@ -248,12 +248,15 @@ public sealed class FakePresto : IAsyncDisposable
             presto.Standings.TryGetValue(seasonId, out var body)
                 ? Results.Bytes(body, "application/json")
                 : Results.NotFound());
-        app.MapGet("/wp-json/wp/v2/{postType}", (HttpContext http, string postType) =>
+        // One route for post types and taxonomies alike, because that is how WordPress
+        // serves them: `wp/v2/wpbl_game` and `wp/v2/game_type` differ only in the segment
+        // (issue #208).
+        app.MapGet("/wp-json/wp/v2/{restBase}", (HttpContext http, string restBase) =>
         {
             var page = int.TryParse(http.Request.Query["page"], out var requested) ? requested : 1;
-            presto.LeagueRequests.Enqueue((postType, page, http.Request.Headers.UserAgent.ToString()));
+            presto.LeagueRequests.Enqueue((restBase, page, http.Request.Headers.UserAgent.ToString()));
 
-            var pages = presto.LeaguePages.TryGetValue(postType, out var configured) ? configured : [];
+            var pages = presto.LeaguePages.TryGetValue(restBase, out var configured) ? configured : [];
             if (page < 1 || page > pages.Count)
                 return Results.NotFound();
 

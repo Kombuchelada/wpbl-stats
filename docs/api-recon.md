@@ -1790,6 +1790,44 @@ collection is **not** a naming authority the way the player directory is — `Te
 keeps coming from the feed. The colours are stored and rendered nowhere; team colour on a
 stat page is a design decision (ADR-0004), not an ingest one.
 
+### The `game_type` taxonomy
+
+Recon 2026-09-05, prompted by ADR-0012. `wpbl_game` records are tagged from a real
+WordPress taxonomy, and it is the only machine-readable source anywhere of which games are
+postseason — the Presto feed has never emitted a `game_type` other than `regular` on any of
+its fifty-nine games.
+
+```
+GET /wp-json/wp/v2/game_type?per_page=100
+```
+
+Five terms, served as one page (`X-WP-TotalPages: 1`), each with an `id`, `name`, `slug`
+and a `count` of the posts tagged with it:
+
+| id | slug | name | count |
+| --- | --- | --- | --- |
+| 47 | `regular-season` | Regular Season | 30 |
+| 48 | `playoffs` | Playoffs | 6 |
+| 49 | `championship` | Championship | 5 |
+| 74 | `postseason` | Postseason | 11 |
+| 46 | `exhibition` | Exhibition | 0 |
+
+It is two-level rather than five flat buckets: `postseason`'s eleven posts are exactly
+`playoffs`' six plus `championship`'s five, which is the structure a bracket would need
+(ADR-0012 keeps Round as a separate, empty axis for it).
+
+Captured daily under `wp/game-types/<stamp>-p<NN>.json`, alongside the four post types and
+under the same cycle stamp. A taxonomy is not a post type, but WordPress serves it under
+`wp/v2` with the same envelope, the same `per_page` maximum and the same `X-WP-TotalPages`
+header, so capture asks for it exactly as it asks for `wpbl_game` — the collection is named
+by its rest base rather than by a post type for that reason (issue #208).
+
+**Nothing reads the terms.** It is captured ahead of any consumer because capture is
+unrepeatable and the postseason it describes runs 2026-09-09 to 2026-09-22: what is not
+recorded in that window is gone. The join that would make it useful per game is
+`stats_game_id`, which is `""` on all eleven postseason posts and fills only once a game
+goes final (caveat 2).
+
 ## Implications for ingestion
 
 - Archive at the **proxy** layer, and store `presto_data` intact — it is the raw upstream
