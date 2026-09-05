@@ -35,3 +35,4 @@ logs/
 
 # The trx the archive gate reads its own test count back out of
 TestResults/
+.claude/worktrees/

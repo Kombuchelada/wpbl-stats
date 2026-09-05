@@ -299,15 +299,26 @@ public static class GameDerivation
                     Reached(play.BatterName);
                     RunnerSegments(segments.Skip(1));
                     break;
-                case "unknown" when ReachedOnErrorPattern.IsMatch(batterClause):
-                    // Caveat 34's second shape: the `SAC` flag rides a clause that puts the
-                    // batter *on* rather than one that retires her — "Suzu Narasaki reached
-                    // first on an error by 3b, SAC" (`oozmyb0viot6et3k`, seq 36). She laid
-                    // the bunt down, the third baseman threw it away, and official scoring
-                    // credits the sacrifice and charges no at-bat all the same: the sacrifice
-                    // is earned by giving herself up, not by being retired. Read as a plain
-                    // reach-on-error it charged the at-bat her line exempts and left the
-                    // sacrifice hit uncounted (AB 2v1, SH 0v1).
+                case "unknown" when ReachedOnAFieldingMisplayPattern.IsMatch(batterClause):
+                    // A fielder muffed it and the batter is standing on a bag nobody gave
+                    // her: a plate appearance, a runner on somebody's account, and — unless
+                    // she gave herself up to put one there — an at-bat charged, because she
+                    // was not awarded the base and nothing else exempts it.
+                    //
+                    // The dropped-third-strike form of the same sentence — "struck out
+                    // swinging, reached first on a wild pitch" — cannot arrive here
+                    // whatever this pattern admits: the feed types it `strikeout` and the
+                    // case above claims it on the event type alone (caveat 44).
+                    //
+                    // Caveat 34's second shape is the exemption: the `SAC` flag rides a
+                    // clause that puts the batter *on* rather than one that retires her —
+                    // "Suzu Narasaki reached first on an error by 3b, SAC"
+                    // (`oozmyb0viot6et3k`, seq 36). She laid the bunt down, the third
+                    // baseman threw it away, and official scoring credits the sacrifice and
+                    // charges no at-bat all the same: the sacrifice is earned by giving
+                    // herself up, not by being retired. Read as a plain reach-on-misplay it
+                    // charged the at-bat her line exempts and left the sacrifice hit
+                    // uncounted (AB 2v1, SH 0v1).
                     //
                     // The flag is the same flag, so it is read with the same helper rather
                     // than with an `EndsWith` — the reason is written out at the groundout
@@ -327,8 +338,6 @@ public static class GameDerivation
                     PlateAppearance(atBat: !sacrificeBunt, batterClause);
                     if (sacrificeBunt)
                         Batter().SacrificeHits++;
-                    // She reached; the error is the fielder's, and the branch's own job is
-                    // unchanged by the flag.
                     Reached(play.BatterName);
                     RunnerSegments(segments.Skip(1));
                     break;
@@ -510,6 +519,37 @@ public static class GameDerivation
             {
                 if (Match(segment, TrailingEventPattern) is { } trailing)
                     RunnerSegment($"{advanced.Groups["name"].Value} {trailing.Groups["event"].Value}");
+                else if (!_teamOfPlayer.ContainsKey(advanced.Groups["name"].Value))
+                    // The one way out of this grammar with no report at the end of it, and
+                    // it is this branch and only this branch. Every other arm records
+                    // something, so a clause none of them recognizes reaches the `else`
+                    // below and is named; an advancement carrying no trailing event records
+                    // nothing by design — it is the correct reading of "Jua Park advanced
+                    // to second on a wild pitch" — so a clause it matches wrongly is
+                    // swallowed whole and leaves not one trace anywhere.
+                    //
+                    // That is how `awbrugq1q63c3uph` seq 8 came to show as "cause not
+                    // established": with no batter branch claiming it, the whole of
+                    // "Ashton Lansdell reached first on a dropped fly by cf, advanced to
+                    // second on the error" was read as a runner called "Ashton Lansdell
+                    // reached first on a dropped fly by cf," advancing, and the plate
+                    // appearance, the at-bat and the batter faced simply never happened
+                    // (caveat 49). The pattern above now claims that clause, but the next
+                    // novel phrasing would have gone the same way.
+                    //
+                    // The check is the weakest one that catches it: an advancement records
+                    // nothing, so it needs the name for nothing, so the name may as well
+                    // be held to being somebody in this game — either team, the players
+                    // the feed gave no id included. A phantom is by construction a clause
+                    // with the grammar's own words in it, so it is never a name. Nothing
+                    // in the whole Archive trips it (checked 2026-09-05, every snapshot of
+                    // every game, not only the newest of each), and this site's own
+                    // misreading is what it says, so it is worded into the family the
+                    // release gate blocks on — the same sentence a phantom refused at the
+                    // mound gets, with the clause it was cut out of quoted for the same
+                    // reason (#147, #148 §3).
+                    Problem($"'{advanced.Groups["name"].Value}' was read as a runner advancing "
+                        + $"but is on neither roster — read from the play description '{_play.Narrative}'");
             }
             else if (Match(segment, ScoredPattern) is { } scored)
             {
@@ -833,7 +873,36 @@ public static class GameDerivation
 
         private static readonly Regex RbiPattern = new(@", (?:(?<count>\d+) )?RBI\b", RegexOptions.Compiled);
         private static readonly Regex DoublePlayPattern = new(@"\b(?:grounded|lined|flied|popped|hit) into (?:double|triple) play\b", RegexOptions.Compiled);
-        private static readonly Regex ReachedOnErrorPattern = new(@"^.+? reached (?:\w+ )?on an? (?:\w+ )?error\b", RegexOptions.Compiled);
+        /// <summary>
+        /// The batter put on by a fielder's misplay, on a play the feed types
+        /// <c>unknown</c>. Two alternatives, and the first is the structural one: a clause
+        /// that names <em>which base the batter reached</em> is the batter's clause and
+        /// puts her on, whatever the misplay is called. Enumerating the names instead is
+        /// how <c>awbrugq1q63c3uph</c> seq 8 went unread — <c>reached first on a dropped
+        /// fly by cf</c> carries no <c>error</c> for the second alternative to find, and
+        /// nothing else claimed it either (caveat 49).
+        ///
+        /// The named base is what keeps the first alternative from being a catch-all. The
+        /// two other things a batter reaches on say <c>reached on …</c> with no base in
+        /// front of it — a fielder's choice, which has an event type of its own, and
+        /// catcher's interference, which is not an at-bat and is claimed by the case above
+        /// this one — so a base named after <c>reached</c> is precisely the shape that
+        /// means a fielder muffed it. The trade is deliberate and it is the wide side:
+        /// admitting a misplay this parser has not seen a name for charges the at-bat the
+        /// official line charges anyway, while a pattern narrow enough to miss it charges
+        /// nothing to nobody, which is the failure this one was written for.
+        ///
+        /// The second alternative is the original error wording kept whole. No archived
+        /// error clause omits the base, so it buys no archived play today; it costs
+        /// nothing and the pattern was written without a base for a reason nobody recorded.
+        ///
+        /// Neither alternative reads a name. The batter is the play's <c>batter_name</c>
+        /// and all this decides is whether the clause is hers, so the lazy group in front
+        /// of <c>reached</c> can invent nobody however far it runs.
+        /// </summary>
+        private static readonly Regex ReachedOnAFieldingMisplayPattern = new(
+            @"^.+? reached (?:(?:first|second|third|home) on\b|(?:\w+ )?on an? (?:\w+ )?error\b)",
+            RegexOptions.Compiled);
         /// <summary>
         /// The two interference calls, which the feed spells in the batter's clause and
         /// types differently from each other: batter's interference arrives as event_type
