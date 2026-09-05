@@ -10,15 +10,26 @@ a two-day-old feed is not a stable contract.
 `https://stats.womensprobaseballleague.com` serves a static shell at `/games/<id>`
 whose `/games/app.js` bundle fetches same-origin JSON. Public endpoints need **no
 authentication** — no key, no cookie, no `Referer` check. Requests send
-`Accept: application/json`.
+`Accept: application/json`. (Two doors have shut since: the spec endpoints below, and
+one `/v1/…` route noted in the table.)
 
 **The service publishes its own OpenAPI contract** (found 2026-08-09, after the original
 recon reverse-engineered the API from `app.js`): Swagger UI at `/docs`, spec at
 [`/openapi.yaml`](https://stats.womensprobaseballleague.com/openapi.yaml). It calls
 itself the *WPBL Stats Collector API* and tags every operation `Public`, `Partner`,
-`Admin`, `WebSocket`, or `Webhook`. **Read the spec before reverse-engineering anything
-here** — `app.js` only calls a fraction of what exists, and the endpoints it never
-touches are the interesting ones (§ Endpoints).
+`Admin`, `WebSocket`, or `Webhook`. `app.js` only calls a fraction of what exists, and
+the endpoints it never touches are the interesting ones (§ Endpoints).
+
+**Both spec endpoints are shut as of 2026-09-05.** `/openapi.yaml` and `/docs` now answer
+`401 authentication required` with `WWW-Authenticate: Basic realm="WPBL Stats"` — HTTP
+Basic at the proxy in front of the service, not the `X-API-Key` scheme the spec itself
+describes, so a partner key would not open it either. This section used to say "read the
+spec before reverse-engineering anything here" and that instruction is no longer
+followable: the endpoint table below, with its operation tags, is now the only record of
+what the spec said while it was open, it cannot be re-read, and nothing will say whether
+it has changed since 2026-08-09. Everything the site runs on is unaffected — every
+`Public` `/v1/…` route tried that day answered 200 unauthenticated exactly as before,
+with the one exception in the table.
 
 Public responses are *delayed*, and the delay is advertised in an `X-Data-Delay-Seconds`
 response header. Measured value: **5 seconds**. `Partner` endpoints take an `X-API-Key`
@@ -41,7 +52,7 @@ found in `/openapi.yaml` on 2026-08-09 and are not called by `app.js`.
 | `GET /v1/games` | `{count, games[]}` — **paginated: 50 entries unless asked otherwise** (58 in the season on 2026-09-03) | Full season schedule; same per-game shape as the single-game endpoint, plus a `state` summary. `limit`/`offset` both work and `count` is the page's, not the season's — **caveat 48**, which cost a fortnight of truncated schedule |
 | `GET /v1/games/<id>` | game metadata, ~2.7 KB | IDs, names, `game_type`, `counts_in_standings`, `scheduled_start`, `completed_at`, `status`, `presto_data` |
 | `GET /v1/games/<id>/boxscore` | full boxscore, ~82 KB | The substantive payload — see below. Its `tracking_activity` is capped at 200; **the cap is the embed, not the data** — see § TrackMan |
-| `GET /v1/games/<id>/activity` | **(new)** complete tracking, paginated | `limit`/`offset`, `limit=1000` accepted. **The uncapped TrackMan feed** — the single most important endpoint we were not calling. See § TrackMan |
+| `GET /v1/games/<id>/activity` | **(new)** complete tracking, paginated — **🔑 as of 2026-09-05** | `limit`/`offset`, `limit=1000` accepted. **The uncapped TrackMan feed** — the single most important endpoint we were not calling. See § TrackMan. It answered `401 missing api key` for every game tried on 2026-09-05, having served a 200 as recently as the capture of 2026-08-30; alone among the `Public` `/v1/…` routes, it now needs the key |
 | `GET /v1/games/<id>/state` | **(new)** live state only | Cheap poll for score/inning/count without the 82 KB boxscore |
 | `GET /v1/games/<id>/changes` | **(new)** 🔑 | Ordered change events with `afterSequence` **replay** — the partner answer to a dropped socket |
 | `GET /v1/games/<id>/pitches` | **(new)** 🔑 | Pitch events |
@@ -297,7 +308,8 @@ Verified three ways on 2026-08-09:
 The practical consequence is large: **766 activities are retrievable for the two tracked
 games where we could previously see 400**, and no data was ever lost. The live frame
 burst is *not* the only complete copy, catching the burst is not load-bearing, and
-`qk2oug9ikob2a1hl`'s innings 1–3 are recoverable with a single unauthenticated GET.
+`qk2oug9ikob2a1hl`'s innings 1–3 were recoverable with a single unauthenticated GET —
+until 2026-09-05, when the endpoint started answering `401 missing api key` (§ Endpoints).
 This substantially undercuts the rationale for #68 and #69 — reduced from "the only way
 to ever obtain this data" to a latency and belt-and-braces argument. Revisit both.
 
@@ -317,6 +329,11 @@ the provider's to keep serving, and it demotes the socket and the boxscore embed
 they now are: a faster copy and a partial one. The two failures are contained separately,
 so a provider having a bad minute with one snapshot still files the other, and neither can
 take the socket down.
+
+**That capture cannot succeed while the endpoint is keyed** (observed 2026-09-05, § Endpoints).
+The last archived page is from 2026-08-30 and the two tracked games were backfilled long
+before, so nothing is known to be lost; a third tracked game arriving while the door stays
+shut would leave the boxscore's 200-item embed and the socket as the only copies.
 
 An empty list is archived like any other body. It is not nothing: tracking arrives days
 late and per-game, so a dated "no tracking for this game yet" is how the arrival of a
@@ -538,7 +555,8 @@ observation is the durable part and the response is in the ADR.
    `GET /v1/seasons/<sid>/standings` returns ranked teams with W/L, winning percentage,
    games behind, runs for/against, run differential, home/away splits, last ten, and
    streak — plus the metadata that matters for us: `provisional`, `source_through`,
-   `calculation_version` (`baseball-v3`), `tie_policy` (`mlb`), and
+   `calculation_version` (`baseball-v4` as of 2026-09-05, `baseball-v3` when this was
+   written; the payload's shape and field names are unchanged), `tie_policy` (`mlb`), and
    **`tiebreak_policy: "unresolved"`**. That last field is the league's own admission,
    in machine-readable form, that no tiebreaker has been published — the same conclusion
    we reached independently, and a better thing to cite than our own reasoning.
