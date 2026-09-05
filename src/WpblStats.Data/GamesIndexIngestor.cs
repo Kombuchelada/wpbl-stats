@@ -85,6 +85,16 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
 
         if (entry.SeasonName.Length > 0)
             season.Name = entry.SeasonName;
+
+        // The recorded judgement, and only where nothing better is stored: the league's own
+        // game records are what actually settle this, and they are captured once a day where
+        // this runs every poll, so the fallback's job is the hours before those records have
+        // been read and never a correction to them (ADR-0012, issue #211). Written from here
+        // rather than left to the league ingest so that a site whose league capture is
+        // failing — an unreachable WordPress, a collection that changed shape — still knows
+        // when the regular season ended, which is the one input the phase of every game
+        // depends on and the one whose absence nothing downstream can notice.
+        season.RegularSeasonEnd ??= RegularSeasonBoundary.Curated(season.ProviderId);
         return season;
     }
 

@@ -75,6 +75,12 @@ Season id for 2026 is `c9sgab9f9yx00z75` ("Womens Pro Baseball League 2026",
 `startDate` 2026-03-01, `endDate` 2026-11-15). Presto classifies the league under
 organization "Other (unaffiliated) pro baseball leagues" (`OPB`), sport `bsb`.
 
+**`endDate` is not the end of the regular season and is not the end of play.** The last
+regular-season game is 2026-09-06 and the Championship finishes on 2026-09-22; 2026-11-15
+is the outer bound of the competition and nothing happens between. It is neither ingested
+nor rendered, and ADR-0012 turns on not using it: the regular-season boundary comes from
+the league's own game records instead (§ "The `game_type` taxonomy", issue #211).
+
 ## Boxscore payload
 
 Wrapped as `{boxscore: {...}}` with `game_id`, `provider`, `game_status`,
@@ -1822,11 +1828,27 @@ under the same cycle stamp. A taxonomy is not a post type, but WordPress serves 
 header, so capture asks for it exactly as it asks for `wpbl_game` — the collection is named
 by its rest base rather than by a post type for that reason (issue #208).
 
-**Nothing reads the terms.** It is captured ahead of any consumer because capture is
-unrepeatable and the postseason it describes runs 2026-09-09 to 2026-09-22: what is not
-recorded in that window is gone. The join that would make it useful per game is
-`stats_game_id`, which is `""` on all eleven postseason posts and fills only once a game
-goes final (caveat 2).
+**Every `wpbl_game` record carries its terms twice, and the second copy is the usable
+one.** The post has a `game_type` array of term ids (`"game_type": [47]`) and a
+`class_list` carrying the same terms as slugs (`"game_type-regular-season"`) — WordPress's
+body classes, where a term in taxonomy `t` renders as `t-slug`. The id is the better key of
+the two in principle, being immune to a rename, but resolving one needs the taxonomy above,
+which is a separate collection on a separate cycle; the slug is on the record already. So
+the boundary work reads the class list (issue #211), and the taxonomy itself is still read
+by nothing.
+
+**The postseason posts were tagged some time between 2026-08-10 and 2026-09-05.** The
+archived collection of 2026-08-10 has `Playoffs Game 1` in `game_type: []` with no
+`game_type-` class at all; on 2026-09-05 all 41 posts are tagged, and each of the eleven
+postseason posts carries two terms — its round *and* `postseason`. A record tagged with
+nothing is therefore normal for a fixture the league has posted but not finished filling
+in, and must not be read as a regular-season game by default.
+
+**Nothing reads the terms per game.** The taxonomy is captured ahead of any consumer
+because capture is unrepeatable and the postseason it describes runs 2026-09-09 to
+2026-09-22: what is not recorded in that window is gone. The join that would make it useful
+per game is `stats_game_id`, which is `""` on all eleven postseason posts and fills only
+once a game goes final (caveat 2).
 
 ## Implications for ingestion
 

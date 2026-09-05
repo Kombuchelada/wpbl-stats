@@ -970,6 +970,9 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateOnly?>("RegularSeasonEnd")
+                        .HasColumnType("date");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProviderId")
