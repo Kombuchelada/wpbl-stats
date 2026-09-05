@@ -850,6 +850,106 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    [Fact]
+    public void ABatterWhoReachedOnADroppedFly_IsChargedThePlateAppearanceAndTheAtBat()
+    {
+        // 2026-08-21 SF @ LA (awbrugq1q63c3uph), seq 8: "Ashton Lansdell reached first on a
+        // dropped fly by cf, advanced to second on the error (0-1 K)." A fielding misplay
+        // put her on, and the feed spelled it without the word `error` in the reaching
+        // clause — the one such phrasing in the whole Archive, against 2,400-odd that say
+        // `error` outright — so the pattern that reads a batter onto the bases missed it
+        // (caveat 49).
+        //
+        // The two figures it cost are the two the game was quarantined for: Lansdell's
+        // second at-bat and Whitmore's twenty-fifth batter faced. Nothing else moves —
+        // the advancement to second is no stat and there is no runner clause behind it.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-awbrugq1q63c3uph-20260903T011806Z.json")));
+
+        var lansdell = Batting(derived, "Ashton Lansdell");
+        Assert.Equal(2, lansdell.AtBats);
+        Assert.Equal(4, lansdell.PlateAppearances); // Two at-bats and two walks.
+        Assert.Equal(1, lansdell.Hits); // Her home run, and not this — a misplay is no hit.
+
+        Assert.Equal(25, Pitching(derived, "Kelsie Whitmore").BattersFaced);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheGameTheDroppedFlyQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-awbrugq1q63c3uph-20260903T011806Z.json")));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
+    [Fact]
+    public void AClauseNoBatterBranchClaims_IsAttributedRatherThanSwallowedSilently()
+    {
+        // The half of the defect above that mattered more than the phrasing. With no
+        // branch claiming the clause, the play fell through to the runner machinery and
+        // `AdvancedRunnerPattern` matched it — reading "Ashton Lansdell reached first on a
+        // dropped fly by cf," as a runner's name — and an advancement carrying no trailing
+        // event records nothing, so the parser reported nothing either. The game showed at
+        // `/quarantine` as "the cause has not been established", which was true and was
+        // the bug: the clause was right there in the play the two short figures came from.
+        //
+        // Asserted on the payload with the widened pattern's own words taken out, which is
+        // the state the parser was in before this commit and the state the next novel
+        // phrasing will arrive in. Whatever no batter branch claims is now named, with the
+        // narrative it was cut out of quoted (#148 §3), and in the wording the release gate
+        // blocks on — this is this site misreading a play, not the league publishing a bad
+        // one.
+        var json = File.ReadAllText(FixturePath("boxscore-awbrugq1q63c3uph-20260903T011806Z.json"))
+            .Replace("reached first on a dropped fly by cf", "put in play to cf", StringComparison.Ordinal);
+
+        var derived = GameDerivation.Derive(BoxscorePayload.Parse(json));
+
+        var problem = Assert.Single(derived.Problems);
+        Assert.Contains("Play seq 8 (bottom 1)", problem);
+        Assert.Contains("is on neither roster", problem);
+        Assert.Contains("Ashton Lansdell put in play to cf,", problem);
+        Assert.Equal(Attribution.ThisSite, QuarantineCauses.AttributionOfShape(problem));
+    }
+
+    [Fact]
+    public void ARunnerAdvancingUnderHerOwnName_IsStillNotAProblem()
+    {
+        // The guard's false-positive case, and the reason it asks the roster rather than
+        // the clause: "Amanda Gianelloni advanced to second on a wild pitch." records
+        // nothing too, and must go on recording nothing quietly. Nothing in the Archive
+        // trips the guard — every snapshot of every game, not just the newest of each —
+        // and this game holds five of the shape, three of them behind a runner who is not
+        // the batter.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-gstfxmwv1zkcza31-20260904T030055Z.json")));
+
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void ADroppedThirdStrikeOnAWildPitch_IsStillReadByTheStrikeoutBranchAlone()
+    {
+        // 2026-08-30 (gstfxmwv1zkcza31) seq 2: "Denae Benites struck out swinging, reached
+        // first on a wild pitch (2-2 BBFSS)." The other clause in the Archive that says
+        // `reached first on a …` and is not a fielding misplay — and it is typed
+        // `strikeout`, so the switch claims it on the event type long before the widened
+        // misplay pattern is consulted (caveat 44). Pinned because widening that pattern is
+        // exactly the change that could have started reading this one as an ordinary
+        // reaching: it would still charge the at-bat, and would silently drop the strikeout
+        // off both her line and the pitcher's.
+        var report = Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-gstfxmwv1zkcza31-20260904T030055Z.json")));
+
+        var benites = Batting(report.Derived, "Denae Benites");
+        Assert.Equal(4, benites.AtBats);
+        Assert.Equal(1, benites.Strikeouts);
+        Assert.Equal(1, benites.Hits);
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)

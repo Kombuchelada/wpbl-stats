@@ -1491,6 +1491,52 @@ observation is the durable part and the response is in the ADR.
     nothing new, and the paging bound, are both logged as warnings — the two remaining ways
     the walk can end early.
 
+49. **A clause no batter branch claims can be eaten by the runner grammar and reported
+    nowhere.** `Ashton Lansdell reached first on a dropped fly by cf, advanced to second on
+    the error (0-1 K).` (`awbrugq1q63c3uph`, seq 8, typed `unknown`). The phrasing is the
+    small half of this. A fielding misplay put the batter on and the feed spelled it without
+    the word `error`, so the pattern that reads a batter onto the bases — written as
+    "reached … on a … error", because that is how every earlier one read — did not
+    recognize it. The newest snapshot of every archived game holds 53 batter-reaching
+    clauses typed `unknown`: 52 say `error` outright and this is the other one (2026-09-05).
+
+    The large half is what the parser did next, and it is the part worth reading. With no
+    batter branch claiming the play, every clause of it went to the runner grammar, where
+    `advanced to second` matched — and the lazy name group in front of that phrase, which is
+    forbidden to span an action phrase (caveat 15) and forbidden nothing else, took `Ashton
+    Lansdell reached first on a dropped fly by cf,` for a runner's name. An advancement
+    carrying no trailing event records nothing, which is the correct reading of `Amanda
+    Gianelloni advanced to second on a wild pitch`, so the parser recorded nothing — and
+    **said nothing**. No plate appearance, no at-bat, no batter faced, and no problem
+    reported. The two short figures reached `/quarantine` under "the cause has not been
+    established", which was true of the site and false of the evidence: the cause was one
+    clause of one play in the same game.
+
+    That is the failure mode this registry is for. An unreadable clause is normally loud —
+    every other arm of the runner grammar records something, so a clause none of them
+    recognizes falls to the end and is named with its text quoted. The advancement arm is
+    the one that can match and legitimately record nothing, which makes it the one way out
+    of the grammar with no report at the end of it.
+
+    Both halves are closed, and the second one is the fix. The reaching pattern now reads
+    *which base she reached* rather than *what the misplay is called*: `reached
+    first|second|third|home on …` is the batter's clause and puts her on, whatever the feed
+    calls what the fielder did, while the two things a batter reaches on that are **not** a
+    misplay — a fielder's choice and catcher's interference — both say `reached on …` with
+    no base in front of it and are claimed elsewhere on the event type. And the advancement
+    arm now requires the name it matched to be somebody in this game, reporting it as this
+    site's own misreading when it is not, with the narrative quoted (#147, #148 §3). Nothing
+    in the Archive trips that check — every snapshot of every game, 2026-09-05 — so what it
+    costs is nothing and what it buys is that the next phrasing the grammar has not learned
+    is attributed rather than swallowed.
+
+    One sibling clause is deliberately untouched: `Denae Benites struck out swinging,
+    reached first on a wild pitch (2-2 BBFSS).` (`gstfxmwv1zkcza31`, seq 2) is the
+    dropped-third-strike path of caveat 44, typed `strikeout`, and the switch claims it on
+    the event type long before any of this is consulted. Widening the reaching pattern must
+    never reach it: read as an ordinary reaching it would still charge the at-bat, and would
+    quietly drop the strikeout off both her line and the pitcher's.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
