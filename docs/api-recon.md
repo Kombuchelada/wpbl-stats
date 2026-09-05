@@ -1490,6 +1490,34 @@ observation is the durable part and the response is in the ADR.
     endpoint caps `limit` again, in exactly this way, unobserved. A full page that holds
     nothing new, and the paging bound, are both logged as warnings — the two remaining ways
     the walk can end early.
+51. **The `SAC` flag can ride a clause that puts the batter on, not one that retires her.**
+    Caveat 34's second shape, found 2026-09-05 in `oozmyb0viot6et3k` (San Francisco at New
+    York, 2026-09-04), which quarantined on it. Sequence 36: `"Suzu Narasaki reached first
+    on an error by 3b, SAC (1-0 B); Madison Willan advanced to second."` — `event_type:
+    "unknown"`, the reach-on-error shape, with the flag in its usual place at the end of the
+    batter clause. She laid the bunt down, the third baseman threw it away, and official
+    scoring credits the sacrifice and charges no at-bat all the same (her line: `ab: 1`,
+    `sh: 1`): the sacrifice is earned by giving herself up, not by being retired, and the
+    fielder's mistake does not take it back. Read as a plain reach-on-error the play charged
+    the at-bat her line exempts and left the sacrifice hit uncounted — AB derived 2 vs 1, SH
+    0 vs 1 — so her batting published the league's figures instead of this site's.
+
+    It is rare and it is the whole population: surveyed over every archived boxscore, `SAC`
+    appears in four clause shapes and no others — `grounded out to p, SAC` (243 snapshots),
+    `grounded out to c, SAC` (50), this clause (4 snapshots, all of them the one play in the
+    one game), and `grounded out to p, SAC, bunt` (2, the rewording of caveat 34's second
+    half). `GameDerivation` now reads the flag on the reached-on-error branch with the same
+    `IsSacrificeFlagged` helper as the groundout group: the at-bat is exempted, a sacrifice
+    hit is credited, and the batter is still put on base, because she is on.
+
+    The credit is a sacrifice **hit** unconditionally, and that is a fact about the feed
+    rather than about the rules — a fly dropped for an error can be scored a sacrifice fly,
+    so the rules do allow a sacrifice on a clause like this one. The feed does not spell it
+    that way: no `SAC` flag has ever appeared on a fly, and every sacrifice fly it has sent
+    arrives as `event_type: "sacrifice"` with "sacrifice fly" in the narrative, which is a
+    branch of its own. So a flagged reach means a bunt. The day that stops being true the
+    game disagrees by SF and SH in opposite directions, which names the play rather than
+    quietly moving a number.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

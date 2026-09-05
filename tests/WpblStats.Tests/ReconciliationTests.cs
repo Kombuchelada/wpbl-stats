@@ -850,6 +850,49 @@ public sealed class ReconciliationTests
         Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
     }
 
+    /// <summary>
+    /// A committed fixture rather than a lean on the archive-wide theory, for the reason
+    /// every other quarantine regression here is one: the archive is absent on a hosted
+    /// runner, so a game only in the archive is proved on this machine and nowhere else —
+    /// and the clause is a single-sighting shape (four snapshots, all of them this one play
+    /// in this one game), which is exactly the kind the sweep cannot rediscover if it
+    /// regresses. The fixture is the newest snapshot copied byte for byte, so the theory
+    /// picks it up too and the two agree by construction.
+    /// </summary>
+    private const string TheSacrificeBuntThrownAway = "boxscore-oozmyb0viot6et3k-20260905T021508Z.json";
+
+    [Fact]
+    public void ASacrificeBuntTheFielderThrewAway_StillExemptsTheAtBat()
+    {
+        // 2026-09-04 (oozmyb0viot6et3k) sequence 36: "Suzu Narasaki reached first on an
+        // error by 3b, SAC (1-0 B); Madison Willan advanced to second." Caveat 34's second
+        // shape — the `SAC` flag on a clause that puts the batter on rather than one that
+        // retires her. She gave herself up, the third baseman threw it away, and official
+        // scoring credits the sacrifice and charges no at-bat all the same; read as a plain
+        // reach-on-error it charged the at-bat and dropped the sacrifice hit (AB 2v1, SH
+        // 0v1) and withheld her line.
+        //
+        // Her official line carries `sf: 1` as well, off a sacrifice fly typed
+        // `event_type: "sacrifice"` elsewhere in the game. Asserted here because it is the
+        // distinction the branch's credit rests on: the flag means a bunt, the event type
+        // means a fly, and nothing may start reading a flagged reach as a fly.
+        var derived = GameDerivation.Derive(ArchiveBoxscores.Load(FixturePath(TheSacrificeBuntThrownAway)));
+
+        var narasaki = Batting(derived, "Suzu Narasaki");
+        Assert.Equal(1, narasaki.AtBats);
+        Assert.Equal(1, narasaki.SacrificeHits);
+        Assert.Equal(1, narasaki.SacrificeFlies);
+        Assert.Empty(derived.Problems);
+    }
+
+    [Fact]
+    public void TheGameTheSacrificeBuntThrownAwayQuarantined_NowReconciles()
+    {
+        var report = Reconciliation.Reconcile(ArchiveBoxscores.Load(FixturePath(TheSacrificeBuntThrownAway)));
+
+        Assert.True(report.IsClean, string.Join("\n", report.Discrepancies));
+    }
+
     [Theory]
     [MemberData(nameof(FinalSnapshots))]
     public void NoDerivedLineEverCarriesAnActionPhraseInItsName(string path)

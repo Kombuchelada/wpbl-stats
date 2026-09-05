@@ -300,7 +300,35 @@ public static class GameDerivation
                     RunnerSegments(segments.Skip(1));
                     break;
                 case "unknown" when ReachedOnErrorPattern.IsMatch(batterClause):
-                    PlateAppearance(atBat: true, batterClause);
+                    // Caveat 34's second shape: the `SAC` flag rides a clause that puts the
+                    // batter *on* rather than one that retires her — "Suzu Narasaki reached
+                    // first on an error by 3b, SAC" (`oozmyb0viot6et3k`, seq 36). She laid
+                    // the bunt down, the third baseman threw it away, and official scoring
+                    // credits the sacrifice and charges no at-bat all the same: the sacrifice
+                    // is earned by giving herself up, not by being retired. Read as a plain
+                    // reach-on-error it charged the at-bat her line exempts and left the
+                    // sacrifice hit uncounted (AB 2v1, SH 0v1).
+                    //
+                    // The flag is the same flag, so it is read with the same helper rather
+                    // than with an `EndsWith` — the reason is written out at the groundout
+                    // branch above and applies verbatim here.
+                    //
+                    // A sacrifice *fly* cannot arrive down this branch, so the credit is an
+                    // SH unconditionally. Not because the rules forbid it — a dropped fly
+                    // that scores the runner anyway is still a sacrifice fly — but because
+                    // the feed does not spell one this way: surveyed across the whole
+                    // Archive, `SAC` appears only on `grounded out to p/c` (with or without
+                    // a trailing `bunt`) and on this one clause, and every sacrifice fly the
+                    // provider has ever sent arrived as event_type `sacrifice`, which has
+                    // its own branch and reads the word "fly" out of the narrative. If that
+                    // ever changes the game will disagree by SF and SH in opposite
+                    // directions, which names the play and is not a silent wrong number.
+                    var sacrificeBunt = IsSacrificeFlagged(batterClause);
+                    PlateAppearance(atBat: !sacrificeBunt, batterClause);
+                    if (sacrificeBunt)
+                        Batter().SacrificeHits++;
+                    // She reached; the error is the fielder's, and the branch's own job is
+                    // unchanged by the flag.
                     Reached(play.BatterName);
                     RunnerSegments(segments.Skip(1));
                     break;
