@@ -304,6 +304,57 @@ public sealed class ReconciliationTests
     }
 
     [Fact]
+    public void AnInfieldFlyIsAnOutAndAnAtBat_AndADroppedFoulBallIsNeither()
+    {
+        // 2026-08-26 BOS @ LA. The game reconciled for nine days as
+        // `Diana Ibarra popped up to ss` at seq 43, and on 2026-09-05 the provider
+        // republished the whole play-by-play: seq 43 became
+        // `Diana Ibarra infield fly to ss`, typed `unknown`, and a row that had never
+        // existed — `Ashton Lansdell Dropped foul ball, E3` — was inserted as the new seq
+        // 45, shifting every sequence after it by one (caveat 42, caveat 50).
+        //
+        // Both clauses in one test because they are the same revision and the same
+        // half-inning, and because what each one is worth is only legible against the
+        // other: the infield fly is an out and an at-bat, the dropped foul is neither, and
+        // reading either one the way the other should be read leaves the bottom of the 3rd
+        // wrong in the same direction.
+        var derived = GameDerivation.Derive(
+            ArchiveBoxscores.Load(FixturePath("boxscore-v4tqgh11vbo55wl3-20260905T010057Z.json")));
+
+        // Exactly one out and exactly one at-bat for the infield fly, which is what pins
+        // it between the two ways to get it wrong. Ibarra batted once and was hit by a
+        // pitch once, so an at-bat charged twice or not at all shows up here rather than
+        // in a total somebody has to reason backwards from.
+        var ibarra = Batting(derived, "Diana Ibarra");
+        Assert.Equal(1, ibarra.AtBats);
+        Assert.Equal(2, ibarra.PlateAppearances);
+
+        // Nothing whatsoever for the dropped foul: Lansdell's trip is the strikeout at the
+        // next sequence, and the row in the middle of it must not become a plate
+        // appearance of its own. Four trips (2 AB, a walk, a hit by pitch), one strikeout.
+        var lansdell = Batting(derived, "Ashton Lansdell");
+        Assert.Equal(2, lansdell.AtBats);
+        Assert.Equal(4, lansdell.PlateAppearances);
+        Assert.Equal(1, lansdell.Strikeouts);
+
+        // The pitcher's side of both: 4.1 innings is 13 outs, and 26 batters faced counts
+        // Ibarra's trip once and Lansdell's once. The out was the whole of what cascaded —
+        // an out missing at seq 43 put the derivation one behind the feed's `outs` field
+        // for the rest of the half-inning, which is why three plays that hold nothing
+        // unusual reported a disagreement each.
+        var schiano = Pitching(derived, "Gigi Schiano");
+        Assert.Equal(13, schiano.Outs);
+        Assert.Equal(26, schiano.BattersFaced);
+
+        // No unrecognized clause and no `outs field says` — a second out charged at seq 43
+        // would land here rather than anywhere above.
+        Assert.Empty(derived.Problems);
+
+        Assert.True(Reconciliation.Reconcile(
+            ArchiveBoxscores.Load(FixturePath("boxscore-v4tqgh11vbo55wl3-20260905T010057Z.json"))).IsClean);
+    }
+
+    [Fact]
     public void ABlankNarrativeThatStillNamesTheBatter_StaysSilentlySkipped()
     {
         // The narrower half of the rule above. `qik38y6p8336rqzc` sequence 44 is blank
