@@ -1565,6 +1565,42 @@ observation is the durable part and the response is in the ADR.
     never reach it: read as an ordinary reaching it would still charge the at-bat, and would
     quietly drop the strikeout off both her line and the pitcher's.
 
+50. **Two more batter events arrive under `event_type: "unknown"`, and a post-final
+    revision can introduce them into a game that reconciled.** Found 2026-09-05 in
+    `v4tqgh11vbo55wl3` (2026-08-26 BOS @ LA), which had been clean since its final nine
+    days earlier. The provider republished the whole play-by-play — a stolen base became a
+    passed ball, two RBI became one plus a throwing error, a dozen clauses were reworded —
+    and inside that revision the bottom of the 3rd gained both of these:
+
+    - `Diana Ibarra infield fly to ss (3-1 BKBB).` (seq 43), which the earlier snapshots
+      spelled `Diana Ibarra popped up to ss` and typed `popup`. It is a real out and a real
+      at-bat — the infield fly rule retires the batter when the umpire calls it, caught or
+      not — and the feed's own `outs` field agrees: 1 at this play, 2 at the next. Under
+      `unknown` it read as a baserunning annotation and counted nothing, which took the
+      at-bat, the pitcher's out and her batter faced, and then reported three plays after it
+      as `outs field says 2 but 1 were derived`. Eight disagreements from one unread clause;
+      seven of them numbers nothing was wrong with.
+    - `Ashton Lansdell Dropped foul ball, E3 (0-0).` (seq 45), a row that had never existed
+      before the revision. It carries no stat at all: it retires nobody, the `E3` is the
+      first baseman's error and errors are the box score's to report, and — unlike anything
+      else the parser reads — **it does not end the plate appearance**. Lansdell strikes out
+      at seq 46, in the at-bat this row is the middle of. So the correct handling is
+      silence, alongside `Failed pickoff attempt` and the roster moves; counting a plate
+      appearance would charge her twice for one trip.
+
+    The capital D mid-clause is the feed's own, exactly as in `Failed pickoff attempt`.
+    Both patterns are deliberately narrow — one archived occurrence each, and a shape seen
+    once says nothing about the shapes around it (the argument caveat 46 settles for the
+    doubled phrase). A clause that spells either of these some third way should stay
+    unrecognized and be looked at, not be swallowed by a pattern written wide today.
+
+    Two things this costs beyond the parse. The revision inserted a play, so every
+    `sequence` from 45 on shifted by one — caveat 42's tally of three renumberings in five
+    revised games is one short as of this game, and its warning about a `Play seq N` quoted
+    somewhere durable is what it looks like in practice. And a game reconciling is not a
+    property it keeps: this one passed the release gate for nine days and then stopped,
+    without a line of code changing, because the league rewrote what it said.
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only

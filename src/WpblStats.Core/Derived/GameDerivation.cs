@@ -341,6 +341,29 @@ public static class GameDerivation
                     Reached(play.BatterName);
                     RunnerSegments(segments.Skip(1));
                     break;
+                case "unknown" when IsInfieldFly(batterClause):
+                    // The infield fly rule: the umpire calls the batter out the moment the
+                    // ball goes up, caught or dropped, so the call *is* the out and there
+                    // is nothing else in the clause to read. The feed types it `unknown`
+                    // rather than as the popup it plainly looks like (caveat 50), which is
+                    // why it needs a guard here at all — as `popup` it would have gone
+                    // through the ordinary batting-out branch and never been noticed.
+                    //
+                    // An at-bat and one out, which is what the feed's own `outs` field
+                    // says: 1 at this play and 2 at the next. Last of the `unknown` guards
+                    // that claim a batter's clause, so the three above it keep whatever
+                    // they already claim — the shapes are disjoint today, and an ordering
+                    // that only works while they are disjoint is not one to rely on.
+                    //
+                    // The trailing segments are handed on rather than assumed absent.
+                    // `v4tqgh11vbo55wl3` seq 43 has none, but an infield fly is called
+                    // with runners on by definition, and the day one of them is doubled
+                    // off the clause that says so arrives exactly where every other
+                    // runner's does.
+                    PlateAppearance(atBat: true, batterClause);
+                    Outs(1);
+                    RunnerSegments(segments.Skip(1));
+                    break;
                 case "unknown":
                     // Substitutions, baserunning annotations, and the occasional
                     // malformed entry (docs/api-recon.md caveat 1) share this type.
@@ -467,6 +490,19 @@ public static class GameDerivation
         /// runner ruled caught stealing is excluded outright: that is never a plate
         /// appearance whoever the clause names, and it has a branch of its own.
         /// </summary>
+        /// <summary>
+        /// Whether an <c>unknown</c> play's leading clause is an infield fly called on the
+        /// batter — "Diana Ibarra infield fly to ss" (caveat 50). Discriminated the way
+        /// <see cref="IsBattingOut"/> is, on the play's own <c>batter_name</c> opening the
+        /// clause: the phrase says what shape the clause is and never whose stat it is, and
+        /// a fly ball is exactly the thing a runner's clause is written about ("… advanced
+        /// to third on the fly"). Asking equality with the batter's name is what stops this
+        /// charging her a second plate appearance off a clause that is somebody else's.
+        /// </summary>
+        private bool IsInfieldFly(string batterClause) =>
+            batterClause.StartsWith(_play.BatterName + " ", StringComparison.Ordinal)
+            && InfieldFlyPattern.IsMatch(batterClause[(_play.BatterName.Length + 1)..]);
+
         private bool IsBattingOut(string batterClause) =>
             batterClause.StartsWith(_play.BatterName + " ", StringComparison.Ordinal)
             && BattingOutPattern.IsMatch(batterClause[(_play.BatterName.Length + 1)..])
@@ -576,6 +612,7 @@ public static class GameDerivation
                     _placedRunners.Add(runner);
             }
             else if (FailedPickoffPattern.IsMatch(segment)
+                || DroppedFoulBallPattern.IsMatch(segment)
                 || PinchHitPattern.IsMatch(segment)
                 || RosterMove(_play) is not null
                 || MalformedRosterMovePattern.IsMatch(segment))
@@ -586,6 +623,16 @@ public static class GameDerivation
                 // The roster move is recognized off the play rather than off this clause,
                 // and the two are the same string: a play that announces one has only ever
                 // the one clause, which is what makes it a roster move at all (#147).
+                //
+                // A dropped foul ball carries nothing either, and it is worth saying why
+                // rather than filing it under "no stats" with the rest. It retires nobody,
+                // and — unlike every other clause in this method — it does not end the
+                // plate appearance: `Ashton Lansdell Dropped foul ball, E3` is seq 45 of
+                // `v4tqgh11vbo55wl3` and Lansdell strikes out at seq 46, in the at-bat this
+                // row is the middle of (caveat 50). Counting a plate appearance here would
+                // charge her twice for one trip. The `E3` is the first baseman's error, and
+                // errors are the box score's to report and never this parser's: fielding is
+                // taken rather than derived, so there is no fielding line here to move.
             }
             else if (DoubledPhrasePattern.IsMatch(segment))
             {
@@ -958,6 +1005,38 @@ public static class GameDerivation
         /// </summary>
         private static readonly Regex BattingOutPattern = new(
             @"^out at (?:first|second|third|home)\b", RegexOptions.Compiled);
+        /// <summary>
+        /// What is left of an infield fly once the batter's own name is off the front —
+        /// "infield fly to ss" (caveat 50). Anchored at the head and open at the tail, and
+        /// both halves of that are deliberate. The head is what says whose clause this is,
+        /// so nothing may precede the phrase. The tail is the provider's own decoration —
+        /// which fielder was under it, and any flag it chooses to hang there — and the
+        /// at-bat rule does not depend on it, the same argument caveat 34 settled for `SAC`.
+        ///
+        /// One archived clause is behind this and the rarity cuts the way it does for
+        /// <see cref="DoubledPhrasePattern"/> and <see cref="BattingOutPattern"/>: narrow,
+        /// because a shape seen once says nothing about the shapes around it. Spelling it
+        /// as, say, "infield fly" anywhere in the clause would swallow a dropped one the
+        /// day the feed writes the two events into a single clause the way it does for a
+        /// hit stretched into an out (caveat 15) — and that clause needs a branch, not this
+        /// one's silence. Unrecognized is the right answer to a shape nobody has read yet.
+        /// </summary>
+        private static readonly Regex InfieldFlyPattern = new(@"^infield fly\b", RegexOptions.Compiled);
+        /// <summary>
+        /// A foul pop dropped for an error, which retires nobody and ends nothing —
+        /// "Ashton Lansdell Dropped foul ball, E3 (0-0)" (caveat 50). The capital D
+        /// mid-clause is the feed's own, exactly as in `Failed pickoff attempt`, and it is
+        /// matched verbatim rather than case-insensitively for the same reason: what the
+        /// provider actually publishes is the only thing worth recognizing, and a clause it
+        /// spells some third way is a shape this parser has not read.
+        ///
+        /// A name must precede it, so the phrase alone is not a clause, but the name is not
+        /// checked against the play's <c>batter_name</c> the way <see cref="IsInfieldFly"/>
+        /// checks its own: nothing here turns on whose clause it is, because the branch
+        /// records nothing for anybody. Unanchored at the tail because this one is read off
+        /// an <c>unknown</c> play's raw segment, pitch annotation and all.
+        /// </summary>
+        private static readonly Regex DroppedFoulBallPattern = new(@"^.+ Dropped foul ball\b", RegexOptions.Compiled);
         private static readonly Regex RunnerOutPattern = new(@"^" + Name + @" out (?:at (?:first|second|third|home)\b|on the play)", RegexOptions.Compiled);
         private static readonly Regex PickedOffPattern = new(@"^" + Name + @" picked off\b", RegexOptions.Compiled);
         private static readonly Regex PinchRanPattern = new(@"^(?<name>.+?) pinch ran for (?<for>.+)$", RegexOptions.Compiled);
