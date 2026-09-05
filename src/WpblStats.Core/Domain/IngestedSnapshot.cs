@@ -33,8 +33,18 @@ public class IngestedSnapshot
     /// and the readers that move onto them next would otherwise find a season's worth of
     /// games with no published line at all — a short total rather than a missing column.
     /// </para>
+    /// <para>
+    /// 6 — three parser fixes to the play-by-play derivation, landed together: a batter who
+    /// reached on a fielding misplay the feed did not call an error (caveat 49), the infield
+    /// fly and the dropped foul ball (caveat 50), and the sacrifice bunt a fielder threw
+    /// away (caveat 51). Unlike 3, 4 and 5 this adds no column and no table — it changes
+    /// what the existing derivation *computes* from bytes already ingested, which is the
+    /// other reason to bump: the ledger would otherwise treat every game as done and the
+    /// three games these fixes unquarantine would keep publishing the league's figures
+    /// until the provider happened to send a new snapshot of each.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     public int Id { get; set; }
 

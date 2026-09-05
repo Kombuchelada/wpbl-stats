@@ -1352,11 +1352,13 @@ observation is the durable part and the response is in the ADR.
     rows reworded), and the fourteen empty rows moved `67, 77…93` → `69, 79…95`. Every one
     of them shifted by exactly the two inserted ahead of them.
 
-    Not a one-off. Three of the five archived games with a post-final revision renumber:
+    Not a one-off. Four of the six archived games with a post-final revision renumber:
     `dtksss0az7dpa97f` by 2, `ppkwakaltuvio20t` and `8alsgvzc90ypwphl` by 1 for the 26 and
-    6 plays respectively that fall after the insertion point. (`kije6tnlnl71eocg`'s extra
-    play was appended past the last out, so nothing moved; `qik38y6p8336rqzc`'s revision
-    landed six minutes after the final rather than days.)
+    6 plays respectively that fall after the insertion point, and `v4tqgh11vbo55wl3` by 1
+    from seq 45 on (caveat 50, found 2026-09-05 — nine days past that game's final, and the
+    revision that put it in quarantine). (`kije6tnlnl71eocg`'s extra play was appended past
+    the last out, so nothing moved; `qik38y6p8336rqzc`'s revision landed six minutes after
+    the final rather than days.)
 
     So **`sequence` is stable within a snapshot and not across them**, which is the sharp
     edge on caveat 40. Resolving a play by `sequence` is still right for a reason string
@@ -1490,35 +1492,6 @@ observation is the durable part and the response is in the ADR.
     endpoint caps `limit` again, in exactly this way, unobserved. A full page that holds
     nothing new, and the paging bound, are both logged as warnings — the two remaining ways
     the walk can end early.
-51. **The `SAC` flag can ride a clause that puts the batter on, not one that retires her.**
-    Caveat 34's second shape, found 2026-09-05 in `oozmyb0viot6et3k` (San Francisco at New
-    York, 2026-09-04), which quarantined on it. Sequence 36: `"Suzu Narasaki reached first
-    on an error by 3b, SAC (1-0 B); Madison Willan advanced to second."` — `event_type:
-    "unknown"`, the reach-on-error shape, with the flag in its usual place at the end of the
-    batter clause. She laid the bunt down, the third baseman threw it away, and official
-    scoring credits the sacrifice and charges no at-bat all the same (her line: `ab: 1`,
-    `sh: 1`): the sacrifice is earned by giving herself up, not by being retired, and the
-    fielder's mistake does not take it back. Read as a plain reach-on-error the play charged
-    the at-bat her line exempts and left the sacrifice hit uncounted — AB derived 2 vs 1, SH
-    0 vs 1 — so her batting published the league's figures instead of this site's.
-
-    It is rare and it is the whole population: surveyed over every archived boxscore, `SAC`
-    appears in four clause shapes and no others — `grounded out to p, SAC` (243 snapshots),
-    `grounded out to c, SAC` (50), this clause (4 snapshots, all of them the one play in the
-    one game), and `grounded out to p, SAC, bunt` (2, the rewording of caveat 34's second
-    half). `GameDerivation` now reads the flag on the reached-on-error branch with the same
-    `IsSacrificeFlagged` helper as the groundout group: the at-bat is exempted, a sacrifice
-    hit is credited, and the batter is still put on base, because she is on.
-
-    The credit is a sacrifice **hit** unconditionally, and that is a fact about the feed
-    rather than about the rules — a fly dropped for an error can be scored a sacrifice fly,
-    so the rules do allow a sacrifice on a clause like this one. The feed does not spell it
-    that way: no `SAC` flag has ever appeared on a fly, and every sacrifice fly it has sent
-    arrives as `event_type: "sacrifice"` with "sacrifice fly" in the narrative, which is a
-    branch of its own. So a flagged reach means a bunt. The day that stops being true the
-    game disagrees by SF and SH in opposite directions, which names the play rather than
-    quietly moving a number.
-
 49. **A clause no batter branch claims can be eaten by the runner grammar and reported
     nowhere.** `Ashton Lansdell reached first on a dropped fly by cf, advanced to second on
     the error (0-1 K).` (`awbrugq1q63c3uph`, seq 8, typed `unknown`). The phrasing is the
@@ -1600,6 +1573,35 @@ observation is the durable part and the response is in the ADR.
     somewhere durable is what it looks like in practice. And a game reconciling is not a
     property it keeps: this one passed the release gate for nine days and then stopped,
     without a line of code changing, because the league rewrote what it said.
+
+51. **The `SAC` flag can ride a clause that puts the batter on, not one that retires her.**
+    Caveat 34's second shape, found 2026-09-05 in `oozmyb0viot6et3k` (San Francisco at New
+    York, 2026-09-04), which quarantined on it. Sequence 36: `"Suzu Narasaki reached first
+    on an error by 3b, SAC (1-0 B); Madison Willan advanced to second."` — `event_type:
+    "unknown"`, the reach-on-error shape, with the flag in its usual place at the end of the
+    batter clause. She laid the bunt down, the third baseman threw it away, and official
+    scoring credits the sacrifice and charges no at-bat all the same (her line: `ab: 1`,
+    `sh: 1`): the sacrifice is earned by giving herself up, not by being retired, and the
+    fielder's mistake does not take it back. Read as a plain reach-on-error the play charged
+    the at-bat her line exempts and left the sacrifice hit uncounted — AB derived 2 vs 1, SH
+    0 vs 1 — so her batting published the league's figures instead of this site's.
+
+    It is rare and it is the whole population: surveyed over every archived boxscore, `SAC`
+    appears in four clause shapes and no others — `grounded out to p, SAC` (243 snapshots),
+    `grounded out to c, SAC` (50), this clause (4 snapshots, all of them the one play in the
+    one game), and `grounded out to p, SAC, bunt` (2, the rewording of caveat 34's second
+    half). `GameDerivation` now reads the flag on the reached-on-error branch with the same
+    `IsSacrificeFlagged` helper as the groundout group: the at-bat is exempted, a sacrifice
+    hit is credited, and the batter is still put on base, because she is on.
+
+    The credit is a sacrifice **hit** unconditionally, and that is a fact about the feed
+    rather than about the rules — a fly dropped for an error can be scored a sacrifice fly,
+    so the rules do allow a sacrifice on a clause like this one. The feed does not spell it
+    that way: no `SAC` flag has ever appeared on a fly, and every sacrifice fly it has sent
+    arrives as `event_type: "sacrifice"` with "sacrifice fly" in the narrative, which is a
+    branch of its own. So a flagged reach means a bunt. The day that stops being true the
+    game disagrees by SF and SH in opposite directions, which names the play rather than
+    quietly moving a number.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
