@@ -51,7 +51,7 @@ public sealed class LeagueLeads
                 .Where(l => l.SeasonId == seasonId && l.Phase == phase).ToListAsync(),
             await db.SeasonPitchingLines.AsNoTracking()
                 .Where(l => l.SeasonId == seasonId && l.Phase == phase).ToListAsync(),
-            await TeamGames.CountAsync(db));
+            await TeamGames.CountAsync(db, phase));
 
     private bool Qualifies(SeasonBattingLine line) =>
         Qualification.BatterQualifies(line.PlateAppearances, _teamGames.GetValueOrDefault(line.TeamId));

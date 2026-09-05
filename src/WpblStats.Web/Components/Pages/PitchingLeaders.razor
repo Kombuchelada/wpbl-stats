@@ -126,8 +126,9 @@
         if (!ShowAll)
         {
             // The batting board's note applies here too: one bar, her team's completed
-            // games, with nothing subtracted from it since #171.
-            var teamGames = await TeamGames.CountAsync(Db);
+            // regular-season games, with nothing subtracted from it since #171 and nothing
+            // added to it by the postseason since #214.
+            var teamGames = await TeamGames.CountAsync(Db, GamePhase.RegularSeason);
             lines = lines
                 .Where(l => Qualification.PitcherQualifies(l.Outs, teamGames.GetValueOrDefault(l.TeamId)))
                 .ToList();

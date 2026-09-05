@@ -2,14 +2,16 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using WpblStats.Core.Domain;
+using WpblStats.Data;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
 
 /// <summary>
-/// No published total spans two phases (ADR-0012, issue #213). Phase is in the aggregate
-/// key, so a player holds one row per phase she played in, and every read of a season
-/// total names the phase it is a total of.
+/// No published total spans two phases (ADR-0012, issues #213 and #214). Phase is in the
+/// aggregate key, so a player holds one row per phase she played in, every read of a
+/// season total names the phase it is a total of, and the qualification bar those totals
+/// are ranked under counts regular-season games only.
 /// </summary>
 /// <remarks>
 /// What this suite is really pinning is an absence: on the ninth of September the first
@@ -19,14 +21,14 @@ namespace WpblStats.Tests;
 /// test here takes the same shape: read the page, ingest the postseason game, read the
 /// page again, and assert the two readings are the same string.
 /// <para>
-/// One thing this ticket does not hold still, and the tests say so where it shows. The
-/// qualification bar is pro-rated against a per-team completed-game count that still
-/// counts every final game whatever its phase, so Series A Game 1 going final doubles the
-/// bar for San Francisco and Boston and drops a one-inning reliever off the qualified set.
-/// That is #214's to freeze, and it is why the boards here are read with
-/// <c>players=all</c> and the leaders strip is compared by figure rather than by name:
-/// what #213 can claim is that no postseason figure enters a season total and no
-/// postseason line ranks, which is exactly what these assert.
+/// The qualification bar was the one thing #213 could not hold still, and #214 freezes
+/// it: the per-team completed-game count it pro-rates against counts regular-season games
+/// only, so Series A Game 1 going final no longer doubles the bar for San Francisco and
+/// Boston. The <c>players=all</c> that stood in for it here is gone — the boards are read
+/// qualified, which is what a reader gets and a stronger claim than the unfiltered
+/// reading was. The leaders strip is still compared by figure and not by name, for the
+/// reason given where it is read: a box score restoring the accent to Ela Day-Bédard's
+/// name is not a phase bug, and it is not this suite's to fail on.
 /// </para>
 /// </remarks>
 [Collection(PostgresCollection.Name)]
@@ -58,6 +60,13 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
     /// and she is the player who has two aggregate rows to hold.
     /// </summary>
     private const string GianelloniId = "v3d0akr1chosb9hc";
+
+    /// <summary>
+    /// One inning of relief on the second of August, which is exactly the bar at one team
+    /// game and half of it at two: she is the player the qualification denominator drops
+    /// the moment a postseason game is counted into it, and so the margin #214 froze.
+    /// </summary>
+    private const string SchianoId = "kodbwa3vuzo1kbzt";
 
     private const string InauguralSeasonId = "c9sgab9f9yx00z75";
 
@@ -108,17 +117,75 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
         Assert.DoesNotContain($"data-log-game-id=\"{SeriesAGame1}\"", await site.GetPageAsync($"/players/{GianelloniId}"));
     }
 
+    /// <summary>
+    /// The boards as a reader arrives at them — qualified, which since #214 is a stronger
+    /// claim than the same reading with <c>players=all</c>. It asserts both halves at
+    /// once: no postseason figure ranks, and the bar deciding who is ranked at all did not
+    /// move when the postseason game went final.
+    /// </summary>
     [Fact]
     public async Task APostseasonGame_DoesNotMoveEitherLeaderboard()
     {
         await using var site = await StartWithTheRegularSeasonAsync(postgres);
-        var batting = await BoardAsync(site, "/leaders/batting?sort=avg&dir=desc&players=all");
-        var pitching = await BoardAsync(site, "/leaders/pitching?sort=era&dir=asc&players=all");
+        var batting = await BoardAsync(site, "/leaders/batting?sort=avg&dir=desc");
+        var pitching = await BoardAsync(site, "/leaders/pitching?sort=era&dir=asc");
 
         await PlayTheFirstPostseasonGameAsync(site);
 
-        Assert.Equal(batting, await BoardAsync(site, "/leaders/batting?sort=avg&dir=desc&players=all"));
-        Assert.Equal(pitching, await BoardAsync(site, "/leaders/pitching?sort=era&dir=asc&players=all"));
+        Assert.Equal(batting, await BoardAsync(site, "/leaders/batting?sort=avg&dir=desc"));
+        Assert.Equal(pitching, await BoardAsync(site, "/leaders/pitching?sort=era&dir=asc"));
+    }
+
+    /// <summary>
+    /// The bar stops rising on the sixth of September (ADR-0012, issue #214), and this is
+    /// the player it stops rising over. Gigi Schiano threw one inning of relief on the
+    /// second of August: at one team game that is exactly the bar and at two it is half of
+    /// it, so a Series A game counted into her club's denominator takes her off the board
+    /// in October without her throwing a pitch.
+    /// </summary>
+    /// <remarks>
+    /// Named rather than left to the whole-board comparison above, which would catch it
+    /// but would report it as a diff. The equality test says the boards did not move; this
+    /// one says which woman it is that a rising bar would have removed, so a future change
+    /// that quietly re-broadens the denominator fails with her name in the message.
+    /// </remarks>
+    [Fact]
+    public async Task APostseasonGame_DoesNotRaiseTheQualificationBar()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        Assert.Contains(SchianoId, await site.GetPageAsync("/leaders/pitching"));
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        Assert.Contains(SchianoId, await site.GetPageAsync("/leaders/pitching"));
+    }
+
+    /// <summary>
+    /// The other thing a phase-blind denominator does, and the one no single player shows:
+    /// it makes the bar a function of how long your club survived. San Francisco and
+    /// Boston are playing Series A and Los Angeles and New York are done for the year, and
+    /// a board that asked more of the two still playing would be rewarding survival with a
+    /// higher bar rather than measuring a summer.
+    /// </summary>
+    /// <remarks>
+    /// Through the database escape hatch, as <c>SupersededEntryTests</c> reads the same
+    /// count for the same reason: the denominator is arithmetic behind a board and no page
+    /// prints it, so the alternative is inferring four numbers from who is missing from
+    /// two tables.
+    /// </remarks>
+    [Fact]
+    public async Task AClubStillPlaying_FacesTheBarOfOneAlreadyEliminated()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        // One final regular-season game apiece in the August snapshot, and Series A Game 1
+        // is not a fourth club's — it is San Francisco's and Boston's, and it counts for
+        // neither.
+        var completed = await site.QueryAsync(db => TeamGames.CountAsync(db, GamePhase.RegularSeason));
+        Assert.Equal(4, completed.Count);
+        Assert.Equal([1], completed.Values.Distinct());
     }
 
     /// <summary>
@@ -230,9 +297,11 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
 
     /// <summary>
     /// Each tile of the leaders strip as its stat and its figure — <c>avg=1.000</c>. The
-    /// woman named on it is deliberately not read: the two rate tiles rank the qualified
-    /// set, whose bar this ticket leaves moving (see the class remarks), so a comparison
-    /// by name would be asserting #214 and failing until it lands.
+    /// woman named on it is deliberately not read, and since #214 froze the bar there is
+    /// one reason left rather than two: the postseason box score spells Ela Day-Bédard
+    /// with the accent the August one lost, so ingesting it renames her wherever she is
+    /// printed. That is a box score correcting a woman's name and nothing to do with
+    /// phase, and it is the same reason <see cref="BoardAsync"/> keys on her id.
     /// </summary>
     private static async Task<IReadOnlyList<string>> LeadersStripAsync(SiteHarness site)
     {

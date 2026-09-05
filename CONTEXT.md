@@ -177,11 +177,15 @@ postseason flag, split
 
 **Qualified player**:
 A player with enough playing time to be ranked on a rate-stat leaderboard — 3.1 plate
-appearances or 1 inning for every game her team has completed. A game she sat out counts
-against her: the bar measures opportunity, and she had it. It counted differently until
-ADR-0011, when a game the site could not prove came off her denominator because it had
-taken her numerator with it; every game now publishes a line of one **Line source** or the
-other, so one team's players face one bar again.
+appearances or 1 inning for every *regular-season* game her team has completed. A game she
+sat out counts against her: the bar measures opportunity, and she had it. Postseason games
+are not counted, because the boards rank the regular season and a denominator that kept
+growing after it ended would drop a player off in October without her batting, and would
+ask more of a club that survived than of one eliminated in the semi-finals (ADR-0012). So
+the bar rises through the summer and stops on the last day of the regular season. It
+counted differently until ADR-0011, when a game the site could not prove came off her
+denominator because it had taken her numerator with it; every game now publishes a line of
+one **Line source** or the other, so one team's players face one bar again.
 _Avoid_: eligible, ranked, active
 
 **Standings**:

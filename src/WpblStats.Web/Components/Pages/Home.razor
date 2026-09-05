@@ -173,7 +173,7 @@
     /// </summary>
     private async Task<IReadOnlyList<Leader>> ComputeLeadersAsync()
     {
-        var teamGames = await TeamGames.CountAsync(Db);
+        var teamGames = await TeamGames.CountAsync(Db, GamePhase.RegularSeason);
         // Regular season, named for the boards' reason: this strip links to them and has
         // to agree with what they rank, and phase is in the aggregate key since ADR-0012
         // so a query that named none would tile a total spanning both (issue #213).
@@ -184,8 +184,10 @@
             .Include(l => l.Player).Include(l => l.Team)
             .Where(l => l.Phase == GamePhase.RegularSeason).ToListAsync();
 
-        // One bar per family, her team's completed games, with nothing subtracted from it
-        // since #171 — the rate-stat tiles rank the same qualified set the boards do.
+        // One bar per family, her team's completed regular-season games, with nothing
+        // subtracted from it since #171 and the postseason kept out of it since #214 — the
+        // rate-stat tiles rank the same qualified set the boards do, which is only true if
+        // they are pro-rated against the same denominator.
         var qualifiedBatting = batting.Where(l => Qualification.BatterQualifies(
             l.PlateAppearances, teamGames.GetValueOrDefault(l.TeamId)));
         var qualifiedPitching = pitching.Where(l => Qualification.PitcherQualifies(
