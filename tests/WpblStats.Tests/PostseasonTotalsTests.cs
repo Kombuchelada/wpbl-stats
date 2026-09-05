@@ -8,10 +8,10 @@ using WpblStats.Tests.Harness;
 namespace WpblStats.Tests;
 
 /// <summary>
-/// No published total spans two phases (ADR-0012, issues #213 and #214). Phase is in the
-/// aggregate key, so a player holds one row per phase she played in, every read of a
-/// season total names the phase it is a total of, and the qualification bar those totals
-/// are ranked under counts regular-season games only.
+/// No published total spans two phases, and a reader is shown both (ADR-0012, issues
+/// #213, #214 and #215). Phase is in the aggregate key, so a player holds one row per
+/// phase she played in, every read of a season total names the phase it is a total of, and
+/// the qualification bar those totals are ranked under counts regular-season games only.
 /// </summary>
 /// <remarks>
 /// What this suite is really pinning is an absence: on the ninth of September the first
@@ -20,6 +20,14 @@ namespace WpblStats.Tests;
 /// no error and no disagreement — just a slightly larger number on a cached page. So every
 /// test here takes the same shape: read the page, ingest the postseason game, read the
 /// page again, and assert the two readings are the same string.
+/// <para>
+/// The tests from <c>APlayerWhoPlayedInBoth_ShowsHerPostseasonBelowHerSeason</c> down are
+/// #215's and are the opposite shape, because they are about a presence rather than an
+/// absence: her September is on the page under its own headings, the club's is under
+/// theirs, each Total sums its own section, and a woman whose club was not in Series A has
+/// no Postseason heading at all — which is an acceptance criterion in both directions,
+/// since an empty table under one says she was there and did nothing.
+/// </para>
 /// <para>
 /// The qualification bar was the one thing #213 could not hold still, and #214 freezes
 /// it: the per-team completed-game count it pro-rates against counts regular-season games
@@ -55,6 +63,25 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
     private const string SeriesAGame1 = "x2026postseason1";
 
     /// <summary>
+    /// The same game with Gianelloni's official hits tampered 1 → 2 — Series A Game 1 as
+    /// <c>boxscore-corrupted-gianelloni-hits.json</c> is the August final. One line
+    /// disagrees and it is hers, so hers publishes the league's figures and the page
+    /// discloses one game (ADR-0011).
+    /// </summary>
+    private const string PostseasonTamperedBoxscore = "boxscore-postseason-corrupted-hits.json";
+
+    /// <summary>The August final every other suite runs on, and Series A's two clubs.</summary>
+    private const string SfBosGameId = "qk2oug9ikob2a1hl";
+
+    private const string SfTeamId = "vhubhz8li07tmgq8";
+
+    /// <summary>
+    /// Los Angeles, who play no September game in these fixtures — the club whose page
+    /// has to be missing a section rather than showing an empty one.
+    /// </summary>
+    private const string LosAngelesTeamId = "v4gisr4rbgmn67b0";
+
+    /// <summary>
     /// She bats in both: 5 AB and 3 H on the third of August, 4 AB and 1 H in Series A
     /// Game 1. So her regular-season line is wrong the moment the two are summed together,
     /// and she is the player who has two aggregate rows to hold.
@@ -67,6 +94,24 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
     /// the moment a postseason game is counted into it, and so the margin #214 froze.
     /// </summary>
     private const string SchianoId = "kodbwa3vuzo1kbzt";
+
+    /// <summary>
+    /// Kelsie Whitmore, who started for San Francisco in both parts of the year: three
+    /// innings on the second of August and five in Series A Game 1.
+    /// </summary>
+    private const string WhitmoreId = "5htcb87cbshse09e";
+
+    /// <summary>
+    /// Peyton Coria, who appears in Series A Game 1 and in no game before it — the page
+    /// that is a postseason section with nothing above it.
+    /// </summary>
+    private const string CoriaId = "vjeeaoxap16nadnw";
+
+    /// <summary>
+    /// Mo'ne Davis of Los Angeles, whose club is not in Series A: a woman with a season
+    /// and no postseason, which is most of the league.
+    /// </summary>
+    private const string MoneDavisId = "621he4harla4rfs1";
 
     private const string InauguralSeasonId = "c9sgab9f9yx00z75";
 
@@ -206,9 +251,10 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// The other half of the same claim, and the one no page shows yet: her postseason is
-    /// not discarded, it is a second row. Through the database escape hatch for the reason
-    /// <c>MultiSeasonTests</c> uses it — the pages that render this arrive in #215.
+    /// The other half of the same claim, one layer below the page that now shows it: her
+    /// postseason is not discarded, it is a second row. Through the database escape hatch
+    /// for the reason <c>MultiSeasonTests</c> uses it — the tables below assert what a
+    /// reader sees, and this asserts the shape a later ingest run would find.
     /// </summary>
     [Fact]
     public async Task APlayerWhoPlayedInBoth_HoldsTwoAggregateRows()
@@ -258,6 +304,258 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
 
         Assert.Equal(GamePhase.Postseason, await PhaseAsync(site, SeriesAGame1));
         Assert.Equal(["1", "5", "3"], GamesAtBatsHits(await SeasonBattingAsync(site)));
+    }
+
+    // ————————————————————————————————————————————————————————————————————————————————
+    // #215: what a reader actually sees. Everything above says a season total did not
+    // move; everything below says her postseason is on the page beside it.
+    // ————————————————————————————————————————————————————————————————————————————————
+
+    /// <summary>
+    /// The ticket the reader sees (#215), and the reason the epic exists: her September
+    /// beside her summer rather than inside it. Her season table has not moved a column —
+    /// that is the suite's other half — and the postseason table under it is Series A Game
+    /// 1 and nothing else.
+    /// </summary>
+    [Fact]
+    public async Task APlayerWhoPlayedInBoth_ShowsHerPostseasonBelowHerSeason()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        var season = await SeasonBattingAsync(site);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/players/{GianelloniId}");
+        Assert.Equal(season, HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-batting")));
+
+        // G PA AB R H 2B 3B HR RBI BB SO SB CS AVG OBP SLG OPS — one for four with a walk,
+        // a run and a run batted in, which is her Series A line and no part of her August.
+        Assert.Equal(
+            ["1", "5", "4", "1", "1", "0", "0", "0", "1", "1", "1", "0", "0", ".250", ".400", ".250", ".650"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-batting")));
+
+        // Three assists at second and nothing else touched: fielding follows the same rule
+        // as the two families, which is the whole of user story 3.
+        Assert.Equal(
+            ["2B", "1", "3", "0", "3", "0", "0", "1.000", "0", "0", "0"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-fielding")));
+
+        Assert.Contains("Postseason batting", html);
+        Assert.Contains("Postseason fielding", html);
+    }
+
+    /// <summary>
+    /// The other family, on the woman who is both: Whitmore started Series A Game 1 and
+    /// went five, having gone three in August. Two pitching tables, neither summing the
+    /// other.
+    /// </summary>
+    [Fact]
+    public async Task ATwoWayPlayer_SplitsHerPitchingTheSameWay()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/players/{WhitmoreId}");
+
+        // G IP H R ER BB SO ERA WHIP, August then September.
+        Assert.Equal(
+            ["1", "3.0", "1", "1", "0", "2", "1", "0.00", "1.00"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-season-pitching")));
+        Assert.Equal(
+            ["1", "5.0", "7", "3", "3", "1", "6", "5.40", "1.60"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-pitching")));
+    }
+
+    /// <summary>
+    /// The absent case, and it is an acceptance criterion in its own right: an empty table
+    /// under a Postseason heading says a woman was there and did nothing, which for most
+    /// of a league whose semi-finals two clubs sat out is a plain untruth. Mo'ne Davis
+    /// plays for Los Angeles, who are not in Series A.
+    /// </summary>
+    [Fact]
+    public async Task APlayerWithNoPostseason_ShowsNoPostseasonSectionAtAll()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/players/{MoneDavisId}");
+
+        // She has a page with tables on it — the absence below is a section missing and
+        // not a page that failed to load.
+        Assert.Contains("data-season-batting", html);
+        Assert.DoesNotContain("data-postseason", html);
+        Assert.DoesNotContain("Postseason", html);
+    }
+
+    /// <summary>
+    /// The player the split is only visible for at all: Peyton Coria pitched in Series A
+    /// Game 1 and in no game before it. Her page is a postseason section with no season
+    /// section above it — not the "no stats yet" sentence, which would be the page calling
+    /// two innings nothing.
+    /// </summary>
+    [Fact]
+    public async Task APlayerWhoOnlyPlayedInThePostseason_IsShownIt()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/players/{CoriaId}");
+
+        Assert.DoesNotContain("data-player-no-stats", html);
+        Assert.DoesNotContain("data-season-pitching", html);
+        Assert.Equal(
+            ["1", "2.0", "2", "3", "1", "2", "3", "4.50", "2.00"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-pitching")));
+
+        // And her club is named, from the only line she has — the same answer /players
+        // gives for the same reason: a blank club is a worse one than a September one.
+        Assert.Contains("San Francisco Firebells", html);
+    }
+
+    /// <summary>
+    /// Where a game log lands. A log sits under the total it adds up to, so a September
+    /// row under an August total reads as an arithmetic error rather than as a game from
+    /// another part of the year — which is why each section carries its own, and why the
+    /// postseason rows carry their own hook rather than the season log's.
+    /// </summary>
+    [Fact]
+    public async Task GameLogs_FallUnderTheHeadingTheirTotalIsIn()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/players/{GianelloniId}");
+
+        var seasonLog = HtmlAssert.Table(html, "data-batting-log");
+        Assert.Contains(SfBosGameId, seasonLog);
+        Assert.DoesNotContain(SeriesAGame1, seasonLog);
+
+        var postseasonLog = HtmlAssert.Table(html, "data-postseason-batting-log");
+        Assert.Contains($"data-postseason-log-game-id=\"{SeriesAGame1}\"", postseasonLog);
+        Assert.DoesNotContain(SfBosGameId, postseasonLog);
+
+        // Fielding keeps its own row hook in both sections, for the reason it has one at
+        // all: a fielder can have a row there and none in either family's log.
+        Assert.Contains(
+            $"data-postseason-fielding-log-game-id=\"{SeriesAGame1}\"",
+            HtmlAssert.Table(html, "data-postseason-fielding-log"));
+    }
+
+    /// <summary>
+    /// The club's half of the same rule: two Total rows, each summing its own section.
+    /// San Francisco's August total does not move when they play in September, and the
+    /// section below it is Series A Game 1 — twenty-eight at bats, eleven hits, seven
+    /// innings pitched.
+    /// </summary>
+    [Fact]
+    public async Task TeamPage_SplitsBattingAndPitchingByPhase()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        var before = await site.GetPageAsync($"/teams/{SfTeamId}");
+        var seasonBatting = HtmlAssert.Cells(HtmlAssert.TableRow(before, "data-team-batting-total"));
+        var seasonPitching = HtmlAssert.Cells(HtmlAssert.TableRow(before, "data-team-pitching-total"));
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/teams/{SfTeamId}");
+        Assert.Equal(seasonBatting, HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-batting-total")));
+        Assert.Equal(seasonPitching, HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-pitching-total")));
+
+        // PA AB R H 2B 3B HR RBI BB SO SB then AVG OBP SLG OPS. Thirty-nine plate
+        // appearances against the box score's own 28 AB + 7 BB + 1 HBP + 2 SF, because a
+        // Firebell reached on Boston's catcher's interference and that is a trip to the
+        // plate the official columns have nowhere to put.
+        Assert.Equal(
+            ["Total", "39", "28", "14", "11", "2", "0", "1", "13", "7", "7", "1", ".393", ".500", ".571", "1.071"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-postseason-batting-total")));
+
+        // IP H R ER BB SO ERA WHIP.
+        Assert.Equal(
+            ["Total", "7.0", "9", "6", "4", "3", "9", "5.14", "1.71"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-postseason-pitching-total")));
+
+        // And the rows under each heading add up to the Total printed with them, which is
+        // the claim "sums its own section" actually makes.
+        AssertColumnsSumToTotal(
+            html, "data-team-postseason-batting", "data-team-postseason-batting-total", through: 11);
+        AssertColumnsSumToTotal(
+            html, "data-team-postseason-pitching", "data-team-postseason-pitching-total",
+            through: 6, from: 2);
+    }
+
+    /// <summary>
+    /// The club that is not playing in September. Los Angeles were eliminated by the
+    /// table before Series A began, and their page says so by having nothing to say.
+    /// </summary>
+    [Fact]
+    public async Task ATeamWithNoPostseason_ShowsNoPostseasonSectionAtAll()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetPageAsync($"/teams/{LosAngelesTeamId}");
+
+        Assert.Contains("data-team-batting-total", html);
+        Assert.DoesNotContain("data-team-postseason", html);
+        Assert.DoesNotContain("Postseason", html);
+    }
+
+    /// <summary>
+    /// A postseason line is derived, proved and published by exactly the machinery a
+    /// regular-season one is (ADR-0012), so the page-level disclosure has to count a
+    /// September game like any other. It could not before #215: the notice named the
+    /// regular season, because until now that was the only phase the page rendered.
+    /// </summary>
+    /// <remarks>
+    /// Series A Game 1 with Gianelloni's official hits tampered 1 → 2, which is the
+    /// regular-season fixture <c>boxscore-corrupted-gianelloni-hits.json</c> in September:
+    /// one line disagrees, it is hers, and it publishes the league's figure rather than
+    /// nothing. The clean postseason box score proves through, so an arranged
+    /// disagreement is the only way to see the notice in a phase at all.
+    /// </remarks>
+    [Fact]
+    public async Task ALeaguesFigureInThePostseason_IsDisclosedLikeAnyOther()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        await site.IngestGamesIndexAsync(PostseasonUnflagged);
+        await site.IngestBoxscoreAsync(PostseasonTamperedBoxscore);
+
+        var html = await site.GetPageAsync($"/players/{GianelloniId}");
+
+        // One game, and it is the September one: her two August finals proved.
+        Assert.Contains("data-league-figures=\"1\"", html);
+        Assert.Contains(SeriesAGame1, html);
+
+        // And the figure published under the postseason heading is the league's: two hits
+        // where the play-by-play could only prove one.
+        Assert.Equal("2", HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-batting"))[4]);
+    }
+
+    /// <summary>
+    /// Asserts the player rows above a team Total row sum to it, over the counting columns
+    /// only — <paramref name="from"/> to <paramref name="through"/> inclusive, indexed from
+    /// the row header at 0. <c>TeamPageTests</c> asserts the same property of the season
+    /// tables; this one is scoped to the table the total is in, which is what makes it a
+    /// test of the section rather than of the page.
+    /// </summary>
+    private static void AssertColumnsSumToTotal(
+        string html, string table, string totalRow, int through, int from = 1)
+    {
+        var section = HtmlAssert.Table(html, table);
+        var total = HtmlAssert.Cells(HtmlAssert.TableRow(section, totalRow));
+        var players = Regex
+            .Matches(section, """<tr[^>]*-player-id=".*?</tr>""", RegexOptions.Singleline)
+            .Select(match => HtmlAssert.Cells(match.Value))
+            .ToList();
+        Assert.NotEmpty(players);
+
+        for (var column = from; column <= through; column++)
+            Assert.Equal(total[column], players.Sum(cells => int.Parse(cells[column])).ToString());
     }
 
     /// <summary>Her season batting table as a reader sees it, cell by cell.</summary>

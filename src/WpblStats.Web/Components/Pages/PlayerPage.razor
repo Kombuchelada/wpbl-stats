@@ -86,7 +86,7 @@
    third — a player whose only appearance in a family could not be proved — went with the
    withholding it described (#171): her line publishes the league's figures now, so she
    has a season line and a table like anybody else. *@
-@if (_seasonBatting is null && _seasonPitching is null && _seasonFielding is null)
+@if (_sets.All(set => set.IsEmpty))
 {
     @* The fielding half of this sentence is now nearly always a table instead (#127):
        a player who only took the field has a season fielding line, so the gate above
@@ -100,194 +100,23 @@
     </p>
 }
 
-@if (_seasonBatting is { } batting)
-{
-    <h2 class="batting">Season batting</h2>
-    <StatTable Label="Season batting">
-        <table class="batting" data-season-batting>
-            <thead>
-                <tr>
-                    <th scope="col">G</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
-                    <th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th><th scope="col">CS</th>
-                    <th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>@BattingCell(l => l.Games)</td>
-                    <td>@BattingCell(l => l.PlateAppearances)</td>
-                    <td>@BattingCell(l => l.AtBats)</td>
-                    <td>@BattingCell(l => l.Runs)</td>
-                    <td>@BattingCell(l => l.Hits)</td>
-                    <td>@BattingCell(l => l.Doubles)</td>
-                    <td>@BattingCell(l => l.Triples)</td>
-                    <td>@BattingCell(l => l.HomeRuns)</td>
-                    <td>@BattingCell(l => l.RunsBattedIn)</td>
-                    <td>@BattingCell(l => l.Walks)</td>
-                    <td>@BattingCell(l => l.Strikeouts)</td>
-                    <td>@BattingCell(l => l.StolenBases)</td>
-                    <td>@BattingCell(l => l.CaughtStealing)</td>
-                    <td>@BattingRateCell(l => l.BattingAverage)</td>
-                    <td>@BattingRateCell(l => l.OnBasePercentage)</td>
-                    <td>@BattingRateCell(l => l.Slugging)</td>
-                    <td>@BattingRateCell(l => l.Ops)</td>
-                </tr>
-            </tbody>
-        </table>
-    </StatTable>
+@* Two sets of tables where there was one (ADR-0012, issue #215): her season, and her
+   postseason under it. One component rendered once per phase rather than two copies of
+   the same six tables — and once per phase there is, not once per phase there are games
+   in, so an exhibition the league schedules later is a heading rather than a section
+   silently dropped. Each set renders nothing at all when it holds nothing, which is what
+   keeps an empty Postseason heading off the page of a woman whose club was not in it.
 
-    <h2 class="batting">Batting game log</h2>
-    <StatTable Label="Batting game log">
-        <table class="batting" data-batting-log>
-            <thead>
-                <tr>
-                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th>
-                    <th scope="col">HR</th><th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var line in _battingLog)
-                {
-                    <tr data-log-game-id="@line.Game!.ProviderId">
-                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
-                        <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
-                        <td>@line.AtBats</td>
-                        <td>@line.Runs</td>
-                        <td>@line.Hits</td>
-                        <td>@line.Doubles</td>
-                        <td>@line.Triples</td>
-                        <td>@line.HomeRuns</td>
-                        <td>@line.RunsBattedIn</td>
-                        <td>@line.Walks</td>
-                        <td>@line.Strikeouts</td>
-                        <td>@line.StolenBases</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </StatTable>
+   Only the regular-season set is passed the league leads. A bold figure means "leads the
+   league" as the two leaderboards define it, and those rank the regular season only and
+   deliberately (ADR-0012) — see PlayerStatTables. *@
+@foreach (var lines in _sets)
+{
+    <PlayerStatTables Lines="lines"
+                      Leads="@(lines.Phase == GamePhase.RegularSeason ? _leads : null)" />
 }
 
-@if (_seasonPitching is { } pitching)
-{
-    <h2 class="pitching">Season pitching</h2>
-    <StatTable Label="Season pitching">
-        <table class="pitching" data-season-pitching>
-            <thead>
-                <tr>
-                    <th scope="col">G</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
-                    <th scope="col">ERA</th><th scope="col">WHIP</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>@PitchingCell(l => l.Games)</td>
-                    <td>@InningsPitchedCell()</td>
-                    <td>@PitchingCell(l => l.Hits)</td>
-                    <td>@PitchingCell(l => l.Runs)</td>
-                    <td>@PitchingCell(l => l.EarnedRuns)</td>
-                    <td>@PitchingCell(l => l.Walks)</td>
-                    <td>@PitchingCell(l => l.Strikeouts)</td>
-                    <td>@PitchingRateCell(l => l.EarnedRunAverage)</td>
-                    <td>@PitchingRateCell(l => l.Whip)</td>
-                </tr>
-            </tbody>
-        </table>
-    </StatTable>
-
-    <h2 class="pitching">Pitching game log</h2>
-    <StatTable Label="Pitching game log">
-        <table class="pitching" data-pitching-log>
-            <thead>
-                <tr>
-                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var line in _pitchingLog)
-                {
-                    <tr data-log-game-id="@line.Game!.ProviderId">
-                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
-                        <td>@Display.OpponentLabel(line.Game!, line.TeamId)</td>
-                        <td>@Innings.FromOuts(line.Outs)</td>
-                        <td>@line.Hits</td>
-                        <td>@line.Runs</td>
-                        <td>@line.EarnedRuns</td>
-                        <td>@line.Walks</td>
-                        <td>@line.Strikeouts</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </StatTable>
-}
-
-@* Fielding sits outside the batting/pitching axis rather than beside it as a third stat
-   family (CONTEXT.md, "Fielding line"). It carries no family hue — ADR-0004 reserves that
-   as a deliberate act, not a drift — so the heading and the table are bare elements and
-   take the house style, which is what element-first is for. *@
-@if (_seasonFielding is { } fielding)
-{
-    <h2>Season fielding</h2>
-    <StatTable Label="Season fielding">
-        <table data-season-fielding>
-            <thead>
-                <tr>
-                    <th scope="col" class="text">Pos</th><th scope="col">G</th><th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th>
-                    <th scope="col">DP</th><th scope="col">FLD%</th><th scope="col">SBA</th><th scope="col">CSB</th><th scope="col">PB</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td class="text">@Display.PositionLabel(fielding.Positions)</td>
-                    <td>@fielding.Games</td>
-                    <td>@fielding.TotalChances</td>
-                    <td>@fielding.Putouts</td>
-                    <td>@fielding.Assists</td>
-                    <td>@fielding.Errors</td>
-                    <td>@fielding.DoublePlays</td>
-                    <td>@Display.Rate3(fielding.FieldingPercentage)</td>
-                    <td>@fielding.StolenBasesAllowed</td>
-                    <td>@fielding.CaughtStealingBy</td>
-                    <td>@fielding.PassedBalls</td>
-                </tr>
-            </tbody>
-        </table>
-    </StatTable>
-
-    <h2>Fielding game log</h2>
-    <StatTable Label="Fielding game log">
-        <table data-fielding-log>
-            <thead>
-                <tr>
-                    <th scope="col">Date</th><th scope="col" class="text">Opponent</th><th scope="col" class="text">Pos</th>
-                    <th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th><th scope="col">DP</th>
-                </tr>
-            </thead>
-            <tbody>
-                @* Its own row hook, not the two logs' shared data-log-game-id. That one
-                   means "a game she has a batting or pitching line in", and a fielder can
-                   have a row here and none there — sharing the hook would make the two
-                   indistinguishable to a test asking which. *@
-                @foreach (var line in _fieldingLog)
-                {
-                    <tr data-fielding-log-game-id="@line.Game!.ProviderId">
-                        <th scope="row"><a href="/games/@line.Game!.ProviderId"><GameTime Start="line.Game!.ScheduledStart" /></a></th>
-                        <td class="text">@Display.OpponentLabel(line.Game!, line.TeamId)</td>
-                        <td class="text">@Display.PositionLabel(line.Position)</td>
-                        <td>@line.TotalChances</td>
-                        <td>@line.Putouts</td>
-                        <td>@line.Assists</td>
-                        <td>@line.Errors</td>
-                        <td>@line.DoublePlays</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </StatTable>
-}
-
-@if (_seasonBatting is not null || _seasonPitching is not null || _seasonFielding is not null)
+@if (_sets.Any(set => !set.IsEmpty))
 {
     <StatLegend Keys="LegendKeys" ShowLeagueLead="ShowsLeagueLead" />
 }
@@ -316,13 +145,16 @@
     {
         yield return "G"; // Every family's table opens with it.
 
-        if (_seasonBatting is not null)
+        // Across every phase on the page, because a postseason table defines its columns
+        // no differently and a woman whose only line is a September one would otherwise
+        // be shown eleven abbreviations and no legend (ADR-0012, issue #215).
+        if (_sets.Any(set => set.Batting is not null))
             foreach (var key in BattingLegendKeys) yield return key;
 
-        if (_seasonPitching is not null)
+        if (_sets.Any(set => set.Pitching is not null))
             foreach (var key in PitchingLegendKeys) yield return key;
 
-        if (_seasonFielding is not null)
+        if (_sets.Any(set => set.Fielding is not null))
             foreach (var key in FieldingLegendKeys) yield return key;
 
         // Deduplicated by the caller rather than partitioned here: H, R, BB and SO are a
@@ -332,30 +164,40 @@
     /// <summary>
     /// Whether anything on this page is bolded for a league lead. Fielding is not ranked —
     /// it has no leaderboard (CONTEXT.md, "Fielding line") — so a page showing only her
-    /// fielding must not promise a convention it never applies.
+    /// fielding must not promise a convention it never applies. Nor is the postseason, for
+    /// the same reason one step out: there is no postseason board and there is not going
+    /// to be one (ADR-0012), so only the regular-season set is asked and a page that is
+    /// hers alone explains no convention it does not use.
     /// </summary>
-    private bool ShowsLeagueLead => _seasonBatting is not null || _seasonPitching is not null;
+    private bool ShowsLeagueLead =>
+        RegularSeason.Batting is not null || RegularSeason.Pitching is not null;
 
     private Player? _player;
-    private SeasonBattingLine? _seasonBatting;
-    private SeasonPitchingLine? _seasonPitching;
-    private SeasonFieldingLine? _seasonFielding;
+
+    /// <summary>
+    /// One set of tables per <see cref="GamePhase"/>, in the order the enum declares them,
+    /// which is the order a year is played in. Every phase and not only the ones she has
+    /// games in: a set with nothing in it renders nothing at all, so the list is what the
+    /// page <em>could</em> show and <see cref="PlayerLines.IsEmpty"/> is what it does.
+    /// </summary>
+    private IReadOnlyList<PlayerLines> _sets =
+        Phases.Select(phase => new PlayerLines { Phase = phase }).ToList();
+
+    /// <summary>
+    /// The set the identity strip, the league leads and the empty-state sentence are all
+    /// still about. It always exists, empty or not.
+    /// </summary>
+    private PlayerLines RegularSeason => _sets.Single(set => set.Phase == GamePhase.RegularSeason);
+
+    /// <summary>
+    /// Every phase there is. Rendering a section per member rather than per member with
+    /// games in it is what makes an exhibition — declared by ADR-0012 and scheduled by
+    /// nobody yet — a heading when one is finally played, rather than a set of lines
+    /// stored, aggregated and shown on no page.
+    /// </summary>
+    private static readonly IReadOnlyList<GamePhase> Phases = Enum.GetValues<GamePhase>();
+
     private LeagueLeads? _leads;
-
-    /// <summary>
-    /// The lines she publishes for each game, whichever record they came from (ADR-0011):
-    /// the derivation where it was proved, the league's box score where it was not. The
-    /// same rows the season table above her is summed from, so the log and the total
-    /// cannot disagree about which games she played.
-    /// </summary>
-    private IReadOnlyList<PublishedBattingLine> _battingLog = [];
-    private IReadOnlyList<PublishedPitchingLine> _pitchingLog = [];
-
-    /// <summary>
-    /// The official per-game fielding lines. There are no derived ones and no
-    /// reconciliation over them at all (see <c>FieldingLine</c>).
-    /// </summary>
-    private IReadOnlyList<FieldingLine> _fieldingLog = [];
 
     /// <summary>
     /// The games behind this page's figures whose lines are the league's own — hers only,
@@ -394,77 +236,97 @@
         // single season: the player's most recent one, i.e. the highest season id she
         // has a season line in (seasons are created in the order the league publishes
         // them). Older seasons' lines and logs are simply not rendered yet.
-        // Regular season, on all three, and the filter is load-bearing rather than tidy:
-        // phase is in the aggregate key since ADR-0012, so a woman who has played in the
-        // postseason holds two rows per family and the SingleOrDefault below would throw
-        // on her page. Her postseason set is #215's to render; until it lands, her season
-        // tables mean what their heading says and nothing here shows her September twice.
+        //
+        // Every phase, on all three: phase is in the aggregate key since ADR-0012, so a
+        // woman who played in both parts of the year holds two rows per family, and #215
+        // renders one section per phase rather than dropping one of them. The rows are
+        // split by phase below rather than fetched a phase at a time, which is what makes
+        // the sets a partition of what she holds — a line landing in two sections, or in
+        // none, is not expressible.
         var battingLines = await Db.SeasonBattingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id && l.Phase == GamePhase.RegularSeason)
+            .Where(l => l.PlayerId == _player.Id)
             .ToListAsync();
         var pitchingLines = await Db.SeasonPitchingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id && l.Phase == GamePhase.RegularSeason)
+            .Where(l => l.PlayerId == _player.Id)
             .ToListAsync();
         var fieldingLines = await Db.SeasonFieldingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id && l.Phase == GamePhase.RegularSeason)
+            .Where(l => l.PlayerId == _player.Id)
             .ToListAsync();
         // Fielding counts toward which season is "hers" like the other two: a player who
         // only ever took the field has no other line to date the page from, and leaving
-        // her out here would find her season 0 and show her nothing.
+        // her out here would find her season 0 and show her nothing. So does the
+        // postseason, since #215: a woman called up for Series A holds a September line
+        // and nothing else, and a season chosen from the regular season alone would find
+        // her season 0 and tell her she is on no line the site holds.
         var latestSeasonId = battingLines.Select(l => l.SeasonId)
             .Concat(pitchingLines.Select(l => l.SeasonId))
             .Concat(fieldingLines.Select(l => l.SeasonId))
             .DefaultIfEmpty(0)
             .Max();
-        _seasonBatting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
-        _seasonPitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
-        _seasonFielding = fieldingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId);
         _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId, GamePhase.RegularSeason);
 
-        // The logs name the phase too, and for a sharper reason than the totals do: a log
-        // sits under the total it adds up to, so a postseason row here would read as an
-        // arithmetic error in the table above it rather than as a game from another part
-        // of the season. Postseason logs go under the postseason heading in #215.
-        _battingLog = await Db.PublishedBattingLines.AsNoTracking()
+        // The logs come back whole and are split by the same phase the totals are grouped
+        // on, which is the sharper half of the rule: a log sits under the total it adds up
+        // to, so a September row beneath an August total would read as an arithmetic error
+        // rather than as a game from another part of the year.
+        var battingLog = await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
-            .Where(l => l.Game!.Phase == GamePhase.RegularSeason)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
-        _pitchingLog = await Db.PublishedPitchingLines.AsNoTracking()
+        var pitchingLog = await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
-            .Where(l => l.Game!.Phase == GamePhase.RegularSeason)
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
         // The official lines, and every one of them: none of this was ever derived, so
         // unlike the two logs above there is no second record it could have come from.
-        var fieldingLog = await Db.FieldingLines.AsNoTracking()
+        //
+        // Filtered on finality in memory rather than in the query because a status is a
+        // prefix of a string the provider writes, not something the database can be asked
+        // about — and on Game's own predicate rather than a copy of it, so this log and
+        // the season total it sits under count the same games by construction rather than
+        // by comment.
+        var fieldingLog = (await Db.FieldingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
             .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
-            .Where(l => l.Game!.Phase == GamePhase.RegularSeason)
             .OrderBy(l => l.Game!.ScheduledStart)
-            .ToListAsync();
+            .ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals)
+            .ToList();
 
-        // Filtered here rather than in the query because a status is a prefix of a string
-        // the provider writes, not something the database can be asked about — and on
-        // Game's own predicate rather than a copy of it, so this log and the season total
-        // it sits under count the same games by construction rather than by comment.
-        _fieldingLog = fieldingLog.Where(l => l.Game!.CountsTowardSeasonTotals).ToList();
+        _sets = Phases.Select(phase => new PlayerLines
+        {
+            Phase = phase,
+            // Single per phase, which is what the aggregate key promises: one row per
+            // season, phase and player, so a second one here is a broken index rather than
+            // a page to render defensively.
+            Batting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId && l.Phase == phase),
+            Pitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId && l.Phase == phase),
+            Fielding = fieldingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId && l.Phase == phase),
+            BattingLog = battingLog.Where(l => l.Game!.Phase == phase).ToList(),
+            PitchingLog = pitchingLog.Where(l => l.Game!.Phase == phase).ToList(),
+            FieldingLog = fieldingLog.Where(l => l.Game!.Phase == phase).ToList(),
+        }).ToList();
 
         // Which of the two empty states she is in, and only asked when there is no season
         // line of any kind — the only time either can arise.
         _appeared = latestSeasonId == 0 && await HasAppearedAsync(_player.Id);
 
+        // Every phase the page renders a section for, which is every one there is. The
+        // notice is the page's rather than any table's (ADR-0011), so it has to count the
+        // games behind every figure on it: naming one phase here would have disclosed a
+        // fallback under the season heading and stayed silent about the identical one
+        // under the postseason heading.
         _leagueFigures = await LeagueFigures.BehindPlayerAsync(
-            Db, _player.Id, latestSeasonId, GamePhase.RegularSeason);
+            Db, _player.Id, latestSeasonId, Phases);
 
         // Last statement in the method, and it must stay last: it is what tells the
         // markup every field it dereferences is populated.
@@ -487,21 +349,6 @@
             .AnyAsync(g => Db.BattingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
                 || Db.PitchingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
                 || Db.FieldingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id));
-
-    private MarkupString BattingCell(Func<SeasonBattingLine, int> stat) =>
-        Display.StatCell(stat(_seasonBatting!).ToString(), _leads!.LeadsBatting(_seasonBatting!, stat));
-
-    private MarkupString BattingRateCell(Func<SeasonBattingLine, double?> stat) =>
-        Display.StatCell(Display.Rate3(stat(_seasonBatting!)), _leads!.LeadsQualifiedBatting(_seasonBatting!, stat));
-
-    private MarkupString PitchingCell(Func<SeasonPitchingLine, int> stat) =>
-        Display.StatCell(stat(_seasonPitching!).ToString(), _leads!.LeadsPitching(_seasonPitching!, stat));
-
-    private MarkupString InningsPitchedCell() =>
-        Display.StatCell(_seasonPitching!.InningsPitched, _leads!.LeadsPitching(_seasonPitching!, l => l.Outs));
-
-    private MarkupString PitchingRateCell(Func<SeasonPitchingLine, double?> stat) =>
-        Display.StatCell(Display.Fixed2(stat(_seasonPitching!)), _leads!.LeadsQualifiedPitchingLow(_seasonPitching!, stat));
 
     /// <summary>
     /// The identity strip. What the feed knows comes first — that is what this site is —
@@ -530,12 +377,13 @@
 
     /// <summary>
     /// The club this season's lines put her on — the one the identity strip names and the
-    /// one her structured node says she is a member of, so the two cannot drift apart. Her
-    /// fielding line is deliberately not consulted: it would name a club for a player the
-    /// strip has always left clubless, which is a change to the page rather than to what
-    /// is said about it.
+    /// one her structured node says she is a member of, so the two cannot drift apart. The
+    /// regular season answers first and the postseason only where it has nothing to say,
+    /// which is the answer <c>/players</c> gives for the same reason (issue #213): a
+    /// September line names her club as truthfully as an August one, and a woman called up
+    /// for Series A would otherwise be printed with no club at all.
     /// </summary>
-    private Team? Club => _seasonBatting?.Team ?? _seasonPitching?.Team;
+    private Team? Club => _sets.Select(set => set.Club).FirstOrDefault(club => club is not null);
 
     private IEnumerable<(string Platform, string Url)> SocialLinks()
     {
