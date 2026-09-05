@@ -181,6 +181,26 @@ public static class Display
     public static string StatusLabel(string status) =>
         GameStatus.IsFinal(status) ? "Final" : status;
 
+    /// <summary>
+    /// Whether a schedule row opens a phase the row above it was not in, which is where
+    /// the <c>PhaseDivider</c> goes (ADR-0012, #216).
+    /// </summary>
+    /// <remarks>
+    /// The first row never opens one: a divider above everything is a heading for the
+    /// whole table and not a break in it, and a schedule holding only postseason games is
+    /// a club eliminated before the boundary or an archive read from the middle, neither
+    /// of which is a boundary a reader is looking at.
+    /// <para>
+    /// Stated as "differs from the row above" rather than "is the postseason" so that the
+    /// exhibition ADR-0012 declared and nobody has scheduled divides when one is finally
+    /// played — including a mid-season one, after which the regular season resumes and
+    /// gets a break of its own. Both schedules are ordered by scheduled start, so the
+    /// phases a season is actually played in come out contiguous.
+    /// </para>
+    /// </remarks>
+    public static bool OpensAPhase(IReadOnlyList<Game> games, int index) =>
+        index > 0 && games[index].Phase != games[index - 1].Phase;
+
     /// <summary>"vs X" when the given team hosted, "at X" on the road.</summary>
     public static string OpponentLabel(Game game, int teamId) =>
         teamId == game.HomeTeamId

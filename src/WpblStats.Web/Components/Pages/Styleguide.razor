@@ -1,4 +1,5 @@
 @page "/styleguide"
+@using WpblStats.Core.Domain
 
 @* Operator page, like /quarantine: every styled pattern rendered at once, in
    whichever palette the system prefers. There is no visual regression testing —
@@ -119,6 +120,31 @@
                 <tr>
                     <th scope="row"><a href="/styleguide">Example Bench</a></th><td class="text">NY</td><td>8</td><td>12</td>
                     <td>.083</td><td>.154</td><td>.083</td><td>.237</td>
+                </tr>
+            </tbody>
+        </table>
+    </StatTable>
+
+    <p>
+        A schedule running past the end of the regular season takes a break where the
+        phase changes, rather than splitting into a second table (ADR-0012). It is one
+        row spanning the whole width — check it reads as a rule across the schedule and
+        not as a game, and that no seam from the sticky column shows at its far end.
+    </p>
+    <StatTable Label="Sample schedule with a phase divider">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th><th scope="col" class="text">Away</th><th scope="col" class="text">Score</th><th scope="col" class="text">Home</th><th scope="col" class="text">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row"><a href="/styleguide">2026-09-06 11:30 PM UTC</a></th><td class="text">Boston Hunters</td><td class="text">2–5</td><td class="text">San Francisco Firebells</td><td class="text">Final</td>
+                </tr>
+                <PhaseDivider Phase="GamePhase.Postseason" Columns="5" />
+                <tr>
+                    <th scope="row"><a href="/styleguide">2026-09-10 12:00 AM UTC</a></th><td class="text">Boston Hunters</td><td class="text">6–14</td><td class="text">San Francisco Firebells</td><td class="text">Final</td>
                 </tr>
             </tbody>
         </table>

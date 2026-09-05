@@ -62,6 +62,24 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
     private const string SeriesAGame1Boxscore = "boxscore-postseason.json";
     private const string SeriesAGame1 = "x2026postseason1";
 
+    /// <summary>The two Series A fixtures still to be played — the 11th and the 13th.</summary>
+    private const string SeriesAGame2 = "x2026postseason2";
+
+    private const string SeriesAGame3 = "x2026postseason3";
+
+    /// <summary>
+    /// The last regular-season game of the inaugural season, 2026-09-06: San Francisco
+    /// hosting Boston, and the row the divider falls under.
+    /// </summary>
+    private const string LastRegularSeasonGame = "yw5gv1ay5saolsy6";
+
+    /// <summary>
+    /// The league's own table, captured 2026-08-09 — the one <c>StandingsTests</c> runs
+    /// on. Nothing here re-reads its rows; what these tests are about is what the page
+    /// says the table <em>is</em>.
+    /// </summary>
+    private const string StandingsSnapshot = "standings-c9sgab9f9yx00z75-20260809T021434Z.json";
+
     /// <summary>
     /// The same game with Gianelloni's official hits tampered 1 → 2 — Series A Game 1 as
     /// <c>boxscore-corrupted-gianelloni-hits.json</c> is the August final. One line
@@ -535,6 +553,168 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
         // where the play-by-play could only prove one.
         Assert.Equal("2", HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-batting"))[4]);
     }
+
+    // ————————————————————————————————————————————————————————————————————————————————
+    // #216: the front page, once the season it describes is over. The standings stop
+    // moving and say so, and the games that come next are in the schedule where they
+    // belong rather than in a second place a reader has to find.
+    // ————————————————————————————————————————————————————————————————————————————————
+
+    /// <summary>
+    /// The standings are the league's own table, taken and never rebuilt (CONTEXT.md,
+    /// <b>Standings</b>), and the league publishes no postseason one — the endpoint refuses
+    /// <c>scope=postseason</c> outright. So the table simply stops, and left unlabelled a
+    /// stopped table reads as a live one.
+    /// </summary>
+    [Fact]
+    public async Task OnceEveryRegularSeasonGameIsSettled_TheStandingsSayTheyAreFinal()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        await PlayOutTheRegularSeasonAsync(site);
+
+        var html = await site.GetHomePageAsync();
+        Assert.Contains("Final regular-season standings", html);
+
+        // The table itself is untouched — this is a label on the league's rows and not a
+        // second reading of them.
+        Assert.Contains("data-standings-team-id", html);
+    }
+
+    /// <summary>
+    /// And the other direction, which is an acceptance criterion of its own: while there
+    /// is a regular-season game left to play the table can still move, so calling it final
+    /// would be a plain untruth on every day of the summer.
+    /// </summary>
+    [Fact]
+    public async Task WhileTheRegularSeasonIsStillBeingPlayed_TheStandingsAreNotCalledFinal()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+
+        // The first postseason game is already final here, which is the hostile part: a
+        // page that decided this from "has anybody played in September" rather than from
+        // the regular season's own games would freeze the table with twenty-eight of them
+        // unplayed.
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetHomePageAsync();
+        Assert.Contains("data-standings-team-id", html);
+        Assert.DoesNotContain("Final regular-season standings", html);
+    }
+
+    /// <summary>
+    /// A season nobody has read the boundary for is not a season this site knows the
+    /// regular season of, so it does not get the label — even with every game it holds
+    /// played out. The boundary is null on a season whose league records have not been
+    /// read and whom the curation does not name (<c>Season.RegularSeasonEnd</c>, #211), and
+    /// on a static archive it stays that way; the label is a claim about a part of the year
+    /// ending, and that claim needs the date it ended on to be a fact somewhere.
+    /// </summary>
+    [Fact]
+    public async Task WithNoRecordedBoundary_TheStandingsAreNotCalledFinalEither()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        // Every game settled *and* the boundary erased, in that order and in one write, so
+        // that the only thing left to refuse the label is the missing boundary. A later
+        // games-index snapshot would write the curated judgement back.
+        await PlayOutTheRegularSeasonAsync(site, forgetTheBoundary: true);
+
+        Assert.DoesNotContain("Final regular-season standings", await site.GetHomePageAsync());
+    }
+
+    /// <summary>
+    /// Where a postseason game goes: in the same schedule, in date order, behind a divider
+    /// marking where the regular season ended (ADR-0012). Not in a section of its own —
+    /// these are the next games played, and splitting them makes a reader hunt for
+    /// tonight's game.
+    /// </summary>
+    [Fact]
+    public async Task ThePostseason_IsInTheHomeScheduleInDateOrderBehindADivider()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        var html = await site.GetHomePageAsync();
+
+        // The last regular-season game, the break, and then Series A in the order it is
+        // played — 9th, 11th, 13th.
+        Assert.Equal(
+            [
+                LastRegularSeasonGame, "divider:Postseason",
+                SeriesAGame1, SeriesAGame2, SeriesAGame3,
+            ],
+            ScheduleRows(html, "game-id").TakeLast(5));
+
+        // One break in a schedule with one boundary in it: a divider per postseason game
+        // would be a section heading over every row.
+        Assert.Single(Regex.Matches(html, "data-phase-divider="));
+
+        // And no bracket, no series record, no seed (ADR-0012, "The bracket is deferred,
+        // not designed"): a postseason game renders as a game and the reader counts.
+        Assert.DoesNotContain("Series", html);
+    }
+
+    /// <summary>A club's own schedule divides in exactly the same place.</summary>
+    [Fact]
+    public async Task ATeamSchedule_DividesWhereTheHomeScheduleDoes()
+    {
+        await using var site = await StartWithTheRegularSeasonAsync(postgres);
+
+        await PlayTheFirstPostseasonGameAsync(site);
+
+        // San Francisco, who played the last regular-season game and all three of Series A.
+        var schedule = HtmlAssert.Table(
+            await site.GetPageAsync($"/teams/{SfTeamId}"), "data-team-schedule");
+
+        Assert.Equal(
+            [
+                LastRegularSeasonGame, "divider:Postseason",
+                SeriesAGame1, SeriesAGame2, SeriesAGame3,
+            ],
+            ScheduleRows(schedule, "schedule-game-id").TakeLast(5));
+    }
+
+    /// <summary>
+    /// The rest of the regular season played out: every game of it final, which is what
+    /// makes the standings' last reading their final one. Staged rather than ingested
+    /// because no captured snapshot has it — the archive's latest games index is the
+    /// fourth of September, with the last three fixtures still to come.
+    /// </summary>
+    /// <param name="forgetTheBoundary">
+    /// Also clears the season's recorded end of the regular season, for the one test about
+    /// a season nobody has read it for.
+    /// </param>
+    private static Task PlayOutTheRegularSeasonAsync(
+        SiteHarness site, bool forgetTheBoundary = false) =>
+        site.ExecuteAsync(async db =>
+        {
+            foreach (var game in await db.Games.Where(g => g.Phase == GamePhase.RegularSeason).ToListAsync())
+                game.Status = "Final";
+
+            if (forgetTheBoundary)
+                (await db.Seasons.SingleAsync(s => s.ProviderId == InauguralSeasonId))
+                    .RegularSeasonEnd = null;
+        });
+
+    /// <summary>
+    /// A schedule as a reader reads down it: each row's game id in document order, with
+    /// the phase divider named where it falls — <c>divider:Postseason</c>. Both markers
+    /// in one pass, because what this suite is asserting is not that the rows are there
+    /// but where the break between them is.
+    /// </summary>
+    private static IReadOnlyList<string> ScheduleRows(string html, string idAttribute) =>
+        Regex.Matches(html, $"""data-(phase-divider|{idAttribute})="([^"]+)""")
+            .Select(match => match.Groups[1].Value == "phase-divider"
+                ? $"divider:{match.Groups[2].Value}"
+                : match.Groups[2].Value)
+            .ToList();
 
     /// <summary>
     /// Asserts the player rows above a team Total row sum to it, over the counting columns

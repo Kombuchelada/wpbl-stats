@@ -81,8 +81,16 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var game in _games)
+            @for (var index = 0; index < _games.Count; index++)
             {
+                var game = _games[index];
+                @* The same break the home schedule takes, in the same place and for the
+                   same reason (ADR-0012, #216): a club's postseason is the next games it
+                   played and not a second schedule. *@
+                @if (Display.OpensAPhase(_games, index))
+                {
+                    <PhaseDivider Phase="game.Phase" Columns="4" />
+                }
                 <tr data-schedule-game-id="@game.ProviderId">
                     <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
                     <td class="text">@Display.OpponentLabel(game, _team!.Id)</td>
