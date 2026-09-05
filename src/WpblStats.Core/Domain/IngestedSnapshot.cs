@@ -52,8 +52,21 @@ public class IngestedSnapshot
     /// nothing at all for up to a day after the deploy — and the day it lands is the first
     /// day of a postseason whose eleven fixtures are the whole reason for counting.
     /// </para>
+    /// <para>
+    /// 8 — the phase every game is classified into (ADR-0012, issue #212), written at
+    /// games-index ingest and so holding, for every game already ledgered, whatever the
+    /// migration put there. That placeholder is the reason to bump rather than the column
+    /// being new: it says regular season for all fifty-nine games played, which is right,
+    /// and it is right by having been asserted rather than by having been read. Phase
+    /// joins the key the season lines are grouped on next (#213), so a placeholder that
+    /// happens to agree today is a wrong total the first time it does not — and unlike
+    /// version 7's cadence argument, no games-index snapshot rewrites a game the newest
+    /// index has stopped serving, which is exactly what the provider does to a superseded
+    /// entry (caveat 2). The replay makes every phase on every row the classifier's own
+    /// reading of the bytes the row came from.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public int Id { get; set; }
 

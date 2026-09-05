@@ -141,6 +141,15 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
         // Recomputed on every snapshot rather than left alone, so a league record ingested
         // since the last poll reaches the column without waiting for anything.
         game.ScheduledStart = GameStart.Resolve(game.LeagueStart, entry.ScheduledStart, entry.TimeZone);
+        // Read from the start above rather than from the feed's own value, and so written
+        // after it: the classification's third signal is when the game is played, and the
+        // feed's raw start is an hour early on most entries (caveat 22). Recomputed on
+        // every snapshot for GameStart's reason as well as its own — the boundary this is
+        // read against is written by the league-records ingest, which runs on a daily
+        // cycle where this runs every poll, so the phase of every game catches up with a
+        // boundary that moved within a snapshot of it moving (ADR-0012, issue #212).
+        game.Phase = GamePhases.Classify(
+            entry.IsPostSeason, entry.GameType, game.ScheduledStart, season.RegularSeasonEnd);
         game.CompletedAt = entry.CompletedAt;
         game.SourceUpdatedAt = entry.UpdatedAt ?? game.SourceUpdatedAt;
         game.HomeScore = entry.HomeScore;

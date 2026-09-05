@@ -46,6 +46,11 @@ public sealed class WpblDbContext(DbContextOptions<WpblDbContext> options) : DbC
         modelBuilder.Entity<Game>(game =>
         {
             game.HasIndex(g => g.ProviderId).IsUnique();
+            // As strings, like every other enum stored here: a phase is about to be part of
+            // the key three season-line tables are grouped on (#213), and a number in that
+            // column would make every ad-hoc query about a total unreadable.
+            game.Property(g => g.Phase).HasConversion<string>();
+            game.Property(g => g.Round).HasConversion<string>();
             game.HasOne(g => g.Season).WithMany().HasForeignKey(g => g.SeasonId);
             game.HasOne(g => g.HomeTeam).WithMany().HasForeignKey(g => g.HomeTeamId)
                 .OnDelete(DeleteBehavior.Restrict);

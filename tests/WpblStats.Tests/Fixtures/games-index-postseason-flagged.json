@@ -1,0 +1,294 @@
+{
+ "count": 4,
+ "games": [
+  {
+   "game_id": "yw5gv1ay5saolsy6",
+   "provider": "presto",
+   "season_id": "c9sgab9f9yx00z75",
+   "home_team_id": "vhubhz8li07tmgq8",
+   "away_team_id": "9f08or2mffx81409",
+   "home_team_name": "San Francisco Firebells",
+   "away_team_name": "Boston Hunters",
+   "home_team_url": "https://www.womensprobaseballleague.com/teams/san-francisco/",
+   "away_team_url": "https://www.womensprobaseballleague.com/teams/boston/",
+   "game_type": "regular",
+   "venue": "",
+   "counts_in_standings": true,
+   "status": "Not Started",
+   "scheduled_start": "2026-09-06T22:30:00Z",
+   "updated_at": "2026-07-25T01:44:55Z",
+   "presto_data": {
+    "notes": "",
+    "score": {
+     "away": "",
+     "home": ""
+    },
+    "teams": {
+     "homeTeam": {
+      "season": {
+       "seasonId": "c9sgab9f9yx00z75",
+       "seasonName": "Womens Pro Baseball League 2026",
+       "startDate": "2026-03-01T05:00:00",
+       "endDate": "2026-11-15T05:00:00"
+      }
+     }
+    },
+    "venue": "",
+    "status": "Not Started",
+    "address": "",
+    "eventId": "yw5gv1ay5saolsy6",
+    "zipCode": "",
+    "seasonId": "c9sgab9f9yx00z75",
+    "timeZone": "America/New_York",
+    "eventType": {
+     "isNeutral": false,
+     "isOverall": true,
+     "noContest": false,
+     "isDivision": false,
+     "isNational": false,
+     "isRegional": false,
+     "statsCount": true,
+     "isSuspended": false,
+     "isConference": false,
+     "isPostSeason": false,
+     "isWeatherDelay": false
+    },
+    "statusCode": -2,
+    "stateCountry": "",
+    "eventTypeCode": "regular",
+    "startDateTime": "2026-09-06T22:30:00",
+    "timeZoneDisplay": "EDT",
+    "lastUpdatedDateTime": "2026-07-25T01:44:55",
+    "eventTypeDescription": "Regular Season"
+   },
+   "state": {
+    "game_id": "yw5gv1ay5saolsy6",
+    "status": "Not Started",
+    "home_score": 0,
+    "away_score": 0,
+    "inning": 0,
+    "half": "",
+    "outs": 0,
+    "batter_id": "",
+    "updated_at": "2026-07-25T01:44:55Z"
+   }
+  },
+  {
+   "game_id": "x2026postseason1",
+   "provider": "presto",
+   "season_id": "c9sgab9f9yx00z75",
+   "home_team_id": "vhubhz8li07tmgq8",
+   "away_team_id": "9f08or2mffx81409",
+   "home_team_name": "San Francisco Firebells",
+   "away_team_name": "Boston Hunters",
+   "home_team_url": "https://www.womensprobaseballleague.com/teams/san-francisco/",
+   "away_team_url": "https://www.womensprobaseballleague.com/teams/boston/",
+   "game_type": "postseason",
+   "venue": "",
+   "counts_in_standings": true,
+   "status": "Final",
+   "scheduled_start": "2026-09-09T23:00:00Z",
+   "completed_at": "2026-09-10T02:11:53Z",
+   "updated_at": "2026-09-10T02:11:53Z",
+   "presto_data": {
+    "notes": "",
+    "score": {
+     "away": "6",
+     "home": "14"
+    },
+    "teams": {
+     "homeTeam": {
+      "season": {
+       "seasonId": "c9sgab9f9yx00z75",
+       "seasonName": "Womens Pro Baseball League 2026",
+       "startDate": "2026-03-01T05:00:00",
+       "endDate": "2026-11-15T05:00:00"
+      }
+     }
+    },
+    "venue": "",
+    "status": "Final",
+    "address": "",
+    "eventId": "x2026postseason1",
+    "zipCode": "",
+    "seasonId": "c9sgab9f9yx00z75",
+    "timeZone": "America/Chicago",
+    "eventType": {
+     "isNeutral": false,
+     "isOverall": true,
+     "noContest": false,
+     "isDivision": false,
+     "isNational": false,
+     "isRegional": false,
+     "statsCount": true,
+     "isSuspended": false,
+     "isConference": false,
+     "isPostSeason": true,
+     "isWeatherDelay": false
+    },
+    "statusCode": 0,
+    "stateCountry": "",
+    "eventTypeCode": "postseason",
+    "startDateTime": "2026-09-09T23:00:00",
+    "timeZoneDisplay": "CDT",
+    "lastUpdatedDateTime": "2026-09-10T02:11:53",
+    "eventTypeDescription": "Postseason"
+   },
+   "state": {
+    "game_id": "x2026postseason1",
+    "status": "Final",
+    "home_score": 14,
+    "away_score": 6,
+    "inning": 0,
+    "half": "",
+    "outs": 0,
+    "batter_id": "",
+    "updated_at": "2026-09-10T02:11:53Z"
+   }
+  },
+  {
+   "game_id": "x2026postseason2",
+   "provider": "presto",
+   "season_id": "c9sgab9f9yx00z75",
+   "home_team_id": "9f08or2mffx81409",
+   "away_team_id": "vhubhz8li07tmgq8",
+   "home_team_name": "Boston Hunters",
+   "away_team_name": "San Francisco Firebells",
+   "home_team_url": "https://www.womensprobaseballleague.com/teams/boston/",
+   "away_team_url": "https://www.womensprobaseballleague.com/teams/san-francisco/",
+   "game_type": "regular",
+   "venue": "",
+   "counts_in_standings": true,
+   "status": "Not Started",
+   "scheduled_start": "2026-09-11T21:00:00Z",
+   "updated_at": "2026-08-11T01:44:55Z",
+   "presto_data": {
+    "notes": "",
+    "score": {
+     "away": "",
+     "home": ""
+    },
+    "teams": {
+     "homeTeam": {
+      "season": {
+       "seasonId": "c9sgab9f9yx00z75",
+       "seasonName": "Womens Pro Baseball League 2026",
+       "startDate": "2026-03-01T05:00:00",
+       "endDate": "2026-11-15T05:00:00"
+      }
+     }
+    },
+    "venue": "",
+    "status": "Not Started",
+    "address": "",
+    "eventId": "x2026postseason2",
+    "zipCode": "",
+    "seasonId": "c9sgab9f9yx00z75",
+    "timeZone": "America/New_York",
+    "eventType": {
+     "isNeutral": false,
+     "isOverall": true,
+     "noContest": false,
+     "isDivision": false,
+     "isNational": false,
+     "isRegional": false,
+     "statsCount": true,
+     "isSuspended": false,
+     "isConference": false,
+     "isPostSeason": true,
+     "isWeatherDelay": false
+    },
+    "statusCode": -2,
+    "stateCountry": "",
+    "eventTypeCode": "regular",
+    "startDateTime": "2026-09-11T21:00:00",
+    "timeZoneDisplay": "EDT",
+    "lastUpdatedDateTime": "2026-08-11T01:44:55",
+    "eventTypeDescription": "Regular Season"
+   },
+   "state": {
+    "game_id": "x2026postseason2",
+    "status": "Not Started",
+    "home_score": 0,
+    "away_score": 0,
+    "inning": 0,
+    "half": "",
+    "outs": 0,
+    "batter_id": "",
+    "updated_at": "2026-08-11T01:44:55Z"
+   }
+  },
+  {
+   "game_id": "x2026postseason3",
+   "provider": "presto",
+   "season_id": "c9sgab9f9yx00z75",
+   "home_team_id": "vhubhz8li07tmgq8",
+   "away_team_id": "9f08or2mffx81409",
+   "home_team_name": "San Francisco Firebells",
+   "away_team_name": "Boston Hunters",
+   "home_team_url": "https://www.womensprobaseballleague.com/teams/san-francisco/",
+   "away_team_url": "https://www.womensprobaseballleague.com/teams/boston/",
+   "game_type": "postseason",
+   "venue": "",
+   "counts_in_standings": true,
+   "status": "Not Started",
+   "scheduled_start": "2026-09-13T18:00:00Z",
+   "updated_at": "2026-08-11T01:44:55Z",
+   "presto_data": {
+    "notes": "",
+    "score": {
+     "away": "",
+     "home": ""
+    },
+    "teams": {
+     "homeTeam": {
+      "season": {
+       "seasonId": "c9sgab9f9yx00z75",
+       "seasonName": "Womens Pro Baseball League 2026",
+       "startDate": "2026-03-01T05:00:00",
+       "endDate": "2026-11-15T05:00:00"
+      }
+     }
+    },
+    "venue": "",
+    "status": "Not Started",
+    "address": "",
+    "eventId": "x2026postseason3",
+    "zipCode": "",
+    "seasonId": "c9sgab9f9yx00z75",
+    "timeZone": "America/New_York",
+    "eventType": {
+     "isNeutral": false,
+     "isOverall": true,
+     "noContest": false,
+     "isDivision": false,
+     "isNational": false,
+     "isRegional": false,
+     "statsCount": true,
+     "isSuspended": false,
+     "isConference": false,
+     "isPostSeason": false,
+     "isWeatherDelay": false
+    },
+    "statusCode": -2,
+    "stateCountry": "",
+    "eventTypeCode": "postseason",
+    "startDateTime": "2026-09-13T18:00:00",
+    "timeZoneDisplay": "EDT",
+    "lastUpdatedDateTime": "2026-08-11T01:44:55",
+    "eventTypeDescription": "Postseason"
+   },
+   "state": {
+    "game_id": "x2026postseason3",
+    "status": "Not Started",
+    "home_score": 0,
+    "away_score": 0,
+    "inning": 0,
+    "half": "",
+    "outs": 0,
+    "batter_id": "",
+    "updated_at": "2026-08-11T01:44:55Z"
+   }
+  }
+ ]
+}

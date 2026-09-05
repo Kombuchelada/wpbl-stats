@@ -23,6 +23,32 @@ public class Game
     public bool CountsInStandings { get; set; }
 
     /// <summary>
+    /// Which part of the season this game belongs to, and the column no published total
+    /// may span two of (ADR-0012, issue #212). It is the site's reading of
+    /// <see cref="GameType"/>, <see cref="IsPostSeason"/> and
+    /// <see cref="ScheduledStart"/> against <see cref="Season.RegularSeasonEnd"/> —
+    /// <see cref="Curation.GamePhases.Classify"/> holds the order they are read in — and
+    /// it is not any of them.
+    /// </summary>
+    /// <remarks>
+    /// Stored rather than computed, which is the part worth defending. A computed property
+    /// would need the season loaded wherever a total is read, and the aggregator that
+    /// actually needs this filters in SQL over rows it never materialises. The cost is
+    /// that the value is only as fresh as the last games-index snapshot: it is written by
+    /// <c>GamesIndexIngestor</c> on every one of them, which is every few minutes, and is
+    /// not rewritten when a league record moves the boundary underneath it until the next
+    /// one lands.
+    /// </remarks>
+    public GamePhase Phase { get; set; }
+
+    /// <summary>
+    /// Which round of the postseason this game is, once anything can say. Null on every
+    /// row: <see cref="GameRound"/> carries why it exists before anything writes it, and
+    /// why it is a separate axis from <see cref="Phase"/> rather than more values of it.
+    /// </summary>
+    public GameRound? Round { get; set; }
+
+    /// <summary>
     /// Whether a season total may count this game: the provider counts it toward the
     /// standings, and it is over. Named and shared because two places have to agree about
     /// it by construction — <c>SeasonAggregator</c>, which sums the official fielding
@@ -82,7 +108,12 @@ public class Game
     /// </summary>
     public bool IsWeatherDelay { get; set; }
 
-    /// <summary>False for every game of the inaugural regular season; the postseason is what it is for.</summary>
+    /// <summary>
+    /// The provider's own word on the postseason, which it has never once said: false on
+    /// all fifty-nine games it has served, the eleven postseason fixtures included. It is
+    /// the first signal <see cref="Phase"/> is read from all the same, because the day the
+    /// feed starts setting it, it is right and a date is a guess (ADR-0012).
+    /// </summary>
     public bool IsPostSeason { get; set; }
 
     public bool IsSuspended { get; set; }

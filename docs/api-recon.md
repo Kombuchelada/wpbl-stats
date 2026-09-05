@@ -614,8 +614,10 @@ observation is the durable part and the response is in the ADR.
    `isConference`/`isDivision`/`isNational`/`isRegional`/`isNeutral` false for every
    entry — so they distinguish nothing and stay in the Archive only. Same for `notes`
    (modelled, empty everywhere so far), `tba` (false everywhere), `ranks` and `links`
-   (empty), and `startDateTime`/`lastUpdatedDateTime`/`timeZoneDisplay`/`eventTypeCode`
-   (redundant with fields already stored).
+   (empty), and `startDateTime`/`lastUpdatedDateTime`/`timeZoneDisplay` (redundant with
+   fields already stored). `eventTypeCode` was in that list until 2026-09-05 and is not
+   redundant any more — caveat 52 registers it and `eventTypeDescription` beside it, and
+   says what changed.
 
    The feed carries no stadium *features* anywhere — no surface, no dimensions, no
    outfield depth — and no weather beyond the status prose and `eventType.isWeatherDelay`
@@ -1626,6 +1628,30 @@ observation is the durable part and the response is in the ADR.
     branch of its own. So a flagged reach means a bunt. The day that stops being true the
     game disagrees by SF and SH in opposite directions, which names the play rather than
     quietly moving a number.
+
+52. **`presto_data.eventTypeCode` and `presto_data.eventTypeDescription` are the feed's
+    third and fourth words for the phase of a game, and all four say "regular".**
+    Registered 2026-09-05 by ADR-0012, which needed to know everything the feed could say
+    about the postseason. A schedule entry states it four times over: the top-level
+    `game_type` (`"regular"`), `presto_data.eventType.isPostSeason` (`false`), and these
+    two — `eventTypeCode: "regular"` with `eventTypeDescription: "Regular Season"`, the
+    code and the label Presto renders from it. Every one of the four is constant across all
+    fifty-nine games in the live feed and all fifteen games-index fixtures in the repo, the
+    eleven postseason fixtures included.
+
+    **`eventTypeCode` is listed in caveat 5 as "redundant with fields already stored", and
+    that has stopped being true.** It was written when nothing on the site read a phase, so
+    a second spelling of `game_type` was worth nothing; since ADR-0012 a phase is a column,
+    the site's classification takes `game_type` and `isPostSeason` as its first two signals,
+    and a third independent statement of the same claim is a thing that can disagree with
+    them. It is also the likeliest of the four to move first, being the code the description
+    is rendered from rather than a field the proxy composes.
+
+    Neither is ingested. They carry nothing `game_type` does not while all four agree, and
+    a column for a constant is a column that hides the day it stops being one — the Archive
+    holds every byte of them regardless, and this entry is what makes them findable when
+    somebody has reason to look. The related open question below, whether `game_type` values
+    other than `regular` ever appear, is the same question asked of all four.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

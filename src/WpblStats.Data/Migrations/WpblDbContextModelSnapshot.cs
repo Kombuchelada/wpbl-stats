@@ -381,6 +381,10 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("ProviderId")
                         .IsRequired()
                         .HasColumnType("text");
@@ -392,6 +396,9 @@ namespace WpblStats.Data.Migrations
                     b.PrimitiveCollection<List<string>>("Reattributions")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<string>("Round")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("ScheduledStart")
                         .HasColumnType("timestamp with time zone");

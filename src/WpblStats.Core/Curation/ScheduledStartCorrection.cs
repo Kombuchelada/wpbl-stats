@@ -75,4 +75,23 @@ public static class ScheduledStartCorrection
         var wallClock = TimeZoneInfo.ConvertTime(start, provider).DateTime;
         return new DateTimeOffset(wallClock, venue.GetUtcOffset(wallClock)).ToUniversalTime();
     }
+
+    /// <summary>
+    /// The date a game is played on, in the zone it is played in — the same calendar day
+    /// the league prints beside it, and the same one its own game record states as
+    /// <c>game_date</c>.
+    /// </summary>
+    /// <remarks>
+    /// Here because the venue's zone is here, rather than read a second time somewhere
+    /// else: this is the same curated judgement as the correction above and it should
+    /// change in one place. What needs it is phase classification, which compares a start
+    /// against a boundary that is a date (<see cref="RegularSeasonBoundary"/>,
+    /// <see cref="GamePhases"/>) — and a start is stored as an instant on UTC, where a
+    /// 6:30 pm first pitch in Springfield is 23:30 and the same evening's game an hour
+    /// later would be tomorrow. Thirty minutes of margin on the one comparison ADR-0012
+    /// says is silent when it is wrong is not margin worth having.
+    /// </remarks>
+    public static DateOnly PlayedOn(DateTimeOffset start) =>
+        DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(start, TimeZoneInfo.FindSystemTimeZoneById(VenueZoneId)).DateTime);
 }

@@ -142,7 +142,10 @@ The axis is permanent: two leaderboards, two kinds of derived line, two family h
 the atom a **Line source** is decided for. It is not a shelf for every kind of statistic:
 a **Fielding line** is a third kind of stat and deliberately not a third family, because
 every one of those five things is a consequence of deriving a number, and fielding is
-taken. A page may therefore show three sections while the axis still has two ends.
+taken. A page may therefore show three sections while the axis still has two ends. Two
+ends is a claim about this axis and not about how many axes there are: a **Phase** is
+another one and it crosses this one, so a player's postseason batting is the same family
+as her season batting and the page shows both.
 _Avoid_: category, side
 
 **Fielding line**:
@@ -156,6 +159,21 @@ source** — there is one record for it and it is the league's, in every game, w
 that is said once on `/about` rather than counted into any page's notice. It is not a
 **Stat family** either, so it has no leaderboard and no **Family hue**.
 _Avoid_: defence, defensive stats, third family, derived fielding
+
+**Phase**:
+Which part of a season a game belongs to — the regular season, the postseason, or an
+exhibition. Every game is in exactly one and no published total spans two, so a player's
+postseason is a line beside her season rather than inside it. It is the site's own reading
+of what two providers said and not a field either of them sends, the same relation a
+**Superseded entry** has to the Archive — and it has to be, because neither of them says
+it: the feed has called all fifty-nine of its games regular, and the league tags its own
+records in a collection with no usable join to a game. So the provider's flags decide it
+wherever they are set, and the game's date against the end of the regular season decides it
+where they are not (ADR-0012). It is not the *round* — which series a postseason game
+belongs to is a second axis, still empty, kept apart so that no total has to remember to
+sum two of it.
+_Avoid_: game type (that is the provider's field, and one of the inputs), season type,
+postseason flag, split
 
 **Qualified player**:
 A player with enough playing time to be ranked on a rate-stat leaderboard — 3.1 plate
