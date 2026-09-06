@@ -106,6 +106,7 @@ ask() {
     printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
   fi
   read -r input || true
+  input="${input%$'\r'}"
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"
 }
@@ -121,6 +122,7 @@ ask_secret() {
   fi
   read -rs input || true
   printf '\n'
+  input="${input%$'\r'}"
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"
 }
@@ -331,24 +333,44 @@ say "manager; it is not written anywhere by this wizard and must never live on"
 say "this machine — on Homelab it would hand a compromise the very capability"
 say "the key below withholds."
 printf '\n'
-ask MASTER_KEY_ID "Master keyID (from the password manager):"
-ask_secret MASTER_KEY "Master applicationKey:"
-printf '\n'
-
 # On stdin via `-K -`, not as `-u user:pass`: an argument is visible in `ps` to
 # every user on this machine, and this is the master pair — the delete-capable
 # credential ADR-0009 says must never be obtainable on Homelab. It is the one
 # call in this wizard that holds it, and it should not leave a trace.
-auth=$(printf 'user = "%s:%s"\n' "$MASTER_KEY_ID" "$MASTER_KEY" \
-  | curl -fsS -K - "$B2_API/b2_authorize_account") \
-  || { warn "b2_authorize_account failed — check the master credentials"; exit 1; }
-api_url=$(printf '%s' "$auth" | grep -o '"apiUrl":"[^"]*"' | cut -d'"' -f4)
-account_id=$(printf '%s' "$auth" | grep -o '"accountId":"[^"]*"' | cut -d'"' -f4)
-token=$(printf '%s' "$auth" | grep -o '"authorizationToken":"[^"]*"' | cut -d'"' -f4)
+#
+# A retry loop, not an exit: a mistyped credential at minute four should not
+# restart the wizard, and B2's error body says which of the pair was wrong —
+# it names the failure, never echoes the key.
+while :; do
+  ask MASTER_KEY_ID "Master keyID (from the password manager):"
+  ask_secret MASTER_KEY "Master applicationKey:"
+  printf '\n'
+  auth=$(printf 'user = "%s:%s"\n' "$MASTER_KEY_ID" "$MASTER_KEY" \
+    | curl -sS -K - "$B2_API/b2_authorize_account") || auth=""
+  [[ "$auth" == *'"authorizationToken"'* ]] && break
+  warn "b2_authorize_account failed — B2 said: ${auth:-no response (network?)}"
+  say "(read keyID: ${#MASTER_KEY_ID} chars, applicationKey: ${#MASTER_KEY} chars —"
+  say " a wrapped paste truncates here; the master applicationKey is ~40.)"
+  # Drain anything still in the tty buffer (a multi-line paste's tail) so it
+  # cannot answer the question below on the user's behalf.
+  while read -r -s -t 0.2 _; do :; done
+  confirm "Try the master credentials again?" || exit 1
+done
+# jq, not grep: B2 pretty-prints its JSON (`"apiUrl": "…"`, space after the
+# colon), so a compact-JSON grep matches nothing — and under set -e/pipefail an
+# unguarded empty grep kills the wizard with no message at all, which is
+# exactly the silent exit this line replaced.
+api_url=$(printf '%s' "$auth" | jq -r '.apiUrl // empty')
+account_id=$(printf '%s' "$auth" | jq -r '.accountId // empty')
+token=$(printf '%s' "$auth" | jq -r '.authorizationToken // empty')
+[[ -n "$api_url" && -n "$account_id" && -n "$token" ]] \
+  || { warn "could not read apiUrl/accountId/token out of B2's reply: $auth"; exit 1; }
 
-bucket_id=$(curl -fsS -H "Authorization: $token" \
+buckets=$(curl -fsS -H "Authorization: $token" \
   -d "{\"accountId\":\"$account_id\",\"bucketName\":\"$VAULT_BUCKET\"}" \
-  "$api_url/b2api/v2/b2_list_buckets" | grep -o '"bucketId":"[^"]*"' | head -1 | cut -d'"' -f4)
+  "$api_url/b2api/v2/b2_list_buckets") \
+  || { warn "b2_list_buckets failed"; exit 1; }
+bucket_id=$(printf '%s' "$buckets" | jq -r '.buckets[0].bucketId // empty')
 [[ -n "$bucket_id" ]] || { warn "no bucket named $VAULT_BUCKET in this account"; exit 1; }
 
 # listBuckets is needed as well as the file capabilities: rclone lists the
@@ -359,8 +381,8 @@ new_key=$(curl -fsS -H "Authorization: $token" \
   "$api_url/b2api/v2/b2_create_key") \
   || { warn "b2_create_key failed"; exit 1; }
 
-VAULT_B2_KEY_ID=$(printf '%s' "$new_key" | grep -o '"applicationKeyId":"[^"]*"' | cut -d'"' -f4)
-VAULT_B2_APPLICATION_KEY=$(printf '%s' "$new_key" | grep -o '"applicationKey":"[^"]*"' | cut -d'"' -f4)
+VAULT_B2_KEY_ID=$(printf '%s' "$new_key" | jq -r '.applicationKeyId // empty')
+VAULT_B2_APPLICATION_KEY=$(printf '%s' "$new_key" | jq -r '.applicationKey // empty')
 [[ -n "$VAULT_B2_KEY_ID" && -n "$VAULT_B2_APPLICATION_KEY" ]] \
   || { warn "could not read the new key out of B2's reply"; exit 1; }
 
