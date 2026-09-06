@@ -147,3 +147,39 @@ the Vault" — the property the B2 key's missing `deleteFiles` provides — is n
 there at any price. Versioning would have softened that and does not remove it. The
 coupling objection also stands: a second bucket in the same account as the droplet is one
 compromised account away from both copies.
+
+## Amended 2026-09-05: "success means verified" survives, but not as a whole-store proof
+
+The first real push — 23,920 files, 2.3 GiB, all of it uploaded clean — then failed its
+verification with `403 download_cap_exceeded`. `rclone cryptcheck` fetches each object's
+nonce before it can hash it, which is a Class B transaction per object, and B2's free tier
+funds 2,500 of those a day. A whole-store cryptcheck of this Vault therefore cannot
+complete in a day, and will be further from completing every month the store grows. It was
+never going to; the decision below simply did not price it.
+
+**The caps stay at the free tier.** Raising them is a few dollars a month and the answer is
+no: this is a keep-forever store whose whole appeal is that it costs nothing to keep, and
+paying to re-read 24,000 objects every night buys a guarantee that a rolling proof gets to
+within a fortnight for free. Recording the choice here so the next reader knows the cap was
+*chosen*, not overlooked — and so that "just raise the cap" is understood as reopening a
+decision rather than fixing a bug.
+
+**What the success ping means now.** The bullet above says the ping means "the remote
+provably matches local". That is too strong, and `scripts/vault-push.sh` no longer claims
+it. Green now means three things passed on the night:
+
+1. **every** object Homelab holds is present in the Vault at the right size —
+   `rclone check --size-only` over the whole store, served out of listings, which are
+   Class C and cost a couple of dozen calls;
+2. everything new or changed since the last green run decrypts to a matching hash — a real
+   cryptcheck of the delta, which on a steady-state night is a handful of files, so what
+   the night actually pushed is always proven in full;
+3. a slice of the backlog, oldest first, up to `VERIFY_BUDGET` (2,000) objects, decrypts to
+   a matching hash.
+
+So a vanished or truncated object is an alert the next morning, as before. Length-preserving
+corruption — the garbage-overwrite the 90-day window exists to survive — is caught within
+one cycle, about a fortnight at the current size, instead of overnight. The load-bearing
+arithmetic is that the cycle stays far shorter than the 90 days; a much larger Vault or a
+much smaller budget is what would break it, and that is the number to watch rather than the
+cap.

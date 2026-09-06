@@ -655,25 +655,71 @@ at 04:30, access-log-pull at 05:30, edge-analytics-pull at 06:00. It was documen
 06:00 until #115 enrolled the edge store and collided with that pull. Anything enrolled in
 `wpbl-only` later goes *before* this, and this one moves later — never the reverse.
 
-**The job is written and not yet running.** As of 2026-09-05 `scripts/wizard-vault.sh` has
-not been run: there is no B2 bucket, no application key and no crontab line, so nothing
-under `wpbl-only` has left the machine yet. That is worth knowing before reading a silent
-switch as good news, and it is the one thing standing between the edge store's second copy
-and existing.
+**It is running.** `scripts/wizard-vault.sh` ran on 2026-09-05 and the first push carried
+all 23,920 objects (2.3 GiB) up clean.
 
-The ping fires **after `rclone cryptcheck` passes**, never after the copy alone. That is
-not belt-and-braces: cryptcheck decrypts the remote's file names and compares plaintext
-hashes, so a green ping means the Vault can be *read back*, where a green `rclone copy`
-only means bytes of the right length reached a bucket. A copy nobody has read back is
-believed in and does not exist.
+The ping fires **after a verification passes**, never after the copy alone. A green
+`rclone copy` only means bytes of the right length reached a bucket, and a copy nobody has
+read back is believed in and does not exist. What that verification can be, though, is
+capped by B2's free tier, and the cap is a decision rather than an accident — read the next
+section before assuming green means more than it does.
 
 It is also the mechanism that notices the failure the 90-day lifecycle window exists to
 survive. A compromised Homelab uploading junk on schedule would ping green every night if
 the ping followed the copy — and 90 days later B2 would expire the last good version. With
-the check in front of the ping, the junk shows up as a difference the next morning. The
-proof of that is not theoretical: overwriting a Vault object with same-size, same-mtime
-random bytes is skipped silently by `rclone copy` and caught by `cryptcheck`, which is the
-case the tests pin.
+the check in front of the ping, the junk shows up as a difference. The proof of that is not
+theoretical: overwriting a Vault object with same-size, same-mtime random bytes is skipped
+silently by `rclone copy` and caught by `cryptcheck`, which is the case the tests pin.
+
+## What a green Vault push proves, and how long the full proof takes
+
+Not "the Vault provably matches Homelab" — that sentence was here until 2026-09-05 and it
+was writing a cheque the free tier will not cash. `rclone cryptcheck` fetches each object's
+nonce before it can hash it: **one Class B transaction per object**, against a free-tier
+allowance of **2,500 a day**, for a store of ~24,000 objects. The first real verification
+died on `403 download_cap_exceeded` partway through, and no amount of retrying fixes it — a
+whole-store cryptcheck cannot complete inside a day and gets further from it as the store
+grows.
+
+**The caps stay at the free tier** (decided 2026-09-05, recorded in ADR-0009). Raising them
+is a few dollars a month for a keep-forever store whose appeal is that keeping costs
+nothing. "Just raise the cap" is reopening that decision, not fixing a bug.
+
+So the ping now sits behind three checks, and green means all three passed *tonight*:
+
+| Check | Scope | Cost |
+| --- | --- | --- |
+| `rclone check --size-only` | **every** object, every night | listings only — Class C, ~two dozen calls |
+| cryptcheck of the delta | everything new or changed since the last green run | one Class B per file; a handful on a normal night |
+| cryptcheck of a backlog slice | up to `VERIFY_BUDGET` (default 2,000) not-yet-proven objects, oldest first | one Class B per file |
+
+What that buys, stated plainly so nobody has to infer it from an exit code:
+
+- **A missing or truncated object is an alert the next morning.** The size check runs over
+  the whole store every night, and crypt reports decrypted sizes, so the comparison is
+  exact rather than a heuristic.
+- **Whatever the night actually pushed is proven in full**, always. The weakest claim in
+  the Vault is never about bytes that just arrived.
+- **Length-preserving corruption is caught within one cycle** — every object gets read back
+  and hash-compared once per cycle, and at 2,000 a night a cycle over 24,000 objects is
+  about **twelve nights**. Then it starts again, so no object is ever more than a cycle away
+  from having been proven. The first cycle opened 2026-09-05 and its first *productive*
+  slice is the run of **2026-09-07**, because the day the caps were discovered had already
+  spent its allowance on the failed whole-store check — so the initial 23,920 are all proven
+  once by around **2026-09-18**.
+
+**The load-bearing number is the cycle length against the 90-day window**, not the cap. The
+90 days is the time allowed to notice a garbage overwrite before the last good version
+expires; a twelve-night cycle sits comfortably inside it. A much larger Vault, or a much
+smaller `VERIFY_BUDGET`, is what would erode that margin — and that is the arithmetic to
+redo before changing either.
+
+A night where B2's cap is hit anyway (something else spent the day's allowance) is **not**
+reported as a Vault fault: the run logs a `WARNING`, leaves the unproven slice at the head
+of tomorrow's queue, and stays green on the size check and the delta. A 403 is evidence
+about the bill, not about the bytes. The cycle bookkeeping — watermark, proven list, cycle
+start — lives in `$WPBL_DATA_ROOT/backups/vault-verify/` (`VAULT_PUSH_STATE_DIR`); deleting it
+costs a fresh cycle and nothing else.
 
 **Grace is 3 hours, not the usual 2.** The frozen capture tree is 2.9 GB and the first push
 carries all of it; steady-state nights carry the day's access-log lines and take seconds.
@@ -1025,14 +1071,15 @@ created until the site was public.
      2026-08-05 and grows all
      season). `ARCHIVE_PULL_HEALTHCHECK_URL` in Homelab's `.env`, above the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it.
-   - *wpbl vault-push* — wired by `scripts/wizard-vault.sh`, cron `30 6 * * *`
-     **America/Los_Angeles**, grace 3 hours (the first push carries 2.9 GB; later ones are
-     seconds). `VAULT_PUSH_HEALTHCHECK_URL` in Homelab's `.env`, outside the tf-sync
+   - *wpbl vault-push* — ✅ wired by `scripts/wizard-vault.sh` on 2026-09-05, cron
+     `30 6 * * *` **America/Los_Angeles**, grace 3 hours (the first push carried 2.3 GiB;
+     later ones are seconds plus the night's verification slice).
+     `VAULT_PUSH_HEALTHCHECK_URL` in Homelab's `.env`, outside the tf-sync
      managed block so a `tf-sync.sh` run does not clobber it. Like *wpbl reconciliation* it
      is **created paused** and un-paused by its first real ping. It reports only on
-     silence, and the thing that makes silence meaningful is that the ping is behind a
-     `cryptcheck` — see [its
-     section](#the-vault-push-pings-on-a-verified-copy-not-a-finished-one).
+     silence, and the thing that makes silence meaningful is what stands in front of the
+     ping — which is three checks and not one, for reasons of cost: see [what a green push
+     proves](#what-a-green-vault-push-proves-and-how-long-the-full-proof-takes).
    - *wpbl edge analytics* — ✅ wired, cron `0 6 * * *` **America/Los_Angeles**, grace
      **180000 seconds (50 hours)**, which is the odd number on this list and is deliberate:
      it alerts on three consecutive misses rather than one, because the job repairs a
