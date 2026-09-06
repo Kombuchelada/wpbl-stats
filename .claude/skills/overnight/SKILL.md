@@ -84,10 +84,15 @@ same unit without spending a failure.
   you clear it. The driver now refuses the worst case — a recorded branch that
   predates the script being tracked, which git deletes off disk when unit 1
   checks it out — but refusing is not the same as being tidy.
-- **Never add `git clean` to the per-unit reset.** `archive.local-capture/` is
-  untracked and not in `.gitignore`; a `clean -fd` destroys 415 MB that exists
-  nowhere else (#160). The per-unit `git reset --hard` is deliberately ref-less so
-  it discards only the working tree.
+- **Never add `git clean` to the per-unit reset.** The per-unit `git reset --hard`
+  is deliberately ref-less so it discards only the working tree. The case that
+  taught this was `archive.local-capture/` — untracked, not in `.gitignore`, and
+  415 MB that existed nowhere else (#160), one `clean -fd` from gone. That
+  particular tree is out of the blast radius since 2026-09-05: it lives at
+  `$WPBL_DATA_ROOT/wpbl-only/frozen-capture`, is in the Vault, and what is left in the
+  checkout is a *tracked* symlink `clean` will not touch. The rule stands anyway,
+  because `clean`'s blast radius is every untracked file in a checkout a human
+  works in, and the next irreplaceable one will not announce itself either.
 - Never let a brief tell a unit to wait for CI, or to start something in the
   background and end its turn — a headless run exits the moment it stops producing
   output, which kills the session with the work uncommitted.

@@ -194,11 +194,14 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
   #
   # `reset --hard` with no ref discards only the working tree, so a unit that
   # died mid-edit does not leak into the next one's diff while the committed
-  # history survives. Deliberately no `git clean`: this checkout carries
-  # untracked things that are not disposable — `archive.local-capture/` holds
-  # 415 MB that exists nowhere else (#160) and is not in .gitignore, so a
-  # `clean -fd` here would destroy it. A stray untracked file surviving into the
-  # next unit is the cheaper failure by a wide margin.
+  # history survives. Deliberately no `git clean`: this checkout is one a human
+  # works in and it carries untracked things that are not disposable. The case
+  # that made the point was `archive.local-capture/` — 415 MB that existed
+  # nowhere else (#160), untracked, not in .gitignore, one `clean -fd` from gone.
+  # That tree moved to $WPBL_DATA_ROOT/wpbl-only/frozen-capture on 2026-09-05 and only
+  # a tracked symlink is left here, so it is safe now and the rule is not about
+  # it any more. A stray untracked file surviving into the next unit is the
+  # cheaper failure by a wide margin, whatever the file is.
   git reset --hard >/dev/null 2>&1
   git fetch origin --quiet
   if git show-ref --verify --quiet "refs/heads/$STACK"; then
