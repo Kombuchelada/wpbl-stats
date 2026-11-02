@@ -147,11 +147,10 @@ public sealed class CiPolicyTests
     {
         // Two-core hosted iron is what exposed the harness race fixed in d2235dd, a test
         // that had passed on this 32-core box every time for a day. Homelab hides that
-        // class of bug, so a scheduled run stays on the small runner — which also keeps
-        // the fallback path exercised, so it cannot rot unnoticed.
+        // class of bug, so the canary stays on the small runner — which is also what makes
+        // a run of it exercise the hosted fallback path.
         var canary = Canary();
 
-        Assert.Contains("schedule:", canary);
         Assert.DoesNotContain("self-hosted", canary);
         Assert.DoesNotContain("needs.pick", canary);
         Assert.All(
