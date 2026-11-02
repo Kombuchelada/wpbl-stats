@@ -249,9 +249,11 @@ Two things the arrangement does not buy, and one it costs:
   the by-hand deploy above.
 - **It does not cover few-core races.** The harness race fixed in d2235dd passed on
   Homelab's 32 cores every time for a day and failed on a two-core hosted runner
-  immediately. That coverage moved to a scheduled weekly run on `ubuntu-latest`
-  ([`canary.yml`](../.github/workflows/canary.yml)), which doubles as the thing that keeps
-  the hosted fallback from rotting unnoticed.
+  immediately. That coverage moved to a run on `ubuntu-latest`
+  ([`canary.yml`](../.github/workflows/canary.yml)), which doubles as the check that the
+  hosted fallback still works. It is manual-only (`gh workflow run canary.yml`): the repo is
+  private, so nothing runs on a timer, and nothing covers either thing unless someone
+  starts it.
 - **The probe can be right and then wrong.** Homelab can pass the probe and go offline
   before the job is picked up, and the run then queues. It is a manual cancel, not a
   silent one — the run sits visibly in the Actions list — and it is rare enough that a

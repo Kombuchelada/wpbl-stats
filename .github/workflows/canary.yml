@@ -9,17 +9,18 @@ name: Few-core canary
 #    Homelab, which is the big box, nothing would run narrow again.
 # 2. **A fallback that is never taken is a fallback that has rotted.** This run
 #    is the hosted path — checkout, SDK, restore, Testcontainers on the runner's
-#    Docker — exercised end to end on a schedule, so the day Homelab is off is
-#    not the day we find out the hosted path stopped working months ago.
+#    Docker — exercised end to end, so the day Homelab is off is not the day we
+#    find out the hosted path stopped working months ago.
 #
 # It does not build, publish or deploy: it is a canary, and what it is watching
 # for is a red test.
+#
+# Manual only. The repo is private, and private-repo workflows run on dispatch,
+# not on a timer: the weekly schedule this once had spent hosted minutes and
+# mailed a failure every Monday for two months without anyone asking for it.
+# Run it before trusting the hosted path: `gh workflow run canary.yml`.
 
 on:
-  schedule:
-    # 06:17 UTC on Mondays. Off the hour because everyone else's cron is on it,
-    # and GitHub's scheduler drops runs it cannot place.
-    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 jobs:
