@@ -39,8 +39,12 @@ public sealed class LeagueTeamIngestor(WpblDbContext db, ILogger<LeagueTeamInges
                 continue;
 
             // The club's alias rows too: the record names only its regular-season id, and
-            // a postseason box score is as much the club's as any other (caveat 55).
-            var rows = teams.Where(t => t.CanonicalProviderId == TeamIdAliases.CanonicalOf(record.StatsTeamId)).ToList();
+            // a postseason box score is as much the club's as any other (caveat 55). The
+            // LeaguePostId this hands an alias row also lets LeagueGameIngestor.Match pair a
+            // postseason wp/games record that lacks a stats_game_id by date — still only
+            // when exactly one game fits.
+            var club = TeamIdAliases.CanonicalOf(record.StatsTeamId);
+            var rows = teams.Where(t => t.CanonicalProviderId == club).ToList();
             if (rows.Count == 0)
                 continue;
 
