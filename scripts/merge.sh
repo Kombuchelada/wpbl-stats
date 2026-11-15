@@ -19,10 +19,17 @@
 #
 #   --base <branch>  land on <branch> instead of main
 #   --dry-run        merge and check everything, then stop: no PR is
-#                    retargeted and nothing is pushed
+#                    retargeted and nothing is pushed to <base>. check.sh
+#                    still runs in full on each merge commit, so it still
+#                    posts its local/check statuses there, and pushes each
+#                    one to origin as a scratch refs/local-check/<sha> for
+#                    GitHub to accept them (deleted again straight after)
 #
 #   Run from any checkout of this repo. It is never touched: the merging
 #   happens in a temporary detached worktree at origin/<base>, removed on exit.
+#
+#   Runs on Homelab (Linux): it needs bash 4 or newer for its associative
+#   arrays, which macOS's /bin/bash 3.2 is not.
 #
 # STACKS
 #   PRs land in the order given. Each one's base must be <base> or the head
@@ -36,7 +43,7 @@
 #
 # ALL OR NOTHING
 #   A merge conflict or a red check.sh on any merge commit stops the run with
-#   nothing retargeted and nothing pushed. The check.sh that runs is the one in
+#   nothing retargeted and nothing pushed to <base>. The check.sh that runs is the one in
 #   the merged tree, so a PR that changes the gate is judged by the gate it
 #   brings. Each run is minutes; that is the price of a green main.
 #
@@ -78,10 +85,14 @@ heads=()  # head branches of the PRs judged so far, in order
 for n in "${prs[@]}"; do
     [ -z "${seen[$n]-}" ] || die "#$n is listed twice"
     seen[$n]=1
+    # Fields joined by the unit separator, not a tab: tab is IFS whitespace to
+    # `read`, so an empty field (a deleted fork's owner) would vanish and shift
+    # every field after it one place left.
     info="$(gh pr view "$n" --json number,state,title,url,baseRefName,headRefName,headRefOid,headRepositoryOwner \
-        --jq '[.state, .baseRefName, .headRefName, .headRefOid, .headRepositoryOwner.login, .url, .title] | @tsv')" \
+        --jq '[.state, .baseRefName, .headRefName, .headRefOid, .headRepositoryOwner.login, .url, .title]
+              | map(. // "" | tostring) | join("\u001f")')" \
         || die "could not read #$n from GitHub"
-    IFS=$'\t' read -r state pr_base head oid owner url title <<<"$info"
+    IFS=$'\x1f' read -r state pr_base head oid owner url title <<<"$info"
 
     [ "$state" = OPEN ] || die "#$n is $state, not open; nothing was merged or pushed"
     if [ "$pr_base" != "$base" ]; then
@@ -124,7 +135,7 @@ for n in "${prs[@]}"; do [ "${base_of[$n]}" = "$base" ] || stacked+=("$n"); done
 
 if [ "$dry_run" = 1 ]; then
     echo
-    echo "dry run: every merge is green; nothing was retargeted or pushed."
+    echo "dry run: every merge is green; nothing was retargeted or pushed to $base."
     for n in "${stacked[@]}"; do echo "  would retarget #$n from '${base_of[$n]}' to '$base'"; done
     echo "  would push $tip to $base"
     exit 0
