@@ -25,6 +25,26 @@ LOCAL_CHECK_CONTEXT=local/check
 # other. A machine without it skips the gate, and says so in the verdict.
 LOCAL_CHECK_DEFAULT_ARCHIVE=$WPBL_DATA_ROOT/backups/wpbl-archive/archive
 
+# local_check_archive_dir
+#   Prints the archive mirror this machine has, or nothing when it has none.
+#   WPBL_ARCHIVE_DIR names one explicitly, and a named directory that is not
+#   there is an error (says so, returns 1), never a quiet "no mirror here": that
+#   is the mistake the old CI job refused too, because a gate that falls back to
+#   skipping is a green run that checked nothing. check.sh asks this to decide
+#   whether to run the gate, and the pre-push hook to decide whether to demand it,
+#   so the two can never disagree about what "this machine has the mirror" means.
+local_check_archive_dir() {
+    if [ -n "${WPBL_ARCHIVE_DIR-}" ]; then
+        if [ ! -d "$WPBL_ARCHIVE_DIR" ]; then
+            printf 'WPBL_ARCHIVE_DIR names %s, which does not exist\n' "$WPBL_ARCHIVE_DIR" >&2
+            return 1
+        fi
+        printf '%s\n' "$WPBL_ARCHIVE_DIR"
+    elif [ -d "$LOCAL_CHECK_DEFAULT_ARCHIVE" ]; then
+        printf '%s\n' "$LOCAL_CHECK_DEFAULT_ARCHIVE"
+    fi
+}
+
 # local_check_read <sha>
 #   Prints "<state>\t<description>" of the newest local/check status on <sha>,
 #   or nothing when there is none (or GitHub has never seen the commit). The

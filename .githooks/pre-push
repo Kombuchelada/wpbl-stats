@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# pre-push: nothing reaches main without a green local/check on that commit
+#
+# WHY THIS EXISTS
+#   GitHub cannot protect a branch on this plan (rulesets and protection are
+#   both `403 Upgrade to GitHub Pro`), so the only place left to stand between
+#   a red commit and `main` is the push itself (ADR-0013, #243). For each ref
+#   being pushed to refs/heads/main, this asks GitHub for the `local/check`
+#   status scripts/check.sh posted on that exact commit, and refuses unless it
+#   is `success`. On a machine that has the archive mirror, the verdict must
+#   also have run the archive gate: a green from a machine without it is not
+#   the deploy gate, and this machine could have run it.
+#
+#   Deleting main is refused outright. Every other ref goes through untouched,
+#   without asking GitHub anything: branches are where work happens, and they
+#   are pushed far too often to wait on a network call each time.
+#
+# INSTALL
+#   scripts/setup-hooks.sh (once per clone; worktrees share it).
+#
+# WHAT IT DOES NOT COVER
+#   `git push --no-verify` skips it, and `gh pr merge` merges on GitHub where no
+#   local hook runs. Both bypass the gate; scripts/merge.sh is the way onto main.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+# shellcheck source=../scripts/local-check-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/local-check-lib.sh"
+
+refuse() {
+    printf 'pre-push: %s\n' "$*" >&2
+    refused=1
+}
+
+refused=0
+asked_archive=0
+archive=""
+
+while read -r _ local_sha remote_ref _; do
+    [ "$remote_ref" = refs/heads/main ] || continue
+
+    if [[ "$local_sha" =~ ^0+$ ]]; then
+        refuse "refusing to delete main."
+        continue
+    fi
+
+    # Only now, and once: a push with no main in it never gets this far.
+    if [ "$asked_archive" = 0 ]; then
+        asked_archive=1
+        if ! archive="$(local_check_archive_dir)"; then
+            refuse "cannot tell whether this machine has the archive mirror, so cannot judge $local_sha; fix WPBL_ARCHIVE_DIR and run scripts/check.sh."
+            continue
+        fi
+    fi
+
+    verdict="$(local_check_read "$local_sha" </dev/null)"
+    state="${verdict%%$'\t'*}"
+    description="${verdict#*$'\t'}"
+
+    if [ -z "$verdict" ]; then
+        refuse "$local_sha has no $LOCAL_CHECK_CONTEXT status (or GitHub could not be asked). Run scripts/check.sh on it first."
+    elif [ "$state" != success ]; then
+        refuse "$LOCAL_CHECK_CONTEXT on $local_sha is $state ($description). Run scripts/check.sh on it and fix what it finds."
+    elif [ -n "$archive" ] && [ -z "$(local_check_archive_gate "$description")" ]; then
+        refuse "$LOCAL_CHECK_CONTEXT on $local_sha passed without the archive gate ($description), and this machine has the mirror at $archive. Run scripts/check.sh here."
+    fi
+done
+
+if [ "$refused" = 1 ]; then
+    echo "pre-push: nothing was pushed." >&2
+    exit 1
+fi
