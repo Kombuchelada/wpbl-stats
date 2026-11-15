@@ -5,15 +5,17 @@ namespace WpblStats.Data;
 /// <summary>
 /// The arithmetic that turns per-game lines into a season line, one method per family —
 /// the only copy of it. <see cref="SeasonAggregator"/> sums a woman's whole phase with it,
-/// and a page that shows a traded player a row per club sums each club's games with it, so
-/// the rows under a combined line cannot be added up by different rules than the line.
+/// her page sums each club's games with it for a traded player's row per club, and a team
+/// page sums each of its players and its Total with it, so no row anywhere can be added up
+/// by different rules than the line it sits beside.
 /// </summary>
 /// <remarks>
 /// Nothing here groups, filters or reads a phase: the caller hands over exactly the lines
 /// that belong in one total, in the order they were played. Order matters once, for
 /// <c>TeamId</c>, which is the club of the last line — the club she plays for now, when
-/// the lines are a whole phase of hers. The key columns (season, phase, player) are the
-/// caller's to set.
+/// the lines are a whole phase of hers. No lines sum to zeros and leave <c>TeamId</c> as
+/// it was: a team page's Total for a phase the club has not played. The key columns
+/// (season, phase, player) are the caller's to set.
 /// </remarks>
 public static class SeasonLineSums
 {
@@ -32,7 +34,7 @@ public static class SeasonLineSums
     /// <summary>Overwrites every summed figure of <paramref name="season"/> from <paramref name="lines"/>.</summary>
     public static SeasonBattingLine Sum(SeasonBattingLine season, IReadOnlyList<PublishedBattingLine> lines)
     {
-        season.TeamId = lines[^1].TeamId;
+        season.TeamId = lines.Count > 0 ? lines[^1].TeamId : season.TeamId;
         season.Games = lines.Count;
         season.PlateAppearances = lines.Sum(l => l.PlateAppearances);
         season.AtBats = lines.Sum(l => l.AtBats);
@@ -56,7 +58,7 @@ public static class SeasonLineSums
     /// <summary>Overwrites every summed figure of <paramref name="season"/> from <paramref name="lines"/>.</summary>
     public static SeasonPitchingLine Sum(SeasonPitchingLine season, IReadOnlyList<PublishedPitchingLine> lines)
     {
-        season.TeamId = lines[^1].TeamId;
+        season.TeamId = lines.Count > 0 ? lines[^1].TeamId : season.TeamId;
         season.Games = lines.Count;
         season.Outs = lines.Sum(l => l.Outs);
         season.BattersFaced = lines.Sum(l => l.BattersFaced);
@@ -73,7 +75,7 @@ public static class SeasonLineSums
     /// <summary>Overwrites every summed figure of <paramref name="season"/> from <paramref name="lines"/>.</summary>
     public static SeasonFieldingLine Sum(SeasonFieldingLine season, IReadOnlyList<FieldingLine> lines)
     {
-        season.TeamId = lines[^1].TeamId;
+        season.TeamId = lines.Count > 0 ? lines[^1].TeamId : season.TeamId;
         season.Positions = PositionsPlayed(lines);
         season.Games = lines.Count;
         season.Putouts = lines.Sum(l => l.Putouts);
