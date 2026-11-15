@@ -128,6 +128,16 @@ about the id the feed used: canonical is a fact about who she is, not about what
 feed said.
 _Avoid_: primary id, main player, merged player
 
+**Team id alias**:
+The extra team id the provider gives a club for the postseason, which it files under a
+season of its own, linked by hand to the `stats_team_id` the club's league record names —
+the regular season's, and the club's canonical team id (`Team.CanonicalProviderId`). The
+league's crest, colours and post id reach the alias's rows through it. Curated in
+`team-id-aliases.json` and audited beside the player ids by `scripts/player-id-audit.sh`,
+never inferred from a name. The feed still knows two teams, and the site keeps both rows,
+one per season.
+_Avoid_: duplicate team, playoff team
+
 **Phantom name**:
 A player the derivation invented by reading a narrative clause wrong — "Jaida Lee advanced
 to third," credited with a run. It happens when a name group spans the **action phrase**
