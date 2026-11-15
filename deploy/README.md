@@ -301,7 +301,7 @@ it is a step outside the repo:
   ./scripts/homelab-runner.sh status     # should report none, on both sides
   ```
 - **Actions secrets** `RUNNER_PROBE_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`:
-  `gh secret delete <name>`, or the repository's Settings → Secrets and variables → Actions.
+  deleted 2026-11-15 (`gh secret delete <name>`); `gh secret list` should print nothing.
 - **The fine-grained PAT behind `RUNNER_PROBE_TOKEN`** (Administration: Read on this
   repository). Deleting the secret does not revoke it: GitHub → Settings → Developer
   settings → Personal access tokens → Fine-grained tokens.
@@ -318,7 +318,7 @@ it is a step outside the repo:
   Packages. Nothing pulls them any more. Optional: they cost nothing, and a deploy with a
   token piped in (below) can still pull an old image from them until they are gone.
 - **The `read:packages` scope on your `gh` login**, if you added it for the break-glass
-  login below: `gh auth refresh -r read:packages` drops it.
+  login below: `gh auth refresh --remove-scopes read:packages` drops it.
 
 ### The box holds no registry credential
 
