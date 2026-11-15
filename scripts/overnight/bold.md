@@ -121,7 +121,9 @@ Comment on the issue with the PR link and leave it **open**; a human merges.
   This is a headless run and it exits the moment you stop producing output, so a
   turn ending "I'll wait for the build" kills the session with the work
   uncommitted. Run long things in the foreground.
-- Do not wait for CI. Push, open or update the PR, and stop.
+- There is no CI to wait for (docs/adr/0013-ci-is-local.md): run the tests
+  yourself, in the foreground, before you push. Push, open or update the PR,
+  and stop; the gate runs when a human merges.
 - Record any provider quirk you discover in `docs/api-recon.md` in the same pass.
 - If you hit something where guessing is worse than waiting, stop: say in an
   issue comment what you stopped on and why, add it to

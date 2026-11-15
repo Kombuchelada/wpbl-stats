@@ -3,10 +3,11 @@
 # deploy: put one commit of this repo on the droplet
 #
 # WHY THIS EXISTS
-#   A deploy is two halves that must agree: the image CI built from a commit,
-#   and the stack file and Caddyfile from that same commit. Running it from a
+#   A deploy is two halves that must agree: the image built from a commit, and
+#   the stack file and Caddyfile from that same commit. Running it from a
 #   script in the repo means the whole procedure is reviewed, versioned, and
-#   identical whether GitHub Actions ran it (#42) or a human did at 2am.
+#   identical whether scripts/ship.sh ran it (ADR-0013) or a human did at 2am.
+#   (Until 2026-11 GitHub Actions ran it, #42.)
 #
 #   It takes a commit, not an image. One argument names both halves, so there is
 #   no way to deploy an image against someone else's stack file — and a rollback
@@ -16,18 +17,19 @@
 #   Nothing on this box can log in to GHCR, deliberately: the repo is private,
 #   so its package is too, and the only credential that works is an account-wide
 #   classic PAT — which is not a thing to leave on an internet-facing machine.
-#   Instead the caller pipes in a token that is void when its workflow run ends,
-#   we hold it for the length of the pull, and log out on the way out whatever
-#   happens. See deploy/README.md.
+#   Instead a caller may pipe in a short-lived token, we hold it for the length
+#   of the pull, and log out on the way out whatever happens. CI did that until
+#   2026-11; nothing does now (ADR-0013). See deploy/README.md.
 #
 #   With no token, the image has to be pullable with whatever credentials the
 #   box happens to have (normally none) or already be in the local cache — which
-#   is the normal state for a rollback to the previous deploy, and the whole
-#   reason `docker image prune` is dangerous here.
+#   is where scripts/ship.sh puts it (`docker save | ssh docker load`), the
+#   normal state for a rollback to the previous deploy, and the whole reason
+#   `docker image prune` is dangerous here.
 #
 # USAGE
 #   ssh -n deploy@wpbl-stats-1 /opt/wpbl-stats/deploy/deploy.sh <commit-sha>
-#   echo "$GITHUB_TOKEN" | ssh deploy@wpbl-stats-1 '... deploy.sh <commit-sha>'
+#   echo "$TOKEN" | ssh deploy@wpbl-stats-1 '... deploy.sh <commit-sha>'
 #
 #   -n matters when there is no token: without it ssh forwards your terminal as
 #   the remote stdin, and the read below sits waiting on it.
@@ -53,10 +55,10 @@ SHA="${1:-}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # --- One at a time -----------------------------------------------------------
-# CI serialises its own deploys, but it cannot see a human deploying by hand at
-# the same moment — and two of these interleaving means one's `compose up` races
-# the other's health wait, and the box can end up running the older image while
-# both report success. -n rather than -w: whoever lost should be told, not
+# Nothing else serialises two deploys started from different places — a ship.sh
+# and a human by hand at the same moment — and two of these interleaving means
+# one's `compose up` races the other's health wait, and the box can end up
+# running the older image while both report success. -n rather than -w: whoever lost should be told, not
 # queued behind a deploy they do not know about. The token on stdin passes
 # through flock untouched.
 if [ "${WPBL_DEPLOY_LOCKED:-0}" != "1" ]; then
@@ -150,8 +152,8 @@ fi
 # No --remove-orphans, ever. Capture runs outside this stack file precisely so a
 # web deploy cannot touch it (ADR-0003), and --remove-orphans is the one flag
 # that would reach out and stop it mid-game. No --build either: the image is the
-# one that passed CI, and a build here would overwrite that tag with one that
-# did not.
+# one built from the commit that passed the gate, and a build here would
+# overwrite that tag with one that did not.
 log "up"
 compose up -d || fail "compose up failed"
 

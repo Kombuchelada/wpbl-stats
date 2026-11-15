@@ -73,9 +73,10 @@ human merges, and merging is what closes it.
   for this loop; the stack is brought up attended at review time.
 - **Never start something in the background and end your turn to wait for it.**
   This is a headless run and it exits the moment you stop producing output, so a
-  turn ending "I'll wait for CI" kills the session with the work uncommitted.
-  Run long things in the foreground. Do not wait for CI at all — push, open the
-  PR, and stop; CI reports onto the PR by itself.
+  turn ending "I'll wait for the tests" kills the session with the work
+  uncommitted. Run long things in the foreground. There is no CI to wait for
+  (docs/adr/0013-ci-is-local.md): run the tests yourself before you push, then
+  push, open the PR, and stop; the gate runs when a human merges.
 - Record any provider quirk you discover in `docs/api-recon.md` in the same
   pass, per CLAUDE.md.
 - If you hit something genuinely high-stakes where guessing is worse than

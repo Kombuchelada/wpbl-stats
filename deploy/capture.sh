@@ -5,15 +5,15 @@
 # WHY THIS IS NOT deploy.sh
 #   Capture is the irreplaceable half of the pipeline: while a game is on, the
 #   frames it is holding a socket for exist nowhere else, and a restart loses
-#   the ones that arrive while it is down (ADR-0003). So it is not deployed by
-#   CI, not deployed by pushing to main, and not in the web stack file at all.
+#   the ones that arrive while it is down (ADR-0003). So it is not shipped with
+#   web, not deployed by pushing to main, and not in the web stack file at all.
 #   Bringing it up is a human act at an hour with no game on, and this script is
 #   what that act looks like — versioned, reviewable, and the same at 2am.
 #
 # RUN IT AS ROOT
 #   /etc/wpbl/capture.env is 0600 root-only because it holds the read-write
 #   Spaces key, and compose reads env_file: as the calling user. The deploy user
-#   — CI's identity — deliberately cannot read it.
+#   — the web deploy's identity — deliberately cannot read it.
 #
 # IT DOES NOT MOVE THE CHECKOUT
 #   deploy.sh checks out the commit it deploys; this materialises its stack file
@@ -22,8 +22,9 @@
 #   silently drag the other along.
 #
 # USAGE
-#   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
+#   scripts/ship.sh --capture <sha>     (from Homelab: gates, builds, loads, runs this)
 #   ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
+#   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
 #
 #   Any revision git can resolve — a short sha is fine, and is expanded before it
 #   reaches an image tag.
@@ -102,7 +103,7 @@ git_repo() {
 log "fetching $SHA"
 git_repo fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
 # Expanded, not just validated. Everything below addresses the commit by its full hash,
-# because CI tags images with the full `github.sha` while git resolves a short one
+# because ship.sh tags images with the full sha while git resolves a short one
 # happily: an abbreviated argument would otherwise pass every check here and then fail at
 # the pull, which is halfway through and the least useful place to find out.
 FULL_SHA="$(git_repo rev-parse --quiet --verify "$SHA^{commit}")" \
