@@ -83,8 +83,18 @@ public class IngestedSnapshot
     /// the rule is applied, which nothing does until a box score arrives — and in the
     /// off-season none will. The replay recomputes every total under the new key.
     /// </para>
+    /// <para>
+    /// 11 — the team id alias table (<see cref="Curation.TeamIdAliases"/>, issue #236), and
+    /// the club's canonical team (<see cref="Team.CanonicalProviderId"/>) it writes. Version
+    /// 9's reason, for the league's team records this time: the league ingest now decorates
+    /// a club's postseason rows with its crest, colours and post id, but the
+    /// <c>wpbl_team</c> collection has arrived unformatted since 2026-11-12 too (caveat 54),
+    /// so no new snapshot will ever bring them. The replay re-reads the formatted ones
+    /// already in the Archive, and re-runs the games-index upsert that writes the
+    /// canonical id before they are applied.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
 
     public int Id { get; set; }
 

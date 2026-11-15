@@ -7,6 +7,20 @@ public class Team
     /// <summary>Presto's opaque team id — the upsert key within a season.</summary>
     public required string ProviderId { get; set; }
 
+    /// <summary>
+    /// The team id of the club this row is one season or phase of: the id the league's
+    /// <c>wpbl_team</c> record names, which is its own <see cref="ProviderId"/> for every
+    /// row but a postseason one (docs/api-recon.md caveat 55). The address of the club's
+    /// one page, and the key every club-level join is made on.
+    /// </summary>
+    /// <remarks>
+    /// Stored rather than looked up from <see cref="Curation.TeamIdAliases"/> at render,
+    /// so a query can filter on it, as <see cref="Player.CanonicalProviderId"/> is. Written
+    /// on every upsert from the games index, which is the only place a team is created, and
+    /// static: unlike a woman's, a club's canonical id depends on nothing but the table.
+    /// </remarks>
+    public required string CanonicalProviderId { get; set; }
+
     public int SeasonId { get; set; }
     public Season? Season { get; set; }
 

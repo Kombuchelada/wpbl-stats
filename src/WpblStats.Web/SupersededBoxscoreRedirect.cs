@@ -51,9 +51,9 @@ public static class SupersededBoxscoreRedirect
     /// <summary>
     /// The provider id a <c>/{route}/{id}</c> path names, or null if the path is not one.
     /// Matched on the shape the page components route — <c>/games/{id}</c>,
-    /// <c>/players/{id}</c>, and nothing deeper — so a path this doesn't recognize simply
-    /// carries on to the router. <see cref="PlayerAliasRedirect"/> reads player paths with
-    /// it, for the same reasons.
+    /// <c>/players/{id}</c>, <c>/teams/{id}</c>, and nothing deeper — so a path this doesn't
+    /// recognize simply carries on to the router. <see cref="AliasRedirect"/> reads player
+    /// and team paths with it, for the same reasons.
     /// </summary>
     /// <remarks>
     /// The segment is matched case-insensitively because that is how the router matches it:

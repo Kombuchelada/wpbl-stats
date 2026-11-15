@@ -91,6 +91,13 @@ public static class Display
     public static string PlayerPath(Player player) => "/players/" + player.CanonicalProviderId;
 
     /// <summary>
+    /// Where a club's page is: its canonical page (<see cref="Team.CanonicalProviderId"/>,
+    /// issue #235), whichever of its rows — the regular season's or the postseason's — the
+    /// game or line in hand names. <see cref="PlayerPath"/>'s rule, for a club.
+    /// </summary>
+    public static string TeamPath(Team team) => "/teams/" + team.CanonicalProviderId;
+
+    /// <summary>
     /// Age in completed years on a given day — the birthday having passed decides it, so
     /// this is a subtraction and a comparison, never a division.
     /// </summary>

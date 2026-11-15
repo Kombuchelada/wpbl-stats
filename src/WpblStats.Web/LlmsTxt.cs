@@ -83,7 +83,9 @@ public static class LlmsTxt
         `{baseUri}/teams/<id>`, `{baseUri}/games/<id>`. They are not listed here because
         the set grows with the season and a second list would go stale. The feed gives a
         player a new identifier when she changes team and again for the postseason; she
-        still has one page, and each of her other identifiers redirects to it.
+        still has one page, and each of her other identifiers redirects to it. The feed gives
+        a club a new identifier for the postseason too; the club has one page, and its
+        postseason identifier redirects to it.
 
         - [Sitemap]({baseUri}/sitemap.xml): every player, team and game URL.
 

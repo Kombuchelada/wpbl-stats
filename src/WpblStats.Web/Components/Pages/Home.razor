@@ -72,7 +72,7 @@
             @foreach (var row in _standings)
             {
                 <tr data-standings-team-id="@row.Team!.ProviderId">
-                    <th scope="row"><span class="team-cell"><TeamCrest Team="row.Team" /><a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a></span></th>
+                    <th scope="row"><span class="team-cell"><TeamCrest Team="row.Team" /><a href="@Display.TeamPath(row.Team)">@Display.TeamLabel(row.Team)</a></span></th>
                     <td>@row.Wins</td>
                     <td>@row.Losses</td>
                     <td>@Display.Rate3(row.WinningPercentage)</td>

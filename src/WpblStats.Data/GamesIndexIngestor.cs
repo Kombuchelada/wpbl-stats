@@ -121,11 +121,19 @@ public sealed class GamesIndexIngestor(WpblDbContext db)
 
     private Team UpsertTeam(Dictionary<(string, string), Team> teams, Season season, string providerId, string name)
     {
+        var canonicalId = TeamIdAliases.CanonicalOf(providerId);
         if (!teams.TryGetValue((season.ProviderId, providerId), out var team))
         {
-            team = new Team { ProviderId = providerId, Season = season };
+            team = new Team { ProviderId = providerId, CanonicalProviderId = canonicalId, Season = season };
             db.Teams.Add(team);
             teams.Add((season.ProviderId, providerId), team);
+        }
+        else
+        {
+            // On every upsert rather than only on creation, so an alias added to the table
+            // reaches a row that already exists on the next snapshot (or the replay a version
+            // bump runs).
+            team.CanonicalProviderId = canonicalId;
         }
 
         if (TeamNames.ShouldReplace(team.Name, name))

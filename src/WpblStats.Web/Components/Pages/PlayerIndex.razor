@@ -43,7 +43,7 @@
                     <td class="text">
                         @if (row.Team is not null)
                         {
-                            <a href="/teams/@row.Team.ProviderId">@Display.TeamLabel(row.Team)</a>
+                            <a href="@Display.TeamPath(row.Team)">@Display.TeamLabel(row.Team)</a>
                         }
                     </td>
                     <td class="text">@row.Player.PrimaryPosition</td>

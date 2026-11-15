@@ -44,6 +44,7 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
         var team = new Team
         {
             ProviderId = "x",
+            CanonicalProviderId = "x",
             LogoUrl = "https://i0.wp.com/www.womensprobaseballleague.com/wp-content/uploads/"
                 + "2026/07/ny-white-logo.png?fit=300%2C300&quality=80&ssl=1",
         };
@@ -59,7 +60,7 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
     {
         // The resize params mean nothing off the league's photon host, and inventing a
         // query for a URL we do not understand is how a working logo becomes a 404.
-        var team = new Team { ProviderId = "x", LogoUrl = "https://example.test/logo.png" };
+        var team = new Team { ProviderId = "x", CanonicalProviderId = "x", LogoUrl = "https://example.test/logo.png" };
 
         Assert.Equal("https://example.test/logo.png", Display.TeamCrestUrl(team));
     }
@@ -102,6 +103,26 @@ public sealed class TeamCrestTests(PostgresFixture postgres)
         var boxscore = await site.GetPageAsync($"/games/{SfBosGameId}");
         Assert.Contains($"data-team-crest=\"{Firebells}\"", boxscore);
         Assert.Contains("data-team-crest=\"9f08or2mffx81409\"", boxscore);
+    }
+
+    [Fact]
+    public async Task APostseasonBoxScore_CarriesBothClubsMarks_ThoughTheLeagueNamesNeitherId()
+    {
+        // The postseason plays under team ids of its own (api-recon caveat 55), and the
+        // league's records name only the regular season's. The alias table is what says
+        // whose they are, so the club's record decorates them too.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json");
+        await site.IngestBoxscoreAsync("boxscore-5x0sxr7m1ntzd1z4-20260914T200058Z.json");
+        await site.IngestLeagueRecordsAsync(Venues, Teams, Games);
+
+        var html = await site.GetPageAsync("/games/5x0sxr7m1ntzd1z4");
+
+        // Each under the id the box score knows it by, and each with its own club's mark.
+        Assert.Contains("data-team-crest=\"r622khgeymi55fwo\"", html);
+        Assert.Contains("data-team-crest=\"rknw1oz8pl20apx4\"", html);
+        Assert.Contains("/SF-I-R-1.webp?", html);
+        Assert.Contains("/BOS-I-R.webp?", html);
     }
 
     [Fact]

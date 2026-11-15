@@ -7,9 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Data rather than code so scripts/player-id-audit.sh reads the same table. -->
+    <!-- Data rather than code so scripts/player-id-audit.sh reads the same tables. -->
     <EmbeddedResource Include="Curation\player-id-aliases.json"
                       LogicalName="WpblStats.Core.Curation.player-id-aliases.json" />
+    <EmbeddedResource Include="Curation\team-id-aliases.json"
+                      LogicalName="WpblStats.Core.Curation.team-id-aliases.json" />
   </ItemGroup>
 
   <ItemGroup>

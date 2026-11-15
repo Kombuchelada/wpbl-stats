@@ -35,8 +35,8 @@ public static class Sitemap
             .Where(g => g.SupersededByGameId == null)
             .Select(g => new GameChange(
                 g.ProviderId,
-                g.HomeTeam!.ProviderId,
-                g.AwayTeam!.ProviderId,
+                g.HomeTeam!.CanonicalProviderId,
+                g.AwayTeam!.CanonicalProviderId,
                 g.SourceUpdatedAt,
                 g.BoxscoreUpdatedAt))
             .ToListAsync(cancellationToken);
@@ -47,12 +47,15 @@ public static class Sitemap
         // moving bolds and unbolds a cell on her page, so a game she sat out can change
         // what it renders. A lastmod is that same reach read for a different purpose, the
         // newest of what a page draws on where freshness takes the least settled.
+        // Keyed on the club's canonical id, which is the only team id SitePaths lists: a
+        // club's page holds both halves of its year, its postseason id's games included
+        // (issue #235).
         var league = Newest(games);
         var byTeam = games
             .SelectMany(game => new[]
             {
-                (Team: game.HomeTeamProviderId, Game: game),
-                (Team: game.AwayTeamProviderId, Game: game),
+                (Team: game.HomeClubId, Game: game),
+                (Team: game.AwayClubId, Game: game),
             })
             .GroupBy(pair => pair.Team, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => Newest(group.Select(pair => pair.Game)),
@@ -137,12 +140,14 @@ public static class Sitemap
                         .ToString("yyyy-MM-dd'T'HH:mm:ssK", CultureInfo.InvariantCulture))
                 : null);
 
+    /// <param name="HomeClubId">The home club's canonical team id, whichever of its ids played.</param>
+    /// <param name="AwayClubId">The away club's, likewise.</param>
     /// <param name="SourceUpdatedAt">The provider's clock on the schedule row.</param>
     /// <param name="BoxscoreUpdatedAt">The provider's clock on the newest boxscore snapshot.</param>
     private sealed record GameChange(
         string ProviderId,
-        string HomeTeamProviderId,
-        string AwayTeamProviderId,
+        string HomeClubId,
+        string AwayClubId,
         DateTimeOffset? SourceUpdatedAt,
         DateTimeOffset? BoxscoreUpdatedAt);
 }

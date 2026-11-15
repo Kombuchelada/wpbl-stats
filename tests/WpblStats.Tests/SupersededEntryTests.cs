@@ -13,7 +13,8 @@ namespace WpblStats.Tests;
 /// The abandoned entry stays <c>Not Started</c> for ever, so without this the schedule
 /// shows the same fixture twice and the dead entry has its own empty box score page.
 /// A player's alias id (issue #227) is the same case for a player: a second URL for one
-/// woman, redirected to her page and offered to nobody.
+/// woman, redirected to her page and offered to nobody. A club's postseason team id
+/// (issue #235) is the same case again, for a club.
 /// </summary>
 /// <remarks>
 /// Everything here is asserted through what a reader or a crawler receives — rendered
@@ -96,6 +97,26 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json",
         "boxscore-awbrugq1q63c3uph-20260903T011806Z.json",
     ];
+
+    /// <summary>
+    /// SF at BOS on 09-11, the postseason: the provider files it under a season of its own
+    /// and gives both clubs a new team id for it (api-recon caveat 55), so each club's
+    /// postseason id is an alias of the one its league record names (issue #235).
+    /// </summary>
+    private const string PostseasonIndex = "games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json";
+
+    private const string PostseasonBoxscore = "boxscore-5x0sxr7m1ntzd1z4-20260914T200058Z.json";
+    private const string PostseasonGame = "5x0sxr7m1ntzd1z4";
+    private const string SanFranciscoId = "vhubhz8li07tmgq8";
+    private const string SanFranciscoPostseasonId = "r622khgeymi55fwo";
+    private const string BostonId = "9f08or2mffx81409";
+    private const string BostonPostseasonId = "rknw1oz8pl20apx4";
+
+    /// <summary>
+    /// Amanda Gianelloni, who has only her postseason game here, so the club her page and
+    /// the players index name for her is the postseason row.
+    /// </summary>
+    private const string GianelloniId = "ew7ptrh3zpp8rp7o";
 
     private const string Venues = "wp-venues-20260807T212528Z.json";
     private const string Teams = "wp-teams-20260807T212528Z.json";
@@ -232,7 +253,7 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     [Fact]
     public async Task AnAliasPlayerId_RedirectsPermanentlyToHerCanonicalPage()
     {
-        await using var site = await StartWithIbarraUnderBothIdsAsync(postgres);
+        await using var site = await StartWithAliasIdsAsync(postgres);
 
         // Whatever case the route was asked for, for the box score redirect's reason: the
         // router matches /players/{id} case-insensitively, so a stricter match would serve
@@ -249,6 +270,54 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         Assert.Equal(
             HttpStatusCode.OK,
             (await site.GetWithoutRedirectsAsync($"/players/{IbarraNewYorkId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnAliasTeamId_RedirectsPermanentlyToTheClubsPage()
+    {
+        await using var site = await StartWithAliasIdsAsync(postgres);
+
+        // Whatever case, for the player redirect's reason.
+        foreach (var (alias, canonical) in new[]
+        {
+            ($"/teams/{SanFranciscoPostseasonId}", $"/teams/{SanFranciscoId}"),
+            ($"/Teams/{SanFranciscoPostseasonId}", $"/teams/{SanFranciscoId}"),
+            ($"/teams/{BostonPostseasonId}", $"/teams/{BostonId}"),
+        })
+        {
+            var response = await site.GetWithoutRedirectsAsync(alias);
+
+            Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+            Assert.Equal(canonical, response.Headers.Location?.ToString());
+        }
+
+        // …and the page it points at serves the club, rather than being a redirect of its own.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await site.GetWithoutRedirectsAsync($"/teams/{SanFranciscoId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task NoPage_LinksAClubUnderItsAliasId()
+    {
+        // Every team link goes to the club's page, whichever of its rows the page holds:
+        // the postseason game's schedule row and box score (whose structured data names
+        // both clubs), and a woman whose only game is a postseason one, on her page
+        // (memberOf) and in the players index.
+        await using var site = await StartWithAliasIdsAsync(postgres);
+
+        foreach (var path in new[] { "/players", $"/games/{PostseasonGame}", $"/players/{GianelloniId}" })
+        {
+            var html = await site.GetPageAsync(path);
+
+            Assert.DoesNotContain($"/teams/{SanFranciscoPostseasonId}", html);
+            Assert.DoesNotContain($"/teams/{BostonPostseasonId}", html);
+            Assert.Contains($"/teams/{SanFranciscoId}", html);
+        }
+
+        var row = GameRow(await site.GetHomePageAsync(), PostseasonGame);
+        Assert.Contains($"href=\"/teams/{SanFranciscoId}\"", row);
+        Assert.Contains($"href=\"/teams/{BostonId}\"", row);
     }
 
     [Fact]
@@ -302,16 +371,47 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TheSitemap_OffersAWomanOnlyAtHerCanonicalPage()
+    public async Task TheSitemap_OffersAWomanAndAClubOnlyAtTheirCanonicalPages()
     {
-        // The player half of the rule above: an alias id answers with a redirect, so
-        // listing it would spend crawl budget to be sent on to her page.
-        await using var site = await StartWithIbarraUnderBothIdsAsync(postgres);
+        // The player and team halves of the rule above: an alias id answers with a
+        // redirect, so listing it would spend crawl budget to be sent on to the page.
+        await using var site = await StartWithAliasIdsAsync(postgres);
 
         var xml = await site.GetPageAsync("/sitemap.xml");
 
         Assert.Contains($"/players/{IbarraNewYorkId}</loc>", xml);
         Assert.DoesNotContain(IbarraLosAngelesId, xml);
+        Assert.Equal(4, Regex.Matches(xml, "<loc>[^<]*/teams/").Count);
+        Assert.Contains($"/teams/{SanFranciscoId}</loc>", xml);
+        Assert.Contains($"/teams/{BostonId}</loc>", xml);
+        Assert.DoesNotContain(SanFranciscoPostseasonId, xml);
+        Assert.DoesNotContain(BostonPostseasonId, xml);
+
+        // …and the club's one page is dated by both halves of its year: the postseason game
+        // is the newest thing either of San Francisco's ids played, and its box score's
+        // source_updated_at is the newest clock on it.
+        Assert.Contains(
+            $"/teams/{SanFranciscoId}</loc><lastmod>2026-09-14T03:04:27+00:00</lastmod>",
+            Regex.Replace(xml, @">\s+<", "><"));
+    }
+
+    [Fact]
+    public async Task AClubTheSiteHoldsOnlyUnderItsAliasId_IsStillOfferedAtItsCanonicalPage()
+    {
+        // A site whose only games of a club are postseason ones — a fresh database started
+        // in September, or a year whose playoffs schedule is out before anything else —
+        // still renders the club's page at its canonical id, so the sitemap offers it there.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(PostseasonIndex);
+
+        var xml = await site.GetPageAsync("/sitemap.xml");
+
+        Assert.Equal(2, Regex.Matches(xml, "<loc>[^<]*/teams/").Count);
+        Assert.Contains($"/teams/{SanFranciscoId}</loc>", xml);
+        Assert.Contains($"/teams/{BostonId}</loc>", xml);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await site.GetWithoutRedirectsAsync($"/teams/{SanFranciscoId}")).StatusCode);
     }
 
     [Fact]
@@ -483,12 +583,18 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         Assert.Contains("Robin Roberts Stadium", html);
     }
 
-    private static async Task<SiteHarness> StartWithIbarraUnderBothIdsAsync(PostgresFixture postgres)
+    /// <summary>
+    /// Ibarra under both her ids, and San Francisco and Boston under both theirs: the regular
+    /// season, then the postseason game, in the order the archive replays them.
+    /// </summary>
+    private static async Task<SiteHarness> StartWithAliasIdsAsync(PostgresFixture postgres)
     {
         var site = await SiteHarness.StartAsync(postgres);
         await site.IngestGamesIndexAsync(WholeSeasonFirstPage);
         foreach (var boxscore in IbarraUnderBothIds)
             await site.IngestBoxscoreAsync(boxscore);
+        await site.IngestGamesIndexAsync(PostseasonIndex);
+        await site.IngestBoxscoreAsync(PostseasonBoxscore);
         return site;
     }
 
