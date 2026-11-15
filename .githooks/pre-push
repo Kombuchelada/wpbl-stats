@@ -17,7 +17,9 @@
 #   are pushed far too often to wait on a network call each time.
 #
 # INSTALL
-#   scripts/setup-hooks.sh (once per clone; worktrees share it).
+#   scripts/setup-hooks.sh (once per clone; worktrees share it). It writes a
+#   dispatcher to the clone's .git/hooks/pre-push that execs this file from the
+#   checked-out tree.
 #
 # WHAT IT DOES NOT COVER
 #   `git push --no-verify` skips it, and `gh pr merge` merges on GitHub where no

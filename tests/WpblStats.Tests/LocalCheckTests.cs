@@ -279,6 +279,60 @@ public sealed class LocalCheckTests : IDisposable
         }
     }
 
+    // ---------------------------------------------------------------- setup-hooks
+
+    /// <summary>
+    /// The gate has to hold from any checkout of the clone. Claude Code rewrites a relative
+    /// <c>core.hooksPath</c> to the main checkout's absolute <c>.githooks</c> whenever it
+    /// makes an agent worktree, and that checkout is often on a commit from before the
+    /// gate, where git then finds no hook and lets main through. So setup-hooks must leave
+    /// git on the clone's own hooks directory, and a tree with no tracked hook must refuse
+    /// main rather than skip the check.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "main", null, false, "predates the local gate")]
+    [InlineData(false, "feature", null, true, null)]
+    [InlineData(true, "main", null, false, "has no local/check")]
+    [InlineData(true, "main", "local/check,success,homelab · 990 tests · archive gate 259", true, null)]
+    public void SetupHooks_GatesMainFromEveryCheckout(
+        bool tracked, string target, string? status, bool allowed, string? refusal)
+    {
+        if (tracked)
+        {
+            foreach (var file in new[] { Path.Combine(".githooks", "pre-push"), Path.Combine("scripts", "local-check-lib.sh") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_repo, file))!);
+                File.Copy(Path.Combine(Repository.Root(), file), Path.Combine(_repo, file));
+            }
+            Git(_repo, "add", ".");
+            Git(_repo, "commit", "-q", "-m", "the tracked hook");
+        }
+        else
+        {
+            Git(_repo, "commit", "-q", "--allow-empty", "-m", "a commit from before the gate");
+        }
+        if (status is not null)
+        {
+            var s = status.Split(',', 3);
+            File.WriteAllText(Path.Combine(_stubs, "status", Head + ".json"),
+                $$"""{"statuses":[{"context":"{{s[0]}}","state":"{{s[1]}}","description":"{{s[2]}}"}]}""");
+        }
+        // What the harness leaves behind: an absolute path to a tree with no hook in it.
+        Git(_repo, "config", "core.hooksPath", Path.Combine(_work, "elsewhere", ".githooks"));
+
+        var setup = Run(_repo, "bash", [Path.Combine(Repository.Root(), "scripts", "setup-hooks.sh")]);
+        Assert.True(setup.Exit == 0, setup.Output);
+        var before = Git(_origin, "rev-parse", "main").Trim();
+        var (exit, output) = Run(_repo, "git", ["push", "-q", "origin", $"HEAD:refs/heads/{target}"]);
+
+        Assert.True(allowed == (exit == 0), output);
+        if (refusal is not null)
+        {
+            Assert.Contains(refusal, output);
+            Assert.Equal(before, Git(_origin, "rev-parse", "main").Trim());
+        }
+    }
+
     // ---------------------------------------------------------------- the rig
 
     /// <summary>Tells the <c>gh</c> stub GitHub has seen every commit.</summary>

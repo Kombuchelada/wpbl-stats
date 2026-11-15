@@ -57,8 +57,11 @@ commit status per checked commit. Four local pieces carry the gate, and every pa
 2. **A tracked `pre-push` hook (`.githooks/pre-push`) guards `main`.** A push to
    `refs/heads/main` is refused unless the pushed commit has a successful `local/check`,
    and, on a machine that has the mirror, one that ran the archive gate. Other refs pass
-   unchecked. `scripts/setup-hooks.sh` turns it on (`core.hooksPath=.githooks`), once per
-   clone.
+   unchecked. `scripts/setup-hooks.sh` turns it on once per clone, by writing a dispatcher
+   into the clone's shared `.git/hooks/pre-push` that runs the checked-out tree's tracked
+   hook. Not `core.hooksPath`: Claude Code rewrites a relative one to the main checkout's
+   absolute `.githooks` every time it creates an agent worktree, and with the main checkout
+   on an older branch that silently switched the gate off (seen while building this).
 3. **`scripts/merge.sh <pr>...` is the way onto `main`.** It merges each PR in order in a
    temporary worktree, stack-aware, with GitHub's own merge-commit message; runs
    `check.sh` on each merge commit; retargets stacked PRs; and pushes, through the hook.
@@ -97,12 +100,12 @@ rollback mechanism (`deploy.sh` keeps the running image and the two newest other
 
 **Enforcement is by convention plus the hook, and both have holes.** `gh pr merge` and
 the merge button on the PR page merge on GitHub, where no local hook runs. `git push
---no-verify` skips the hook, and a clone that never ran `setup-hooks.sh` has none. Nor does
-a checkout or worktree on a commit from before this ADR, even in a clone that did run it:
-`core.hooksPath=.githooks` is relative, so git runs the hook of whatever commit is checked
-out, and an older commit has no `.githooks/` — its pushes to `main` go through unchecked,
-without a word. Pushing to `main` only through `scripts/merge.sh` covers that, because it
-pushes from a fresh worktree of the merged tree, which carries the hook. None of those can
+--no-verify` skips the hook, and a clone that never ran `setup-hooks.sh` has none. A
+checkout or worktree on a commit from before this ADR has no tracked hook to dispatch to;
+the dispatcher then refuses its pushes to `main` rather than letting them through, and
+`scripts/merge.sh`, which pushes from a fresh worktree of the merged tree, is how such work
+lands. Anything that sets `core.hooksPath` again turns the dispatcher off, since git then
+ignores `.git/hooks`; rerunning `setup-hooks.sh` unsets it. None of those can
 be closed without a paid plan. What limits the damage is that `ship.sh` checks the status
 itself, so a commit that reached `main` around the gate still cannot reach production
 without a green `local/check` that ran the archive gate.
