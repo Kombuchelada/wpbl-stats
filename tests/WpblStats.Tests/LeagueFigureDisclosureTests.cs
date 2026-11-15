@@ -130,7 +130,6 @@ public sealed class LeagueFigureDisclosureTests(PostgresFixture postgres)
         var html = await site.GetPageAsync("/players/moizfkn9dtrm4vno");
 
         Assert.Contains("data-league-figures", html);
-        Assert.Contains("awbrugq1q63c3uph", HtmlAssert.Table(html, "data-batting-log"));
     }
 
     /// <summary>

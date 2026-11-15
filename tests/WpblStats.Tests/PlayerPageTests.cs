@@ -66,14 +66,21 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
         await site.IngestBoxscoreAsync("boxscore-5x0sxr7m1ntzd1z4-20260914T200058Z.json");
         await site.IngestBoxscoreAsync("boxscore-20f8lv4g5kfttfg1-20260816T021756Z.json");
 
-        var html = await site.GetPageAsync($"/players/{BenachRegularSeasonId}");
+        // Without following redirects, so the URL that answers is the page itself: her
+        // regular-season id serves her, and the postseason id points at it.
+        var page = await site.GetWithoutRedirectsAsync($"/players/{BenachRegularSeasonId}");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var alias = await site.GetWithoutRedirectsAsync($"/players/{BenachPostseasonId}");
+        Assert.Equal(HttpStatusCode.MovedPermanently, alias.StatusCode);
+        Assert.Equal($"/players/{BenachRegularSeasonId}", alias.Headers.Location?.ToString());
 
         // Her postseason line, played under the other id, totalled on this page. By hand
         // from the box score: 2.0 IP, 6 H, 5 R, all earned, 2 BB, 1 SO.
         // G IP H R ER BB SO ERA WHIP.
+        var html = await page.Content.ReadAsStringAsync();
         Assert.Equal(
             ["1", "2.0", "6", "5", "5", "2", "1", "22.50", "4.00"],
-            HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-pitching")));
+            Assert.Single(BodyRows(HtmlAssert.Table(html, "data-postseason-pitching"))));
         Assert.DoesNotContain(BenachPostseasonId, html);
     }
 
