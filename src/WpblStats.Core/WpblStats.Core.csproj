@@ -7,6 +7,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Data rather than code so scripts/player-id-audit.sh reads the same table. -->
+    <EmbeddedResource Include="Curation\player-id-aliases.json"
+                      LogicalName="WpblStats.Core.Curation.player-id-aliases.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AWSSDK.S3" Version="4.0.101.6" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.10" />
   </ItemGroup>

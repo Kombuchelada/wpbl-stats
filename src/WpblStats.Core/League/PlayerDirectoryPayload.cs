@@ -22,43 +22,61 @@ public sealed partial class PlayerDirectoryPayload
     public required IReadOnlyList<LeaguePlayerRecord> Players { get; init; }
 
     /// <summary>
-    /// Records dropped for carrying no <c>stats_player_id</c> — drafted-but-unsigned and
-    /// undrafted players, roughly half the directory. Surfaced so ingest can log the skip
-    /// rather than lose the count.
+    /// How many of <see cref="Players"/> carry no <c>stats_player_id</c> — drafted-but-unsigned
+    /// and undrafted players, roughly half the directory, and a few signed women whose ids
+    /// only an alias reaches. Surfaced so ingest can log the count.
     /// </summary>
-    public required int SkippedWithoutStatsId { get; init; }
+    public required int WithoutStatsId { get; init; }
+
+    /// <summary>
+    /// Records dropped because nothing in them can be read: no ACF fields, ACF fields in the
+    /// unformatted shape (docs/api-recon.md caveat 54), or neither a stats id nor a slug to
+    /// find them by. Counted so a directory that changes shape under us says so in the log
+    /// instead of quietly matching nobody.
+    /// </summary>
+    public required int Unreadable { get; init; }
 
     public static PlayerDirectoryPayload Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
 
         var records = new List<LeaguePlayerRecord>();
-        var skipped = 0;
+        var unreadable = 0;
         foreach (var element in Acf.Records(document, "player directory"))
         {
             var record = ToRecord(element);
             if (record is null)
-                skipped++;
+                unreadable++;
             else
                 records.Add(record);
         }
 
-        return new PlayerDirectoryPayload { Players = records, SkippedWithoutStatsId = skipped };
+        return new PlayerDirectoryPayload
+        {
+            Players = records,
+            WithoutStatsId = records.Count(record => record.StatsPlayerId.Length == 0),
+            Unreadable = unreadable,
+        };
     }
 
-    /// <summary>The record, or null when it carries no join key.</summary>
+    /// <summary>The record, or null when it cannot be read or carries no key to find it by.</summary>
     private static LeaguePlayerRecord? ToRecord(JsonElement element)
     {
-        if (!element.TryGetProperty("acf", out var acf) || acf.ValueKind != JsonValueKind.Object)
+        if (!element.TryGetProperty("acf", out var acf) || !Acf.IsFormatted(acf))
             return null;
 
+        // Records without a stats id are kept, not dropped: the alias table reaches a signed
+        // player whose record names none of her ids by its slug (caveat 53). Keeping them
+        // cannot mint anyone — ingest only ever updates players a game already produced.
         var statsPlayerId = Acf.Field(acf, "stats_player_id");
-        if (statsPlayerId.Length == 0)
+        var slug = Acf.Text(element, "slug");
+        if (statsPlayerId.Length == 0 && slug.Length == 0)
             return null;
 
         return new LeaguePlayerRecord
         {
             StatsPlayerId = statsPlayerId,
+            Slug = slug,
             Name = Name(element, acf),
             PortraitUrl = Acf.ImageUrl(acf, "headshot"),
             Bio = Acf.Field(acf, "bio"),
@@ -149,8 +167,17 @@ public sealed partial class PlayerDirectoryPayload
 /// </summary>
 public sealed class LeaguePlayerRecord
 {
-    /// <summary>The Presto player id, and the only join key. Never match on name.</summary>
+    /// <summary>
+    /// The Presto player id, and the directory's own join key — or empty, for a record the
+    /// league never linked to one. Never match on name.
+    /// </summary>
     public required string StatsPlayerId { get; init; }
+
+    /// <summary>
+    /// The record's WordPress slug — <c>paloma-benach</c> — which is how the alias table
+    /// names a record that has no <see cref="StatsPlayerId"/> (docs/api-recon.md caveat 53).
+    /// </summary>
+    public required string Slug { get; init; }
 
     public required string Name { get; init; }
     public required string PortraitUrl { get; init; }

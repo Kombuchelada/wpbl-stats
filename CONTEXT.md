@@ -100,6 +100,19 @@ its team fields blanked — the two coincide on one entry of the inaugural seaso
 otherwise unrelated.
 _Avoid_: ghost, duplicate, phantom (that is a name the parser invented), deleted
 
+**Player id alias**:
+One of the extra player ids the provider mints for a woman — a new one when she changes
+team, and another for the postseason — linked by hand to her record in the league's
+player directory, which names only one of her ids (`stats_player_id`) or, for a few
+signed players, none. The alias names the record by that id, or by its slug when there is
+none, and the directory ingest gives every id of hers the record's name and biography.
+A record that names an id itself beats an alias for that id within one directory page;
+across pages only the audit catches it, by flagging the alias as redundant.
+It is the site's only answer to "which ids are the same woman", and it is curated, never
+inferred: the audit (`scripts/player-id-audit.sh`) suggests candidates by name, and a
+person adds them. Still two players, two pages, two stat lines until #227 merges them.
+_Avoid_: duplicate player, merge (that is #227), name match
+
 **Phantom name**:
 A player the derivation invented by reading a narrative clause wrong — "Jaida Lee advanced
 to third," credited with a run. It happens when a name group spans the **action phrase**
