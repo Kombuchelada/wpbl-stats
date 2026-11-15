@@ -30,6 +30,7 @@ public sealed class ShipScriptTests : IDisposable
     private readonly string _upstream;
     private readonly string _repo;
     private readonly string _bin;
+    private readonly string _gitConfig;
 
     public ShipScriptTests()
     {
@@ -38,8 +39,12 @@ public sealed class ShipScriptTests : IDisposable
         _upstream = Path.Combine(_work, "upstream");
         _repo = Path.Combine(_work, "repo");
         _bin = Path.Combine(_work, "bin");
+        _gitConfig = Path.Combine(_work, "gitconfig");
         Directory.CreateDirectory(Path.Combine(_work, "status"));
         Directory.CreateDirectory(_bin);
+        // The developer's own git config is not this test's: a signing key, a global hooks
+        // path or a fetch setting would change what a commit, a fetch or a worktree does here.
+        File.WriteAllText(_gitConfig, "[user]\n\tname = test\n\temail = test@example.invalid\n");
 
         Git(_work, "init", "--quiet", "--bare", "--initial-branch=main", _origin);
         Git(_work, "clone", "--quiet", _origin, _upstream);
@@ -92,16 +97,21 @@ public sealed class ShipScriptTests : IDisposable
             File.SetUnixFileMode(path,UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    private static string Git(string directory, params string[] args)
+    private void IsolateGitConfig(ProcessStartInfo start)
     {
-        var start = new ProcessStartInfo("git")
+        start.Environment["GIT_CONFIG_GLOBAL"] = _gitConfig;
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+    }
+
+    private string Git(string directory, params string[] args)
+    {
+        var start = new ProcessStartInfo("git", args)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             WorkingDirectory = directory,
         };
-        foreach (var arg in new[] { "-c", "user.name=test", "-c", "user.email=test@example.invalid" }.Concat(args))
-            start.ArgumentList.Add(arg);
+        IsolateGitConfig(start);
 
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEnd();
@@ -112,7 +122,7 @@ public sealed class ShipScriptTests : IDisposable
         return output.Trim();
     }
 
-    private static string Commit(string directory, string message)
+    private string Commit(string directory, string message)
     {
         File.WriteAllText(Path.Combine(directory, "commit.txt"), message);
         Git(directory, "add", "commit.txt");
@@ -136,6 +146,7 @@ public sealed class ShipScriptTests : IDisposable
         start.Environment["PATH"] = _bin + Path.PathSeparator + start.Environment["PATH"];
         start.Environment["WORK"] = _work;
         start.Environment.Remove("WPBL_SHIP_HOST");
+        IsolateGitConfig(start);
 
         using var process = Process.Start(start)!;
         // Whatever the caller's stdin holds must never reach deploy.sh, which would read
@@ -174,6 +185,8 @@ public sealed class ShipScriptTests : IDisposable
     [InlineData("no status", "no local/check")]
     [InlineData("failed", "says failure")]
     [InlineData("archive gate skipped", "did not run the archive gate")]
+    // check.sh's zero-tests guard should never post this; the reader does not trust it to.
+    [InlineData("archive gate 0", "did not run the archive gate")]
     public void ACommitWithoutAGreenArchiveGatedCheckOnMain_IsRefusedBeforeDockerOrSsh(string case_, string reason)
     {
         // The four ways a commit falls short of the deploy gate. The gate is the archive
@@ -190,10 +203,13 @@ public sealed class ShipScriptTests : IDisposable
                 Verdict(sha, "success", "homelab · 990 tests · archive gate 259");
                 break;
             case "failed":
-                Verdict(sha, "failure", "homelab · 3 of 990 tests failed");
+                Verdict(sha, "failure", "homelab · tests failed: 3 of 990");
                 break;
             case "archive gate skipped":
                 Verdict(sha, "success", "laptop · 990 tests · archive gate skipped");
+                break;
+            case "archive gate 0":
+                Verdict(sha, "success", "homelab · 990 tests · archive gate 0");
                 break;
         }
 
