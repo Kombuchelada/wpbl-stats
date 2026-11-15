@@ -100,5 +100,14 @@ local_check_judge() {
             "$LOCAL_CHECK_CONTEXT" "$1" "$description"
         return 1
     fi
+    # The gate counts only on Homelab, the one machine whose mirror the nightly pull
+    # refreshes. The devbox holds a one-off copy at the same path (taken 2026-11-15, never
+    # refreshed), so its "archive gate N" compared the build to stale data (#244 review).
+    # check.sh writes `hostname -s` first, and Homelab's is capitalised; compare folded.
+    if [ "$2" = 1 ] && [ "$(printf '%s' "${description%% ·*}" | tr '[:upper:]' '[:lower:]')" != homelab ]; then
+        printf '%s on %s ran the archive gate, but it was not run on Homelab, whose mirror is the only one kept current (%s)\n' \
+            "$LOCAL_CHECK_CONTEXT" "$1" "$description"
+        return 1
+    fi
     printf '%s\n' "$description"
 }

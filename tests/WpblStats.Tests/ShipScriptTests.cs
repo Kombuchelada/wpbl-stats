@@ -187,6 +187,10 @@ public sealed class ShipScriptTests : IDisposable
     [InlineData("archive gate skipped", "did not run the archive gate")]
     // check.sh's zero-tests guard should never post this; the reader does not trust it to.
     [InlineData("archive gate 0", "did not run the archive gate")]
+    // Only Homelab holds the nightly mirror. The devbox holds a one-off copy at the same
+    // path that nothing refreshes, so its gate is a green that compared a build to stale
+    // data (#244 review).
+    [InlineData("gate off homelab", "was not run on Homelab")]
     public void ACommitWithoutAGreenArchiveGatedCheckOnMain_IsRefusedBeforeDockerOrSsh(string case_, string reason)
     {
         // The four ways a commit falls short of the deploy gate. The gate is the archive
@@ -210,6 +214,9 @@ public sealed class ShipScriptTests : IDisposable
                 break;
             case "archive gate 0":
                 Verdict(sha, "success", "homelab · 990 tests · archive gate 0");
+                break;
+            case "gate off homelab":
+                Verdict(sha, "success", "devbox · 990 tests · archive gate 259");
                 break;
         }
 
