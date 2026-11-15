@@ -71,8 +71,9 @@ public sealed class PageFreshnessSource(WpblDbContext db)
             {
                 // Every game the site holds, not one season's: the home page's schedule is
                 // unfiltered, and a leaderboard aggregates whatever seasons are loaded. For
-                // a player the same answer serves both halves of her rule — her own games
-                // are a subset of these, so once they are all settled hers are, and while
+                // a player the same answer serves both halves of her rule — her own games,
+                // under every id the feed minted her (#227), are a subset of these and are
+                // never asked about by id, so once they are all settled hers are, and while
                 // any of them is not, the league-lead marks her page carries are live
                 // whatever her team has done.
                 var settled = await AllSettledAsync(db.Games, cancellationToken);

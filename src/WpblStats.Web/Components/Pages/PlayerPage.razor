@@ -26,7 +26,7 @@
 <PageTitle>@Display.PlayerLabel(_player) — WPBL stats</PageTitle>
 <PageMetadata Title="@($"{Display.PlayerLabel(_player)} — WPBL stats")"
               Description="@($"{Display.PlayerLabel(_player)}'s WPBL season stats and game-by-game log.")"
-              Path="@($"/players/{PlayerId}")"
+              Path="@Display.PlayerPath(_player)"
               LinkedData="@SchemaOrg.ForPlayer(_player, Club, Navigation.BaseUri)" />
 
 <div class="player-identity">
@@ -232,10 +232,22 @@
 
         _socials = SocialLinks().ToList();
 
+        // Every id the feed minted her — a trade, a postseason — is one woman, and this
+        // page is all of her (#227): her season lines are kept under her canonical player
+        // (SeasonAggregator), and her games under whichever id she played them as. Asked by
+        // the page's own player's canonical id rather than by the URL, so the two ids'
+        // pages could never show two different halves of her.
+        var ids = await Db.Players.AsNoTracking()
+            .Where(p => p.CanonicalProviderId == _player.CanonicalProviderId)
+            .Select(p => new { p.Id, p.ProviderId })
+            .ToListAsync();
+        var hers = ids.Select(p => p.Id).ToList();
+        var canonicalId = ids.Single(p => p.ProviderId == _player.CanonicalProviderId).Id;
+
         // Multi-season UI is out of MVP scope (#19), so the page deliberately shows a
-        // single season: the player's most recent one, i.e. the highest season id she
-        // has a season line in (seasons are created in the order the league publishes
-        // them). Older seasons' lines and logs are simply not rendered yet.
+        // single year: the player's most recent one (seasons are created in the order the
+        // league publishes them). Older seasons' lines and logs are simply not rendered yet.
+        // Which season that is gets chosen a phase at a time, below.
         //
         // Every phase, on all three: phase is in the aggregate key since ADR-0012, so a
         // woman who played in both parts of the year holds two rows per family, and #215
@@ -245,15 +257,15 @@
         // none, is not expressible.
         var battingLines = await Db.SeasonBattingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == canonicalId)
             .ToListAsync();
         var pitchingLines = await Db.SeasonPitchingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == canonicalId)
             .ToListAsync();
         var fieldingLines = await Db.SeasonFieldingLines.AsNoTracking()
             .Include(l => l.Team)
-            .Where(l => l.PlayerId == _player.Id)
+            .Where(l => l.PlayerId == canonicalId)
             .ToListAsync();
         // Fielding counts toward which season is "hers" like the other two: a player who
         // only ever took the field has no other line to date the page from, and leaving
@@ -261,12 +273,36 @@
         // postseason, since #215: a woman called up for Series A holds a September line
         // and nothing else, and a season chosen from the regular season alone would find
         // her season 0 and tell her she is on no line the site holds.
-        var latestSeasonId = battingLines.Select(l => l.SeasonId)
-            .Concat(pitchingLines.Select(l => l.SeasonId))
-            .Concat(fieldingLines.Select(l => l.SeasonId))
+        var held = battingLines.Select(l => (l.SeasonId, l.Phase))
+            .Concat(pitchingLines.Select(l => (l.SeasonId, l.Phase)))
+            .Concat(fieldingLines.Select(l => (l.SeasonId, l.Phase)))
+            .ToList();
+
+        // The provider files a postseason under a season of its own — "Womens Pro Baseball
+        // League Playoffs 2026" beside the 2026 regular season — so a woman who played in
+        // both parts of the year holds lines in two seasons. That was never visible while
+        // the feed's fresh postseason ids kept her two parts on two pages; with every id of
+        // hers on this one (#227), the highest season id alone would pick the playoffs and
+        // drop her whole summer. So the season is chosen per phase: the latest she holds a
+        // line in, and never one older than her latest regular season, which is what keeps
+        // last year's playoffs from hanging under this year's summer.
+        var latestRegularSeasonId = held
+            .Where(h => h.Phase == GamePhase.RegularSeason)
+            .Select(h => h.SeasonId)
             .DefaultIfEmpty(0)
             .Max();
-        _leads = await LeagueLeads.ComputeAsync(Db, latestSeasonId, GamePhase.RegularSeason);
+        var seasonOf = Phases.ToDictionary(phase => phase, phase => held
+            .Where(h => h.Phase == phase && h.SeasonId >= latestRegularSeasonId)
+            .Select(h => h.SeasonId)
+            .DefaultIfEmpty(0)
+            .Max());
+        var sections = seasonOf
+            .Where(section => section.Value != 0)
+            .Select(section => (SeasonId: section.Value, Phase: section.Key))
+            .ToList();
+        var seasonIds = sections.Select(section => section.SeasonId).Distinct().ToList();
+
+        _leads = await LeagueLeads.ComputeAsync(Db, latestRegularSeasonId, GamePhase.RegularSeason);
 
         // The logs come back whole and are split by the same phase the totals are grouped
         // on, which is the sharper half of the rule: a log sits under the total it adds up
@@ -275,13 +311,15 @@
         var battingLog = await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
-            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
+            .Include(l => l.Team)
+            .Where(l => hers.Contains(l.PlayerId) && seasonIds.Contains(l.Game!.SeasonId))
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
         var pitchingLog = await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
-            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
+            .Include(l => l.Team)
+            .Where(l => hers.Contains(l.PlayerId) && seasonIds.Contains(l.Game!.SeasonId))
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync();
 
@@ -296,37 +334,51 @@
         var fieldingLog = (await Db.FieldingLines.AsNoTracking()
             .Include(l => l.Game!.HomeTeam)
             .Include(l => l.Game!.AwayTeam)
-            .Where(l => l.PlayerId == _player.Id && l.Game!.SeasonId == latestSeasonId)
+            .Include(l => l.Team)
+            .Where(l => hers.Contains(l.PlayerId) && seasonIds.Contains(l.Game!.SeasonId))
             .OrderBy(l => l.Game!.ScheduledStart)
             .ToListAsync())
             .Where(l => l.Game!.CountsTowardSeasonTotals)
             .ToList();
 
-        _sets = Phases.Select(phase => new PlayerLines
+        // A game is in a phase's section when it is of that phase and of the season chosen
+        // for it — the same two columns the season line it sits under is keyed on.
+        bool InSection(Game game, GamePhase phase) => game.Phase == phase && game.SeasonId == seasonOf[phase];
+
+        _sets = Phases.Select(phase =>
         {
-            Phase = phase,
-            // Single per phase, which is what the aggregate key promises: one row per
-            // season, phase and player, so a second one here is a broken index rather than
-            // a page to render defensively.
-            Batting = battingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId && l.Phase == phase),
-            Pitching = pitchingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId && l.Phase == phase),
-            Fielding = fieldingLines.SingleOrDefault(l => l.SeasonId == latestSeasonId && l.Phase == phase),
-            BattingLog = battingLog.Where(l => l.Game!.Phase == phase).ToList(),
-            PitchingLog = pitchingLog.Where(l => l.Game!.Phase == phase).ToList(),
-            FieldingLog = fieldingLog.Where(l => l.Game!.Phase == phase).ToList(),
+            var battingGames = battingLog.Where(l => InSection(l.Game!, phase)).ToList();
+            var pitchingGames = pitchingLog.Where(l => InSection(l.Game!, phase)).ToList();
+            var fieldingGames = fieldingLog.Where(l => InSection(l.Game!, phase)).ToList();
+
+            return new PlayerLines
+            {
+                Phase = phase,
+                // Single per phase, which is what the aggregate key promises: one row per
+                // season, phase and player — the woman, not the id — so a second one here
+                // is a broken index rather than a page to render defensively.
+                Batting = battingLines.SingleOrDefault(l => l.SeasonId == seasonOf[phase] && l.Phase == phase),
+                Pitching = pitchingLines.SingleOrDefault(l => l.SeasonId == seasonOf[phase] && l.Phase == phase),
+                Fielding = fieldingLines.SingleOrDefault(l => l.SeasonId == seasonOf[phase] && l.Phase == phase),
+                BattingLog = battingGames,
+                PitchingLog = pitchingGames,
+                FieldingLog = fieldingGames,
+                BattingByClub = PlayerLines.ByClub(battingGames, l => l.Game!, l => l.TeamId, SeasonLineSums.Batting),
+                PitchingByClub = PlayerLines.ByClub(pitchingGames, l => l.Game!, l => l.TeamId, SeasonLineSums.Pitching),
+                FieldingByClub = PlayerLines.ByClub(fieldingGames, l => l.Game!, l => l.TeamId, SeasonLineSums.Fielding),
+            };
         }).ToList();
 
         // Which of the two empty states she is in, and only asked when there is no season
         // line of any kind — the only time either can arise.
-        _appeared = latestSeasonId == 0 && await HasAppearedAsync(_player.Id);
+        _appeared = sections.Count == 0 && await HasAppearedAsync(hers);
 
-        // Every phase the page renders a section for, which is every one there is. The
-        // notice is the page's rather than any table's (ADR-0011), so it has to count the
-        // games behind every figure on it: naming one phase here would have disclosed a
-        // fallback under the season heading and stayed silent about the identical one
-        // under the postseason heading.
-        _leagueFigures = await LeagueFigures.BehindPlayerAsync(
-            Db, _player.Id, latestSeasonId, Phases);
+        // Every section the page renders, under every id of hers. The notice is the page's
+        // rather than any table's (ADR-0011), so it has to count the games behind every
+        // figure on it: naming one phase here would have disclosed a fallback under the
+        // season heading and stayed silent about the identical one under the postseason
+        // heading, and naming one id would do the same to a game she played after a trade.
+        _leagueFigures = await LeagueFigures.BehindPlayerAsync(Db, hers, sections);
 
         // Last statement in the method, and it must stay last: it is what tells the
         // markup every field it dereferences is populated.
@@ -344,11 +396,11 @@
     /// the site is holding.
     /// </para>
     /// </summary>
-    private Task<bool> HasAppearedAsync(int playerId) =>
+    private Task<bool> HasAppearedAsync(IReadOnlyList<int> playerIds) =>
         Db.Games.AsNoTracking()
-            .AnyAsync(g => Db.BattingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
-                || Db.PitchingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id)
-                || Db.FieldingLines.Any(l => l.PlayerId == playerId && l.GameId == g.Id));
+            .AnyAsync(g => Db.BattingLines.Any(l => playerIds.Contains(l.PlayerId) && l.GameId == g.Id)
+                || Db.PitchingLines.Any(l => playerIds.Contains(l.PlayerId) && l.GameId == g.Id)
+                || Db.FieldingLines.Any(l => playerIds.Contains(l.PlayerId) && l.GameId == g.Id));
 
     /// <summary>
     /// The identity strip. What the feed knows comes first — that is what this site is —
