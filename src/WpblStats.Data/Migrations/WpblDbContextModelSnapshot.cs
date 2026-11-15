@@ -748,6 +748,10 @@ namespace WpblStats.Data.Migrations
                     b.Property<DateOnly?>("Birthdate")
                         .HasColumnType("date");
 
+                    b.Property<string>("CanonicalProviderId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("HometownCity")
                         .IsRequired()
                         .HasColumnType("text");

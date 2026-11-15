@@ -1686,9 +1686,12 @@ observation is the durable part and the response is in the ADR.
     `scripts/player-id-audit.sh` lists every id with games that neither a record nor an
     alias reaches, with the feed's names and the closest directory candidates, and exits
     nonzero while there is one — run it after a new season, a trade, or a new postseason,
-    and add what it finds by hand. Each woman's ids are still separate players with
-    separate pages and stat lines; merging them is issue #227, and it groups on this
-    table (`PlayerIdAliases.DirectoryKeyFor`).
+    and add what it finds by hand. Each woman's ids stay separate players, and every
+    per-game line stays under the id the feed recorded it with; since issue #227 one of
+    them is her canonical page (`Player.CanonicalProviderId`, assigned by
+    `CanonicalPlayers`, which groups on this table through
+    `PlayerIdAliases.DirectoryKeyFor`), and her season lines sum all her ids' games per
+    phase under it.
 54. **Since 2026-11-12 the league's WordPress serves ACF fields unformatted.** Every
     capture of all four collections up to `20261111T030923.353660Z` carries each ACF field
     as `{value, value_formatted, simple_value_formatted, field}`; every one from

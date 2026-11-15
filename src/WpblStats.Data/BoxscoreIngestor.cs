@@ -402,7 +402,9 @@ public sealed class BoxscoreIngestor(
     {
         if (!players.TryGetValue(entry.PlayerId, out var player))
         {
-            player = new Player { ProviderId = entry.PlayerId };
+            // Her own page until CanonicalPlayers, which the aggregator runs next, says
+            // whether an earlier id of hers already has one.
+            player = new Player { ProviderId = entry.PlayerId, CanonicalProviderId = entry.PlayerId };
             db.Players.Add(player);
             players.Add(entry.PlayerId, player);
         }

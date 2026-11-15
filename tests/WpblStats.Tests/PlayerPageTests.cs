@@ -43,6 +43,39 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
     /// </summary>
     private const string CardedWithoutALineBoxscore = "boxscore-carded-without-a-line.json";
 
+    /// <summary>
+    /// Paloma Benach, whose league record names none of her ids, so neither of them is her
+    /// page by the record's say (#227): her regular-season id, and the one the feed minted
+    /// her for the postseason — which sorts first by ordinal, so only the date decides.
+    /// </summary>
+    private const string BenachRegularSeasonId = "ow19tkcctx9fd643";
+
+    private const string BenachPostseasonId = "gwnsxjnoq1owclex";
+
+    [Fact]
+    public async Task AWomanNoRecordNamesAnIdOf_HasHerPageAtHerEarliestId()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-20260904T003617Z-000000.json");
+        await site.IngestGamesIndexAsync("games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json");
+
+        // September first, so the id the site saw first is the postseason one: what decides
+        // is which id played first, not which arrived first. Series A game 1 in Boston, then
+        // BOS at SF on 08-15, both started by Benach.
+        await site.IngestBoxscoreAsync("boxscore-5x0sxr7m1ntzd1z4-20260914T200058Z.json");
+        await site.IngestBoxscoreAsync("boxscore-20f8lv4g5kfttfg1-20260816T021756Z.json");
+
+        var html = await site.GetPageAsync($"/players/{BenachRegularSeasonId}");
+
+        // Her postseason line, played under the other id, totalled on this page. By hand
+        // from the box score: 2.0 IP, 6 H, 5 R, all earned, 2 BB, 1 SO.
+        // G IP H R ER BB SO ERA WHIP.
+        Assert.Equal(
+            ["1", "2.0", "6", "5", "5", "2", "1", "22.50", "4.00"],
+            HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-pitching")));
+        Assert.DoesNotContain(BenachPostseasonId, html);
+    }
+
     private static async Task<SiteHarness> StartWithFinalAsync(PostgresFixture postgres)
     {
         var site = await SiteHarness.StartAsync(postgres);

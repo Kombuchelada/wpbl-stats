@@ -74,8 +74,17 @@ public class IngestedSnapshot
     /// to the database. The replay re-reads the formatted snapshots already in the Archive
     /// through the new code, and the last of them leaves every aliased id with her record.
     /// </para>
+    /// <para>
+    /// 10 — one season line per woman per phase, not per provider id (issue #227): every id
+    /// of a woman the feed knows by several is grouped under her canonical player
+    /// (<see cref="Player.CanonicalProviderId"/>), which the migration can only backfill as
+    /// "every player is her own". A column and a rule like 8's, bumped for 8's reason: the
+    /// placeholder agrees with today's totals by construction, and stops agreeing the moment
+    /// the rule is applied, which nothing does until a box score arrives — and in the
+    /// off-season none will. The replay recomputes every total under the new key.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
 
     public int Id { get; set; }
 
