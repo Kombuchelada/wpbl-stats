@@ -61,7 +61,7 @@
             @foreach (var player in _roster)
             {
                 <tr data-roster-player-id="@player.ProviderId">
-                    <td>@player.Uniform</td>
+                    <td>@_numbers[player.CanonicalProviderId]</td>
                     <th scope="row"><a href="@Display.PlayerPath(player)">@Display.PlayerLabel(player)</a></th>
                     <td class="text">@player.Bats</td>
                     <td class="text">@player.Throws</td>
@@ -121,6 +121,9 @@
     /// </summary>
     private List<int> _shownTeamIds = [];
     private IReadOnlyList<Player> _roster = [];
+
+    /// <summary>Each roster woman's number, keyed by her canonical player id.</summary>
+    private IReadOnlyDictionary<string, string> _numbers = new Dictionary<string, string>();
     private IReadOnlyList<Game> _games = [];
 
     /// <summary>
@@ -198,10 +201,12 @@
         // One entry per woman (issue #227), the one her page goes by where it is among
         // them. Since #235 that is nearly everyone who played in September: the feed minted
         // her a postseason id when it minted the club one (docs/api-recon.md caveat 53).
-        _roster = batters.Concat(pitchers)
+        var appeared = batters.Concat(pitchers)
             .Where(appearance => year.Shows(appearance.SeasonId, appearance.Phase))
             .Select(appearance => appearance.Player!)
             .DistinctBy(p => p.Id)
+            .ToList();
+        _roster = appeared
             .GroupBy(p => p.CanonicalProviderId)
             .Select(woman => woman
                 .OrderBy(p => p.ProviderId == woman.Key ? 0 : 1)
@@ -209,6 +214,10 @@
                 .First())
             .OrderBy(p => Display.PlayerLabel(p), StringComparer.Ordinal)
             .ToList();
+        // The number on her back by the rule her page and /players print it by, asked of
+        // the ids she played for this club under: a woman traded away later is listed
+        // here in the number she wore here.
+        _numbers = await CanonicalPlayers.NumbersAsync(Db, appeared);
 
         // Team stats are the sums of the players' published lines — derived where that was
         // proved, the league's where it was not (ADR-0011) — reusing the season-line

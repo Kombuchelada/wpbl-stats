@@ -77,6 +77,11 @@ public sealed class TeamPageTests(PostgresFixture postgres)
     /// </summary>
     private const string DelCastilloId = "dyzyy1v7l05oun0m";
 
+    /// <summary>
+    /// A Hunter who wore 6 on 08-02 and 33 in Series A game 1, under her postseason id.
+    /// </summary>
+    private const string HaasId = "893g5axrjgz1ve0t";
+
     [Fact]
     public async Task TeamPage_HoldsTheClubsWholeYear_UnderBothOfItsIds()
     {
@@ -121,6 +126,10 @@ public sealed class TeamPageTests(PostgresFixture postgres)
         Assert.Equal(
             ["vs San Francisco Firebells", "L 6–9"],
             HtmlAssert.Cells(HtmlAssert.TableRow(boston, "data-schedule-game-id", PostseasonGameId)).Skip(1).Take(2));
+
+        // The number a woman is listed under is the one she wears now, as her page and
+        // /players print it (CanonicalPlayers.NumbersAsync), not the one on her canonical id.
+        Assert.Equal("33", HtmlAssert.Cells(HtmlAssert.TableRow(boston, "data-roster-player-id", HaasId))[0]);
     }
 
     [Fact]
