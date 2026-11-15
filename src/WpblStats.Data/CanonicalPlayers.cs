@@ -16,7 +16,7 @@ namespace WpblStats.Data;
 /// <list type="number">
 /// <item>The id her league record names (<see cref="DirectoryRecordKey.StatsPlayerId"/>),
 /// when the site holds a player under it. That is the league's own join, and the id every
-/// link to her already used before the merge.</item>
+/// link to her already used before she had a canonical page.</item>
 /// <item>Otherwise the id of hers with the earliest game, over her official batting,
 /// pitching and fielding lines — her regular-season id, for the four signed women whose
 /// record names no id at all. Earliest because it is the one that stays put: a later id
@@ -54,14 +54,14 @@ public static class CanonicalPlayers
             .SelectMany(w => w)
             .Select(p => p.Id)
             .ToList();
-        var firstGames = await FirstGamesAsync(db, undecided, cancellationToken);
+        var games = await GameSpansAsync(db, undecided, cancellationToken);
 
         var canonicalOf = new Dictionary<int, int>();
         foreach (var woman in women)
         {
             var canonical = woman.SingleOrDefault(p => p.ProviderId == woman.Key.StatsPlayerId)
                 ?? woman
-                    .OrderBy(p => firstGames.TryGetValue(p.Id, out var first) ? first : DateTimeOffset.MaxValue)
+                    .OrderBy(p => games.TryGetValue(p.Id, out var span) ? span.First : DateTimeOffset.MaxValue)
                     .ThenBy(p => p.ProviderId, StringComparer.Ordinal)
                     .First();
 
@@ -76,35 +76,65 @@ public static class CanonicalPlayers
     }
 
     /// <summary>
-    /// Each player's earliest scheduled start over her official lines in all three
-    /// families. A game with no start yet sorts as if it had none.
+    /// The number on each woman's back, keyed by her <see cref="Player.CanonicalProviderId"/>:
+    /// the uniform her latest box score gave her, under whichever of her ids played it, and
+    /// the league's roster jersey where no box score has given her one. Pass every id of
+    /// each woman asked about.
     /// </summary>
-    private static async Task<Dictionary<int, DateTimeOffset>> FirstGamesAsync(
+    /// <remarks>
+    /// The one answer her page's identity strip and <c>/players</c> both print, so the two
+    /// cannot disagree. The feed's uniform is a fact of each id, and a traded woman changes
+    /// it with her club — Diana Ibarra is 8 for New York, the id her page is, and 6 for Los
+    /// Angeles — so her page's own id would print a number she no longer wears beside the
+    /// club she wears it for. Ties go to her canonical player, which is also every woman the
+    /// feed knows by one id: only a woman with several needs her games dated.
+    /// </remarks>
+    public static async Task<IReadOnlyDictionary<string, string>> NumbersAsync(
+        WpblDbContext db, IReadOnlyCollection<Player> players, CancellationToken cancellationToken = default)
+    {
+        var women = players.GroupBy(p => p.CanonicalProviderId).ToList();
+        var games = await GameSpansAsync(
+            db,
+            women.Where(w => w.Count() > 1).SelectMany(w => w).Select(p => p.Id).ToList(),
+            cancellationToken);
+
+        return women.ToDictionary(
+            woman => woman.Key,
+            woman =>
+            {
+                var current = woman
+                    .OrderByDescending(p => games.TryGetValue(p.Id, out var span) ? span.Latest : DateTimeOffset.MinValue)
+                    .ThenBy(p => p.ProviderId == p.CanonicalProviderId ? 0 : 1)
+                    .First();
+                return current.Uniform.Length > 0 ? current.Uniform : current.LeagueJersey;
+            });
+    }
+
+    /// <summary>
+    /// Each player's earliest and latest scheduled start over her official lines in all
+    /// three families. A game with no start yet counts as no game; a player with none is
+    /// absent.
+    /// </summary>
+    private static async Task<Dictionary<int, (DateTimeOffset First, DateTimeOffset Latest)>> GameSpansAsync(
         WpblDbContext db, IReadOnlyCollection<int> playerIds, CancellationToken cancellationToken)
     {
-        var firstGames = new Dictionary<int, DateTimeOffset>();
         if (playerIds.Count == 0)
-            return firstGames;
+            return [];
 
-        var starts = await db.BattingLines
-            .Where(l => playerIds.Contains(l.PlayerId) && l.Game!.ScheduledStart != null)
-            .Select(l => new { l.PlayerId, Start = l.Game!.ScheduledStart!.Value })
+        var spans = await db.BattingLines.AsNoTracking()
+            .Where(l => playerIds.Contains(l.PlayerId))
+            .Select(l => new { l.PlayerId, l.Game!.ScheduledStart })
+            .Concat(db.PitchingLines.AsNoTracking()
+                .Where(l => playerIds.Contains(l.PlayerId))
+                .Select(l => new { l.PlayerId, l.Game!.ScheduledStart }))
+            .Concat(db.FieldingLines.AsNoTracking()
+                .Where(l => playerIds.Contains(l.PlayerId))
+                .Select(l => new { l.PlayerId, l.Game!.ScheduledStart }))
+            .Where(l => l.ScheduledStart != null)
+            .GroupBy(l => l.PlayerId)
+            .Select(g => new { PlayerId = g.Key, First = g.Min(l => l.ScheduledStart), Latest = g.Max(l => l.ScheduledStart) })
             .ToListAsync(cancellationToken);
-        starts.AddRange(await db.PitchingLines
-            .Where(l => playerIds.Contains(l.PlayerId) && l.Game!.ScheduledStart != null)
-            .Select(l => new { l.PlayerId, Start = l.Game!.ScheduledStart!.Value })
-            .ToListAsync(cancellationToken));
-        starts.AddRange(await db.FieldingLines
-            .Where(l => playerIds.Contains(l.PlayerId) && l.Game!.ScheduledStart != null)
-            .Select(l => new { l.PlayerId, Start = l.Game!.ScheduledStart!.Value })
-            .ToListAsync(cancellationToken));
 
-        foreach (var start in starts)
-        {
-            if (!firstGames.TryGetValue(start.PlayerId, out var first) || start.Start < first)
-                firstGames[start.PlayerId] = start.Start;
-        }
-
-        return firstGames;
+        return spans.ToDictionary(s => s.PlayerId, s => (s.First!.Value, s.Latest!.Value));
     }
 }

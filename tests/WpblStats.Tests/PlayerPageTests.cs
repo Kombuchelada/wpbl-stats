@@ -100,6 +100,10 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
 
         var html = await site.GetPageAsync($"/players/{IbarraNewYorkId}");
 
+        // The number she wears now, from her latest box score — 6 for Los Angeles, not the
+        // 8 she wore under this page's own id — which is the number /players gives her.
+        Assert.Contains("#6 · Bats R · Throws R · Los Angeles Queens", WebUtility.HtmlDecode(html));
+
         // Both games in the one regular-season log: 08-02 for New York under this id, and
         // 08-21 for Los Angeles under the one the feed minted her after the move.
         HtmlAssert.TableRow(html, "data-log-game-id", "8alsgvzc90ypwphl");

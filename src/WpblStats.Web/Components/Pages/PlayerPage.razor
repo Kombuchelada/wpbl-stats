@@ -175,6 +175,12 @@
     private Player? _player;
 
     /// <summary>
+    /// The number on her back, from whichever of her ids played her latest game
+    /// (<see cref="CanonicalPlayers.NumbersAsync"/>) — the one <c>/players</c> prints too.
+    /// </summary>
+    private string _number = "";
+
+    /// <summary>
     /// One set of tables per <see cref="GamePhase"/>, in the order the enum declares them,
     /// which is the order a year is played in. Every phase and not only the ones she has
     /// games in: a set with nothing in it renders nothing at all, so the list is what the
@@ -239,10 +245,10 @@
         // pages could never show two different halves of her.
         var ids = await Db.Players.AsNoTracking()
             .Where(p => p.CanonicalProviderId == _player.CanonicalProviderId)
-            .Select(p => new { p.Id, p.ProviderId })
             .ToListAsync();
         var hers = ids.Select(p => p.Id).ToList();
         var canonicalId = ids.Single(p => p.ProviderId == _player.CanonicalProviderId).Id;
+        _number = (await CanonicalPlayers.NumbersAsync(Db, ids))[_player.CanonicalProviderId];
 
         // Multi-season UI is out of MVP scope (#19), so the page deliberately shows a
         // single year: the player's most recent one (seasons are created in the order the
@@ -409,10 +415,9 @@
     /// </summary>
     private IEnumerable<string> BioParts()
     {
-        var uniform = _player!.Uniform.Length > 0 ? _player.Uniform : _player.LeagueJersey;
-        if (uniform.Length > 0)
-            yield return $"#{uniform}";
-        if (_player.Bats.Length > 0)
+        if (_number.Length > 0)
+            yield return $"#{_number}";
+        if (_player!.Bats.Length > 0)
             yield return $"Bats {_player.Bats}";
         if (_player.Throws.Length > 0)
             yield return $"Throws {_player.Throws}";

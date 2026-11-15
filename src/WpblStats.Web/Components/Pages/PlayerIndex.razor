@@ -36,7 +36,7 @@
             @foreach (var row in _rows)
             {
                 <tr data-index-player-id="@row.Player.ProviderId">
-                    <td>@Jersey(row.Wearer)</td>
+                    <td>@row.Number</td>
                     <th scope="row">
                         <a href="@Display.PlayerPath(row.Player)">@Display.PlayerLabel(row.Player)</a>
                     </th>
@@ -57,11 +57,8 @@
 
 @code {
     /// <param name="Player">Her canonical player: the page the row links and names.</param>
-    /// <param name="Wearer">
-    /// The one of her players whose box score is her latest — the number she wears now.
-    /// Her canonical player, for every woman the feed knows by one id.
-    /// </param>
-    private sealed record Row(Player Player, Team? Team, Player Wearer);
+    /// <param name="Number">The number she wears now (<see cref="CanonicalPlayers.NumbersAsync"/>).</param>
+    private sealed record Row(Player Player, Team? Team, string Number);
 
     private IReadOnlyList<Row> _rows = [];
 
@@ -74,9 +71,7 @@
         // A woman the feed knows by several ids has one page and is one row; her other
         // ids redirect to it (issue #227).
         var players = await Db.Players.AsNoTracking().ToListAsync();
-        var women = players.ToLookup(p => p.CanonicalProviderId);
-        var latestGames = await LatestGamesAsync(
-            women.Where(woman => woman.Count() > 1).SelectMany(woman => woman).Select(p => p.Id).ToList());
+        var numbers = await CanonicalPlayers.NumbersAsync(Db, players);
 
         // Her club is the one on her latest season line. Ordering has to be total, not
         // just by season: a UNION ALL emits the three families in no guaranteed order, and
@@ -118,50 +113,11 @@
         //
         // Her club needs nothing extra: a season line is keyed to her canonical player
         // whichever of her ids played the games in it, so it is already hers. Her number
-        // does — the feed's uniform is a fact of each id, and a traded woman changes it
-        // with her club (Diana Ibarra is 8 for New York and 6 for Los Angeles).
+        // does, and comes from where her page's comes from.
         _rows = players
             .Where(p => p.ProviderId == p.CanonicalProviderId)
             .OrderBy(Display.PlayerLabel, StringComparer.Ordinal)
-            .Select(p => new Row(
-                p,
-                teams.GetValueOrDefault(p.Id),
-                women[p.CanonicalProviderId]
-                    .OrderByDescending(id => latestGames.GetValueOrDefault(id.Id))
-                    .ThenBy(id => id.ProviderId == p.ProviderId ? 0 : 1)
-                    .First()))
+            .Select(p => new Row(p, teams.GetValueOrDefault(p.Id), numbers[p.CanonicalProviderId]))
             .ToList();
     }
-
-    /// <summary>
-    /// Each player's latest scheduled start over her official lines in all three
-    /// families. Asked only of women the feed knows by more than one id — the only rows
-    /// where it decides anything — so not a pass over every line in the season.
-    /// </summary>
-    private async Task<Dictionary<int, DateTimeOffset?>> LatestGamesAsync(IReadOnlyCollection<int> playerIds)
-    {
-        if (playerIds.Count == 0)
-            return [];
-
-        return await Db.BattingLines.AsNoTracking()
-            .Where(l => playerIds.Contains(l.PlayerId))
-            .Select(l => new { l.PlayerId, l.Game!.ScheduledStart })
-            .Concat(Db.PitchingLines.AsNoTracking()
-                .Where(l => playerIds.Contains(l.PlayerId))
-                .Select(l => new { l.PlayerId, l.Game!.ScheduledStart }))
-            .Concat(Db.FieldingLines.AsNoTracking()
-                .Where(l => playerIds.Contains(l.PlayerId))
-                .Select(l => new { l.PlayerId, l.Game!.ScheduledStart }))
-            .GroupBy(l => l.PlayerId)
-            .Select(g => new { PlayerId = g.Key, Latest = g.Max(l => l.ScheduledStart) })
-            .ToDictionaryAsync(l => l.PlayerId, l => l.Latest);
-    }
-
-    /// <summary>
-    /// The number on her back: the feed's, which is what a box score printed, and the
-    /// league's roster jersey where no boxscore has given her one — the same fallback the
-    /// player page's identity block uses.
-    /// </summary>
-    private static string Jersey(Player player) =>
-        player.Uniform.Length > 0 ? player.Uniform : player.LeagueJersey;
 }
