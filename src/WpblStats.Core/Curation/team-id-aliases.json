@@ -1,0 +1,29 @@
+{
+  "about": "Hand-curated. Each entry links a Presto team id that no league wpbl_team record names to the stats_team_id of the club it belongs to: the provider gives every club a new team id for the postseason, under a provider season of its own, and the league's record names only the regular season's. Never generated from a name match. Read by WpblStats.Core.Curation.TeamIdAliases and by tools/player-id-audit.py; docs/api-recon.md caveat 55 says why it exists.",
+  "aliases": [
+    {
+      "providerId": "07xl5m9s98ckxth4",
+      "statsTeamId": "fttth861nft1j2s7",
+      "name": "New York Heights",
+      "why": "postseason 2026, season i6lv598xq7fqc0z7"
+    },
+    {
+      "providerId": "e1u35z4hgkmddl84",
+      "statsTeamId": "v4gisr4rbgmn67b0",
+      "name": "Los Angeles Queens",
+      "why": "postseason 2026, season i6lv598xq7fqc0z7"
+    },
+    {
+      "providerId": "rknw1oz8pl20apx4",
+      "statsTeamId": "9f08or2mffx81409",
+      "name": "Boston Hunters",
+      "why": "postseason 2026, season i6lv598xq7fqc0z7"
+    },
+    {
+      "providerId": "r622khgeymi55fwo",
+      "statsTeamId": "vhubhz8li07tmgq8",
+      "name": "San Francisco Firebells",
+      "why": "postseason 2026, season i6lv598xq7fqc0z7"
+    }
+  ]
+}

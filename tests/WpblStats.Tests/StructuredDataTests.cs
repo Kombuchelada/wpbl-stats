@@ -164,12 +164,12 @@ public sealed class StructuredDataTests(PostgresFixture postgres)
     [Fact]
     public void AGamesLocation_ComesFromTheLeaguesVenueRecordAndNeverFromTheFeedsStrings()
     {
-        var team = new Team { ProviderId = "t1", Name = "Bombers" };
+        var team = new Team { ProviderId = "t1", CanonicalProviderId = "t1", Name = "Bombers" };
         var game = new Game
         {
             ProviderId = "g1",
             HomeTeam = team,
-            AwayTeam = new Team { ProviderId = "t2", Name = "Heights" },
+            AwayTeam = new Team { ProviderId = "t2", CanonicalProviderId = "t2", Name = "Heights" },
             Venue = "Robin Roberts",
             VenueCity = "Rockford",
         };

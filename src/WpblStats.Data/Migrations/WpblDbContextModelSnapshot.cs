@@ -1273,6 +1273,10 @@ namespace WpblStats.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("CanonicalProviderId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("LeaguePostId")
                         .IsRequired()
                         .HasColumnType("text");
