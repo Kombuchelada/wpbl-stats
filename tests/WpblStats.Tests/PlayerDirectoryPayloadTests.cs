@@ -20,14 +20,39 @@ public sealed class PlayerDirectoryPayloadTests
         Parse().Players.Single(p => p.StatsPlayerId == statsPlayerId);
 
     [Fact]
-    public void RecordsWithoutAStatsPlayerId_AreSkippedAndCounted()
+    public void RecordsWithoutAStatsPlayerId_AreKeptBySlugAndCounted()
     {
         var payload = Parse();
 
-        // Drafted-but-unsigned players have no id to join on; they are outside our universe.
-        Assert.Equal(1, payload.SkippedWithoutStatsId);
-        Assert.All(payload.Players, player => Assert.NotEqual("", player.StatsPlayerId));
-        Assert.Equal(4, payload.Players.Count);
+        // Mostly drafted-but-unsigned players, but not only: four signed women have played
+        // under ids their record never names, and an alias reaches a record like that by
+        // its slug (docs/api-recon.md caveat 53).
+        var baxter = Assert.Single(payload.Players, player => player.StatsPlayerId == "");
+        Assert.Equal("emily-baxter", baxter.Slug);
+        Assert.Equal("Emily Baxter", baxter.Name);
+        Assert.Equal(1, payload.WithoutStatsId);
+        Assert.Equal(5, payload.Players.Count);
+        Assert.Equal(0, payload.Unreadable);
+    }
+
+    [Fact]
+    public void ARecordWhoseFieldsArriveUnformatted_IsUnreadable_NotARecordWithNoId()
+    {
+        // Since 2026-11-12 the league serves ACF fields as bare scalars, and the headshot
+        // as an attachment id with no URL anywhere (docs/api-recon.md caveat 54). Read as
+        // the formatted shape, every field is empty — which, for a record with a slug,
+        // would look like a sid-less record with no portrait and blank out a good one.
+        var json = """
+            [{"slug": "paloma-benach", "link": "https://example.test/players/paloma-benach/",
+              "title": {"rendered": "Paloma Benach"},
+              "acf": {"headshot": 8032, "first_name": "Paloma", "last_name": "Benach",
+                      "stats_player_id": ""}}]
+            """;
+
+        var payload = PlayerDirectoryPayload.Parse(json);
+
+        Assert.Empty(payload.Players);
+        Assert.Equal(1, payload.Unreadable);
     }
 
     [Fact]

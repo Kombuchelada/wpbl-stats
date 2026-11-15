@@ -1,0 +1,401 @@
+{
+  "about": "Hand-curated. Each entry links a Presto player id that no league directory record names to the record of the woman it belongs to: by that record's stats_player_id where it has one, by its slug where it has none. Never generated from a name match. Read by WpblStats.Core.Curation.PlayerIdAliases and by tools/player-id-audit.py; docs/api-recon.md caveat 53 says why it exists.",
+  "aliases": [
+    {
+      "providerId": "70rhe3ul6tticdxu",
+      "slug": "addisyn-baird",
+      "name": "Addisyn Baird",
+      "why": "Los Angeles, postseason; her record names no id at all"
+    },
+    {
+      "providerId": "n6fptazerna1mwyt",
+      "slug": "addisyn-baird",
+      "name": "Addisyn Baird",
+      "why": "Los Angeles, regular season; her record names no id at all"
+    },
+    {
+      "providerId": "ytyma1daiyokw8gr",
+      "statsPlayerId": "vjzadspxd0kcgpmn",
+      "name": "Adelaide Frank",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "opu0jjy9k8tno507",
+      "statsPlayerId": "n6zoj50tv6fuahf7",
+      "name": "Alexia Jorge",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "y7jb72yw7km8kt54",
+      "statsPlayerId": "1d8hclall8bo0ux0",
+      "name": "Alli Schroder",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "npeuv3h8rabkt2mf",
+      "statsPlayerId": "m88moq3qi0q1081g",
+      "name": "Alyssa Zettlemoyer",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "ew7ptrh3zpp8rp7o",
+      "statsPlayerId": "v3d0akr1chosb9hc",
+      "name": "Amanda Gianelloni",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "p89i2ngdenfspaof",
+      "statsPlayerId": "46594pfod50536vw",
+      "name": "Amira Hondras",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "zymnr82u1jgujn4o",
+      "statsPlayerId": "19hks0fi4jxlzunj",
+      "name": "Andréanne Leblanc",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "kjbamn7yjnc3zwa6",
+      "statsPlayerId": "4sf1dspa52dw7oew",
+      "name": "Ashton Lansdell",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "kjh8e6vrfdjsb1zm",
+      "statsPlayerId": "x80flpxyfp6sfoqs",
+      "name": "Ayaka Yamamoto",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "cm6rqu5cn0h9at4h",
+      "statsPlayerId": "3d36iqt0pwdh6i8b",
+      "name": "Ayami Sato",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "h5eylslxtku52nz8",
+      "statsPlayerId": "2zsg0pra73anus35",
+      "name": "Ayuri Shimano",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "jtbxu7sxajouw5px",
+      "statsPlayerId": "ivkfx1lpe1vhbuq0",
+      "name": "Beth Greenwood",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "4t6q4urrlgbd4k0r",
+      "statsPlayerId": "m66jsdnwe03tnfey",
+      "name": "Caitlin Eynon",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "ks0hccaq9mqnlmt8",
+      "statsPlayerId": "5k1pl6aopao2hedi",
+      "name": "Claire Eccles",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "kfli26dz84mtz2rh",
+      "statsPlayerId": "pz426861jkjn70d3",
+      "name": "Claire O'Sullivan",
+      "why": "New York, postseason; the feed mostly calls her Catherine O'Sullivan"
+    },
+    {
+      "providerId": "j5j2kopq545y57gp",
+      "statsPlayerId": "6fn9036v8jpxmptb",
+      "name": "Denae Benites",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "3hbsmutm6fkimn8j",
+      "statsPlayerId": "devdfkrvkpfm95i5",
+      "name": "Denver Bryant",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "27svefz41ds4k58k",
+      "statsPlayerId": "moizfkn9dtrm4vno",
+      "name": "Diana Ibarra",
+      "why": "Los Angeles, regular season, after her move from New York"
+    },
+    {
+      "providerId": "codwzeph1tx75yns",
+      "statsPlayerId": "moizfkn9dtrm4vno",
+      "name": "Diana Ibarra",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "byhlnmqpp71mps8h",
+      "statsPlayerId": "wi0ky369nd4npn8g",
+      "name": "Edith De Leija",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "lr5rrshyqld0gczn",
+      "statsPlayerId": "psexfbwrg9daflgp",
+      "name": "Ela Day-Bédard",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "n0gb2fusndobpf7p",
+      "statsPlayerId": "i7y6bj0a1i8uwwgu",
+      "name": "Emi Saiki",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "m0jlcsf54kwyxsil",
+      "statsPlayerId": "893g5axrjgz1ve0t",
+      "name": "Gabrielle Haas",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "ic7hj7uon4sxwmkq",
+      "statsPlayerId": "kodbwa3vuzo1kbzt",
+      "name": "Gigi Schiano",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "h5j4m5qjj0txs3n7",
+      "statsPlayerId": "tjwiwtd9nzc4y23e",
+      "name": "Isabella Villarreal",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "fe7emqdcc5t65c5e",
+      "statsPlayerId": "psop4589hgseq83d",
+      "name": "Jamie Mackay",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "a6ny4lq5gcrsg4x5",
+      "statsPlayerId": "bpyqct4a85lh306g",
+      "name": "Jill Albayati",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "97egowarmrw5je7o",
+      "statsPlayerId": "nkyvasxbczf0o2br",
+      "name": "Joely Leguizamon",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "8k5pjjay6fo976tu",
+      "statsPlayerId": "tkrtkar39cpn8kpl",
+      "name": "Jordan Eyster",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "nr9d593zc0wphjum",
+      "statsPlayerId": "5uue0zu3y0p9focn",
+      "name": "Jua Park",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "3ywaci050q0tlw34",
+      "statsPlayerId": "6yezcikkcsqlcbk4",
+      "name": "Kate Blunt",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "035snom6x0awsbf4",
+      "statsPlayerId": "fvj1lg6pwlrh58wy",
+      "name": "Keira Izumi",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "us39spqfx7fno64z",
+      "statsPlayerId": "5htcb87cbshse09e",
+      "name": "Kelsie Whitmore",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "908zf3d6h13wylds",
+      "statsPlayerId": "54od878q20rx7hv5",
+      "name": "Kylee Lahners",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "h5xpfkolu8yfkzq1",
+      "statsPlayerId": "inhlf16towxd1rlv",
+      "name": "Lexi Hastings",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "mevpd4ebbenpp8ok",
+      "statsPlayerId": "tnt51eebunwaqu93",
+      "name": "Liz Gilder",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "tu3gn3bnglr7phvy",
+      "statsPlayerId": "qdpgigusdzaox501",
+      "name": "London Studer",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "8wwswx6t5ywvoo9a",
+      "statsPlayerId": "v5hhkau8fhbyk14s",
+      "name": "Madison Willan",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "tua92dqjv287ps1h",
+      "statsPlayerId": "v4hgumauqrlhu8cl",
+      "name": "Maggie Foxx",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "474eytjz3ncrqkxt",
+      "statsPlayerId": "lx8fhakk17z85naw",
+      "name": "Maïka Dumais",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "quwbg637juv61d6y",
+      "statsPlayerId": "qia9474ayx8cyeuw",
+      "name": "Meggie Meidlinger",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "5ffitbg4ix5yqio4",
+      "statsPlayerId": "a8mrjimrhgjeg3xx",
+      "name": "Michelle Roche",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "rn23vnmave1p6s2c",
+      "statsPlayerId": "621he4harla4rfs1",
+      "name": "Mo'ne Davis",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "zjb55om74d4mszlk",
+      "statsPlayerId": "8mkfb0hp49z92suw",
+      "name": "Molly Paddison",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "n89agnwgzf7hqtxm",
+      "statsPlayerId": "qo6ahavmzhlynlcv",
+      "name": "Natsuki Yonetani",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "n07fb4u46cxph8x3",
+      "statsPlayerId": "wqe4emzjph7jjxbe",
+      "name": "Niki Eckert",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "g03ry24i1v31ubum",
+      "slug": "olivia-bricker",
+      "name": "Olivia Bricker",
+      "why": "Boston, regular season; her record names no id at all"
+    },
+    {
+      "providerId": "3vw0yx2ob4wb4me0",
+      "slug": "olivia-bricker",
+      "name": "Olivia Bricker",
+      "why": "Boston, postseason; her record names no id at all"
+    },
+    {
+      "providerId": "gwnsxjnoq1owclex",
+      "slug": "paloma-benach",
+      "name": "Paloma Benach",
+      "why": "Boston, postseason; her record names no id at all"
+    },
+    {
+      "providerId": "ow19tkcctx9fd643",
+      "slug": "paloma-benach",
+      "name": "Paloma Benach",
+      "why": "Boston, regular season; her record names no id at all"
+    },
+    {
+      "providerId": "amwr4e8td49jgh3p",
+      "slug": "peyton-coria",
+      "name": "Peyton Coria",
+      "why": "San Francisco, postseason; her record names no id at all"
+    },
+    {
+      "providerId": "vjeeaoxap16nadnw",
+      "slug": "peyton-coria",
+      "name": "Peyton Coria",
+      "why": "San Francisco, regular season; her record names no id at all"
+    },
+    {
+      "providerId": "8tfu5byonj3e87al",
+      "statsPlayerId": "0bmjr7fj9cu71yvt",
+      "name": "Raine Padgham",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "v5qn1kocg826lof9",
+      "statsPlayerId": "n4n9isveqnhvmxn1",
+      "name": "Rakyung Kim",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "dyzyy1v7l05oun0m",
+      "statsPlayerId": "hapmlnm53nvru5v7",
+      "name": "Rosi del Castillo",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "et7vzle5g6jn2p7t",
+      "statsPlayerId": "0unpm1ekzapebqws",
+      "name": "Samantha Gutierrez",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "223tiixuh4g4wju2",
+      "statsPlayerId": "r3alfpx10dzb94lc",
+      "name": "Samaria Benítez",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "byciyfe63oi3wjld",
+      "statsPlayerId": "g3rfk5r0u3tsd9g5",
+      "name": "Sarah Edwards",
+      "why": "Los Angeles, postseason"
+    },
+    {
+      "providerId": "cevr626761qn0fae",
+      "statsPlayerId": "k89g6dvpn3fh4hoc",
+      "name": "Skylar Kaplan",
+      "why": "San Francisco, postseason"
+    },
+    {
+      "providerId": "y920acalpn22r200",
+      "statsPlayerId": "lehztczt9t20uuv8",
+      "name": "Suzu Narasaki",
+      "why": "New York, regular season, after her move from Los Angeles"
+    },
+    {
+      "providerId": "7kzyrbse7dsdz9eq",
+      "statsPlayerId": "lehztczt9t20uuv8",
+      "name": "Suzu Narasaki",
+      "why": "New York, postseason"
+    },
+    {
+      "providerId": "8yyb2d3x6rdqdbl2",
+      "statsPlayerId": "zecbi9a2l7s9d1ix",
+      "name": "Suzuka Yamamoto",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "1yjdk3qlqwtfznkp",
+      "statsPlayerId": "ceq498y9px8462u1",
+      "name": "Ticara Geldenhuis",
+      "why": "Boston, postseason"
+    },
+    {
+      "providerId": "fb54cn685esocvf0",
+      "statsPlayerId": "qpz463w9p8a43hmp",
+      "name": "Val Perez",
+      "why": "New York, postseason"
+    }
+  ]
+}

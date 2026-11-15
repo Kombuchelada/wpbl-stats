@@ -24,6 +24,18 @@ internal static partial class Acf
             ? acf
             : default;
 
+    /// <summary>
+    /// Whether a record's ACF fields arrived in the formatted shape every reader here
+    /// expects — each one a <c>{value, …}</c> object. Since 2026-11-12 the league has served
+    /// them as bare scalars instead (docs/api-recon.md caveat 54), which <see cref="Field"/>
+    /// reads as empty, field by field, with no error: a record in that shape is not a record
+    /// whose fields are all blank, and must not be applied as one.
+    /// </summary>
+    public static bool IsFormatted(JsonElement acf) =>
+        acf.ValueKind == JsonValueKind.Object &&
+        acf.EnumerateObject().Any() &&
+        acf.EnumerateObject().All(field => field.Value.ValueKind == JsonValueKind.Object);
+
     /// <summary>An ACF field's clean scalar value, as text. Absent fields read as empty.</summary>
     public static string Field(JsonElement acf, string name) =>
         acf.ValueKind == JsonValueKind.Object && acf.TryGetProperty(name, out var field)

@@ -840,7 +840,9 @@ observation is the durable part and the response is in the ADR.
     (see below) — prefer them over the feed for display names, and keep the feed's bytes
     in the archive and the database as always. Done: `Display.PlayerLabel` renders
     `Player.LeagueName` when the directory has a record, and falls back to the curated
-    `PlayerNameCorrections` when it does not.
+    `PlayerNameCorrections` when it does not. "Has a record" includes every other id the
+    feed minted for the same woman, through the alias table of caveat 53 — before it,
+    the record reached one id of hers and the misspellings lived on in the rest.
 18. **The league's `birthdate` field holds two formats.** The same ACF field is stored as
     `19970730` for some players and `2003-01-16` for others — both in `value`, both in
     `value_formatted`, no marker distinguishing them. `simple_value_formatted` renders the
@@ -1652,6 +1654,56 @@ observation is the durable part and the response is in the ADR.
     holds every byte of them regardless, and this entry is what makes them findable when
     somebody has reason to look. The related open question below, whether `game_type` values
     other than `regular` ever appear, is the same question asked of all four.
+53. **The provider mints a new player id when a player changes team, and again for the
+    postseason — and the league's directory names only one of them.** Found by the
+    2026-11-15 name audit (issue #226). From the first postseason game (Series A, from
+    2026-09-09) every club plays under a new team id — `07xl5m9s98ckxth4` New York,
+    `e1u35z4hgkmddl84` Los Angeles, `rknw1oz8pl20apx4` Boston, `r622khgeymi55fwo`
+    San Francisco — and every player on it under a new player id. A mid-season move does
+    the same: Diana Ibarra is `moizfkn9dtrm4vno` for New York, `27svefz41ds4k58k` for
+    Los Angeles from 2026-08-22, and `codwzeph1tx75yns` for Los Angeles in the postseason;
+    Suzu Narasaki the same in the other direction. No two ids of one woman ever share a
+    game. The `wpbl_player` directory's `stats_player_id` names one id per woman, so 66 of
+    the 131 ids with games had no record: they rendered the feed's spelling (seven of them
+    wrongly — "Emi Saki", "Isabella Villareal", "Suzu Naraski", and the accents of
+    Andréanne Leblanc, Ela Day-Bédard, Maïka Dumais and Samaria Benítez) and none of the
+    portrait, bio or profile link. Four signed women — Olivia Bricker, Addisyn Baird,
+    Paloma Benach, Peyton Coria — have no `stats_player_id` at all, and so none of their
+    ids had a record. The feed is not self-consistent about these ids either: the same
+    postseason id is "Emi Saki" in some snapshots and "Emi Saiki" in others, and
+    `kfli26dz84mtz2rh` is mostly "Catherine O'Sullivan" for a woman the league and the
+    feed's own regular-season id call Claire.
+
+    **Handled by a hand-curated alias table**, `src/WpblStats.Core/Curation/player-id-aliases.json`:
+    each extra id names the directory record of the woman it belongs to — by the record's
+    `stats_player_id`, or by its slug for the four with none — and
+    `PlayerDirectoryIngestor` applies the record to every id of hers. A record that names
+    an id itself still wins over an alias for it. Nothing matches on names at runtime;
+    `scripts/player-id-audit.sh` lists every id with games that neither a record nor an
+    alias reaches, with the feed's names and the closest directory candidates, and exits
+    nonzero while there is one — run it after a new season, a trade, or a new postseason,
+    and add what it finds by hand. Each woman's ids are still separate players with
+    separate pages and stat lines; merging them is issue #227, and it groups on this
+    table (`PlayerIdAliases.DirectoryKeyFor`).
+54. **Since 2026-11-12 the league's WordPress serves ACF fields unformatted.** Every
+    capture of all four collections up to `20261111T030923Z` carries each ACF field as
+    `{value, value_formatted, simple_value_formatted, field}`; every one from
+    `20261112T030931Z` on carries the bare value — `"first_name": "Paloma"`,
+    `"stats_player_id": ""`, and `"headshot": 8032`, the attachment id with no URL
+    anywhere in the record (caveat 35's `<img>` is gone). Nothing errors: `Acf.Field` reads
+    `value` off an object, finds a string, and returns empty for every field of every
+    record. For the player directory that meant every record read as having no stats id,
+    so ingest updated nobody and the database kept the last formatted snapshot's
+    biographies; with records kept by slug for the alias table (caveat 53), it would
+    instead have applied blanks over them. `Acf.IsFormatted` now makes the directory count
+    such a record as unreadable — the ingest log's `unreadable` figure is the signal — so
+    the last formatted capture stays what the site shows, portraits included.
+    **The other three collections are not guarded.** `wpbl_team` and `wpbl_game` key on
+    an ACF id (`stats_team_id`, `stats_game_id`) that now reads empty, so they match
+    nothing; `wpbl_venue` keys on the post id and so still upserts, writing empty
+    address, city, state, capacity and map link over what was there. Recovering the
+    portraits needs either `?acf_format=standard` on the capture's request, if the site
+    honours it, or a second request per headshot to `/wp-json/wp/v2/media/<id>`.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
@@ -1698,7 +1750,9 @@ Coverage, of all 130 records / of the 60 with `player_status: signed`:
 | `height`, `weight_lb`, `school`, `scouting_report` | **0** | **0** |
 
 The 70 records without a `stats_player_id` are drafted-but-unsigned, undrafted, and
-`drafted_not_signed` players — outside our universe. Every rostered player has both an
+`drafted_not_signed` players — outside our universe. (Not all of them, it turned out: four
+signed women's records never got one, and an id names only one of a woman's ids anyway —
+caveat 53. The alias table reaches those records by slug.) Every rostered player has both an
 id and a portrait; **bios are the only real gap, and it is upstream** — half the signed
 roster has no bio written, which no amount of care on our side fixes. `height`,
 `weight_lb`, `school` and `scouting_report` are declared ACF fields that are empty for

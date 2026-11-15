@@ -65,8 +65,17 @@ public class IngestedSnapshot
     /// entry (caveat 2). The replay makes every phase on every row the classifier's own
     /// reading of the bytes the row came from.
     /// </para>
+    /// <para>
+    /// 9 — the player id alias table (<see cref="Curation.PlayerIdAliases"/>, issue #226),
+    /// which the directory ingest applies to every id of a woman the league's record does
+    /// not name. Version 7's cadence argument, with the cadence gone: the directory is still
+    /// captured daily, but since 2026-11-12 it arrives in a shape the ingest reads nothing
+    /// from (docs/api-recon.md caveat 54), so no new snapshot will ever carry the aliases
+    /// to the database. The replay re-reads the formatted snapshots already in the Archive
+    /// through the new code, and the last of them leaves every aliased id with her record.
+    /// </para>
     /// </remarks>
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
 
     public int Id { get; set; }
 

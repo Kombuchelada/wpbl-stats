@@ -399,11 +399,12 @@ public sealed class ArchiveIngestJob(
                 scope.ServiceProvider.GetRequiredService<ILogger<PlayerDirectoryIngestor>>())
             .IngestAsync(payload, cancellationToken);
 
-        // The two skip counts differ and both matter: records with no Presto id are the
+        // The counts differ and all matter: records with no Presto id are mostly the
         // league's own unsigned players, records with one we don't know are players no
-        // game has produced yet.
+        // game has produced yet, and unreadable ones are a directory that changed shape
+        // (docs/api-recon.md caveat 54) — a whole page of those updates nobody.
         return $"{matched} players updated, {unmatched} unmatched, " +
-               $"{payload.SkippedWithoutStatsId} without a stats id";
+               $"{payload.WithoutStatsId} without a stats id, {payload.Unreadable} unreadable";
     }
 
     private async Task<string> IngestLeagueVenueSnapshotAsync(string key, CancellationToken cancellationToken)
