@@ -19,8 +19,8 @@ namespace WpblStats.Core.Curation;
 /// the one note it ever held said Peyton Coria's relief innings were absent from the
 /// play-by-play, and #89 found them under the wrong pitcher's name and reconciled the game.
 ///
-/// Since ADR-0011 this is also load-bearing for the release gate: <c>reconcile-archive</c>
-/// blocks a deploy on a disagreement attributed to <see cref="Attribution.ThisSite"/> and
+/// Since ADR-0011 this is also load-bearing for the release gate: the archive gate
+/// (<c>scripts/check.sh</c>, which <c>scripts/ship.sh</c> requires, ADR-0013) blocks a deploy on a disagreement attributed to <see cref="Attribution.ThisSite"/> and
 /// on nothing else. That is why the prose and the attribution come out of one list rather
 /// than two — a fragment the gate knows and the reader's sentence does not, or the reverse,
 /// would let a game be blamed on the feed at <c>/quarantine</c> while blocking main as ours,

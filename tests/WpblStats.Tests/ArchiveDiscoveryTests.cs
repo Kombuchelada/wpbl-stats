@@ -69,8 +69,8 @@ public sealed class ArchiveDiscoveryTests
     [Fact]
     public void AnArchiveNamedButAbsent_IsAnError_NotSilentlyFewerGames()
     {
-        // The one failure worth being loud about. A CI job exists to run this suite over
-        // every archived game; an unmounted disk or a moved path would otherwise leave it
+        // The one failure worth being loud about. The archive gate (scripts/check.sh) runs
+        // this suite over every archived game; an unmounted disk or a moved path would otherwise leave it
         // running the same handful of fixtures and reporting green.
         var root = Directory.CreateTempSubdirectory("wpbl-discovery-").FullName;
         var missing = Path.Combine(root, "not-here");

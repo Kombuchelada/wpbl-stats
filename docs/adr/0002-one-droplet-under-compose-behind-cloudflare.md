@@ -7,6 +7,10 @@ the zone is active, the Origin CA certificate is issued and installed, and the t
 below is what actually serves `wpblstats.com`. The decision is unchanged; the passages
 written in anticipation of cutover are marked where they have become history.
 
+**Amended 2026-11-15 by [ADR-0013](0013-ci-is-local.md)**: deploys are no longer
+CI-driven and there is no registry. See the note at the end; the text above it is left as
+it was decided.
+
 ## Context
 
 The site ran only on the developer's machine. The WPBL's inaugural season was underway and
@@ -162,3 +166,23 @@ never been run is a hypothesis.
 earlier caution against a confusingly-official name. Mitigations are the site principles
 that already exist: a prominent unofficial disclaimer, no league marks, and no ad-farm
 behavior. `docs/PLAN.md` carries the override so the docs and the deployment agree.
+
+## Amended by ADR-0013 — 2026-11-15: the deploy path left GitHub
+
+"Deploys are CI-driven" above, and "CI secrets live in GitHub Actions" under *A secrets
+manager*, describe the arrangement from 2026-08-05 to 2026-11-15 and no longer hold.
+Nothing runs on GitHub now ([ADR-0013](0013-ci-is-local.md)): `scripts/check.sh` runs the
+suite and the archive gate on Homelab and posts the verdict as a commit status, and
+`scripts/ship.sh` builds the image there from a commit on `main` that has a green verdict,
+loads it onto the droplet with `docker save | ssh docker load`, and runs `deploy/deploy.sh
+<sha>` as `deploy`. GHCR, the ephemeral `tag:ci` tailnet key, and the Actions secrets are
+gone with it, so there is now no CI secret anywhere and still no registry credential on the
+box.
+
+What this ADR decided about deploys survives the move unchanged: a deploy names a
+**commit**, not an image tag, so the image and the stack file stay halves of one deploy,
+and rollback is the same command with an older commit. Capture is still outside the web
+deploy and still installed by hand between games (`scripts/ship.sh --capture`). And
+"infrastructure is validated operationally, not by tests" now covers less: the gate's
+scripts are tested at the script boundary (`LocalCheckTests`, `ShipScriptTests`,
+`MergeScriptTests`).

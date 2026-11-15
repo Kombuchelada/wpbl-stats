@@ -48,8 +48,9 @@ contract that the last line is `DONE #<issue> <pr-url>`, `NO WORK AVAILABLE` or
 ## What it produces
 
 One branch, `auto/overnight-<date>`, with one commit per unit and a single PR over
-it that each unit appends to. Nothing merges to `main` and nothing deploys: CI runs
-on every push, but production is not changed by a process nobody is watching.
+it that each unit appends to. Nothing merges to `main` and nothing deploys: units run
+the tests themselves, the gate (`scripts/check.sh`) runs when you merge the PR with
+`scripts/merge.sh`, and production is not changed by a process nobody is watching.
 
 Review it as one thing in the morning. Expect to hand-resolve where two units
 touched adjacent code — they run serially and read each other's history, but a
@@ -93,6 +94,6 @@ same unit without spending a failure.
   checkout is a *tracked* symlink `clean` will not touch. The rule stands anyway,
   because `clean`'s blast radius is every untracked file in a checkout a human
   works in, and the next irreplaceable one will not announce itself either.
-- Never let a brief tell a unit to wait for CI, or to start something in the
+- Never let a brief tell a unit to wait for anything, or to start something in the
   background and end its turn — a headless run exits the moment it stops producing
   output, which kills the session with the work uncommitted.
