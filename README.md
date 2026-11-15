@@ -60,6 +60,8 @@ Tests spin up real Postgres via Testcontainers and ingest real archived payloads
 dotnet test
 ```
 
+Before opening a PR, run [`scripts/check.sh`](scripts/check.sh) instead: the same suite, plus the archive gate where the mirror is, with the verdict posted on the commit (§ Deploying).
+
 ## Stack
 
 - ASP.NET Core (.NET 10) + Blazor Web App — static SSR for reference pages, interactive Server rendering for live game pages
@@ -104,11 +106,13 @@ Things worth knowing before you touch it:
 
 ## Deploying
 
-A push to `main` runs the tests, builds the web and capture images, pushes them to GHCR, and deploys web onto the droplet over the tailnet — no human step ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`deploy/README.md`](deploy/README.md)). A hosted runner joins the tailnet as an ephemeral tagged node and authenticates to the box as the `deploy` user, so GitHub holds no credential that reaches the droplet outside a workflow run, and the box holds no credential that reaches GitHub's registry outside a deploy.
+Nothing runs on GitHub ([ADR-0013](docs/adr/0013-ci-is-local-and-github-only-records-the-verdict.md)). Branch protection needs a paid plan this private repo does not have, so the gate is three local scripts and a hook, run on Homelab, where the Archive mirror and the cached test images are:
 
-Tests run on a self-hosted runner on Homelab when it is up, and on a GitHub-hosted one when it is not — decided per push by a probe job, because a job that names an offline runner queues forever rather than rerouting. Homelab earns the preference by holding the whole Archive on disk, which lets the reconciliation suite re-derive every archived game instead of the committed fixtures. A weekly scheduled run stays on two hosted cores, which is the size of machine that finds the concurrency bugs a 32-core box hides.
+- **[`scripts/check.sh`](scripts/check.sh)** runs the full suite on a clean checkout's HEAD and then the archive gate — the reconciliation suite re-deriving every archived game rather than the committed fixtures — and posts the verdict to GitHub as a `local/check` commit status, e.g. `homelab · 990 tests · archive gate 259`. `--few-cores` runs the suite on two cores, the size of machine that finds the concurrency bugs a 32-core box hides.
+- **[`scripts/merge.sh`](scripts/merge.sh) `<pr>...`** merges PRs onto `main` in order, running `check.sh` on each merge commit. A tracked `pre-push` hook ([`.githooks/pre-push`](.githooks/pre-push), turned on once per clone by [`scripts/setup-hooks.sh`](scripts/setup-hooks.sh)) refuses a push to `main` without a green `local/check`. `gh pr merge` and `git push --no-verify` bypass both, by design of what GitHub allows here, so don't.
+- **[`scripts/ship.sh`](scripts/ship.sh) `[<sha>]`** is the only path to production. It refuses a commit that is not on `origin/main` or whose `local/check` is not green with the archive gate, then builds the web image from that commit, sends it to the droplet with `docker save | ssh docker load`, and runs `deploy/deploy.sh <sha>` there as the `deploy` user. No registry is involved and no registry credential exists anywhere ([`deploy/README.md`](deploy/README.md)).
 
-Capture is built and published but never deployed automatically: restarting it drops websocket frames that exist nowhere else ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so it is installed by hand, as root, at an hour with no game on — `gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <commit-sha>'`, in a compose project a web deploy cannot reach ([`deploy/README.md`](deploy/README.md)). A rollback is re-running the last good deploy from the Actions UI, or `deploy/deploy.sh <previous-commit-sha>` on the box.
+A merge is not a deploy: production moves when someone runs `ship.sh`. Capture is never shipped with web: restarting it drops websocket frames that exist nowhere else ([ADR-0003](docs/adr/0003-capture-ingest-boundary-and-a-canonical-bucket.md)), so it goes out by hand at an hour with no game on — `./scripts/ship.sh --capture [<sha>]`, which runs `deploy/capture.sh` as root, in a compose project a web deploy cannot reach. A rollback is `./scripts/ship.sh <previous-commit-sha>`, or `deploy/deploy.sh <previous-commit-sha>` on the box while that image is still in its cache.
 
 ## The Archive's second copy
 

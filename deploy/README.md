@@ -11,8 +11,8 @@ what follows is the procedure.
 | `Caddyfile` | TLS termination with the Origin CA certificate, and the reverse proxy to web. |
 | `wpbl.env.example` | Template for `/etc/wpbl/wpbl.env` — the box's secrets, filled in by hand. |
 | `backup.env.example` | Template for `/etc/wpbl/backup.env` — the nightly dump's read-write Spaces key, root-only. |
-| `deploy.sh` | One commit onto the box: checkout, pull, up, reload, health. What CI runs, and what you run by hand. |
-| `docker-compose.capture.yml` | Capture, alone, in a compose project of its own. Never deployed by CI. |
+| `deploy.sh` | One commit onto the box: checkout, load from cache, up, reload, health. What `scripts/ship.sh` runs, and what you run by hand. |
+| `docker-compose.capture.yml` | Capture, alone, in a compose project of its own. Never shipped with web. |
 | `capture.env.example` | Template for `/etc/wpbl/capture.env` — capture's read-write Spaces key and its dead-man's-switch URL, root-only. |
 | `capture.sh` | One commit's capture onto the box, by hand, as root, at an hour with no game on. |
 | `reconciliation.env.example` | Template for `/etc/wpbl/reconciliation.env` — the nightly reconciliation sweep's switch URL and window, root-only. |
@@ -23,9 +23,8 @@ what follows is the procedure.
 Admin access is Tailscale SSH; there is no public port 22. The droplet's machine name is
 `wpbl-stats`, but **it answers to `wpbl-stats-1`** — an earlier, since-deleted node holds
 the unsuffixed DNS name, and Tailscale does not hand a name back. So `ssh
-deploy@wpbl-stats` does not resolve and `ssh deploy@wpbl-stats-1` does. CI sidesteps this
-by looking the droplet up in the tailnet peer list, which carries the machine name and
-never touches a resolver.
+deploy@wpbl-stats` does not resolve and `ssh deploy@wpbl-stats-1` does, which is the name
+`scripts/ship.sh` uses (`WPBL_SHIP_HOST` overrides it).
 
 ## Once, per box
 
@@ -77,11 +76,12 @@ install -d -m 2750 -o root -g wpbl /var/log/wpbl/caddy
 Replacing the droplet means the old key is dead weight: `gh repo deploy-key list` and
 `gh repo deploy-key delete <id>` retire it.
 
-**The checkout survives CI (#42), and so the deploy key does.** Once images come from
-GHCR the box no longer builds, but it still needs `deploy/docker-compose.prod.yml`, the
-`Caddyfile`, and `deploy.sh` from *the commit the image was built from* — and the
-alternative, shipping those three files down the deploy connection, would mean CI writes
-files onto the box and the box's stack has no single reviewable source. A read-only key
+**The checkout survives (#42), and so the deploy key does.** The box never builds — the
+image arrives already built (§ "Every deploy") — but it still needs
+`deploy/docker-compose.prod.yml`, the `Caddyfile`, and `deploy.sh` from *the commit the
+image was built from* — and the alternative, shipping those three files down the deploy
+connection, would mean the deployer writes files onto the box and the box's stack has no
+single reviewable source. A read-only key
 that can fetch one private repository is a smaller thing to hold than that. The deploy
 key moved to `/home/deploy/.ssh` with the `deploy` user; root no longer carries a GitHub
 identity.
@@ -150,10 +150,22 @@ openssl pkey  -in /etc/wpbl/tls/origin.key -pubout | openssl sha256   # same dig
 
 ## Every deploy
 
-Nobody types anything. A push to `main` runs the tests, and if they pass, builds both
-images, pushes them to GHCR, and deploys web onto the droplet
-([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). Watch one with
-`gh run watch`.
+A deploy is one command, run on Homelab from a clean checkout:
+
+```sh
+./scripts/ship.sh            # origin/main, after a fetch
+./scripts/ship.sh <sha>      # any commit on origin/main
+```
+
+Nothing deploys on its own. A merge to `main` is not a deploy; `ship.sh` is
+([ADR-0013](../docs/adr/0013-ci-is-local-and-github-only-records-the-verdict.md) — until 2026-11 a GitHub Actions workflow did
+this on every push, and the reasons it stopped are there). It refuses, before Docker or SSH
+is touched, unless the commit is on `origin/main` and has a green `local/check` commit
+status that ran the archive gate — the status [`scripts/check.sh`](../scripts/check.sh)
+posts (§ "The gate", below). Then it builds the web image from that exact commit in a
+throwaway worktree, sends it to the droplet with `docker save | gzip | ssh deploy@wpbl-stats-1
+'gunzip | docker load'`, and runs `deploy.sh <sha>` there over `ssh -n` with nothing on
+stdin.
 
 What actually happens on the box is [`deploy.sh`](deploy.sh), and it takes a **commit**,
 not an image:
@@ -162,28 +174,30 @@ not an image:
 /opt/wpbl-stats/deploy/deploy.sh <commit-sha>
 ```
 
-One argument names both halves of a deploy — the image CI built from that commit
-(`ghcr.io/kombuchelada/wpbl-stats/web:sha-<commit>`) and the stack file and `Caddyfile`
-from the same commit. They cannot drift apart, and a rollback is the same one command
-with an older commit. In order it checks the commit out (discarding anything edited on
-the box), pulls, brings the stack up, reloads Caddy if the `Caddyfile` changed, and waits
-for web's healthcheck to pass before reporting success.
+One argument names both halves of a deploy — the image built from that commit
+(`ghcr.io/kombuchelada/wpbl-stats/web:sha-<commit>`, a local tag only: the name keeps its
+registry shape because that is what the box looks it up by, and nothing is pushed or
+pulled) and the stack file and `Caddyfile` from the same commit. They cannot drift apart,
+and a rollback is the same one command with an older commit. In order it checks the commit
+out (discarding anything edited on the box), tries a pull and, with no token and no login,
+falls back to the image `ship.sh` just loaded, brings the stack up, reloads Caddy if the
+`Caddyfile` changed, and waits for web's healthcheck to pass before reporting success.
 
 Four things it deliberately does not do:
 
 - **It never passes `--remove-orphans`.** Capture is outside this stack file precisely so
   that a web deploy cannot touch it (ADR-0003); that flag is the one that would reach out
   and stop it mid-game.
-- **It never builds.** The image is the one that passed CI. A build on the box would
-  overwrite that tag with something that did not.
+- **It never builds.** The image is the one built from the commit that passed the gate. A
+  build on the box would overwrite that tag with something that did not.
 - **It never pulls `caddy`.** `caddy:2-alpine` is a moving tag, so pulling it on every
   deploy would make a routine web deploy a coin-flip upgrade of the box's TLS terminator.
   Caddy moves when someone decides it moves. Its *config* is another matter: a changed
   `Caddyfile` is reloaded, which is zero-downtime and validates first, so a broken one
   fails the deploy instead of taking the site's only door off its hinges.
-- **It never runs twice at once.** It takes a `flock`, so a hand-run deploy during a CI
-  one is refused rather than interleaved — two `compose up`s racing each other's health
-  wait can leave the box on the older image with both reporting success.
+- **It never runs twice at once.** It takes a `flock`, so a second deploy started while
+  one is running is refused rather than interleaved — two `compose up`s racing each
+  other's health wait can leave the box on the older image with both reporting success.
 
 `WPBL_WEB_IMAGE` in `/etc/wpbl/wpbl.env` has no effect on a deploy, and the script says so
 when it finds one: the environment beats `--env-file` for `${...}` substitution, so the
@@ -201,200 +215,132 @@ password and connection string disagree.
 
 Two actions exist and both are single ones. Prefer the first:
 
-1. **Re-run the last good deploy from the Actions UI.** It replays that commit — same
-   image tag, same stack file — with a fresh tailnet node and a fresh registry token.
-2. **From your own machine**, if Actions is unavailable:
+1. **Ship the last good commit again**: `./scripts/ship.sh <previous-commit-sha>`. It
+   rebuilds that commit's image and replays it. The gate applies to a rollback too, so the
+   commit needs a green `local/check` that ran the archive gate; every commit shipped since
+   ADR-0013 has one, and an older commit gets one from `./scripts/check.sh` run on it, on
+   Homelab.
+2. **On the box, from the cache**, when the image is still there — the faster path, and
+   the one that needs nothing but SSH:
    ```sh
    ssh -n deploy@wpbl-stats-1 /opt/wpbl-stats/deploy/deploy.sh <previous-commit-sha>
    ```
    `-n` because without it ssh hands your terminal to the script as the stdin it reads a
-   registry token from. With no token this works only while that image is still in the
-   box's local cache — and the deploy script itself now bounds that: each deploy sweeps
-   all but the image it deployed and the two newest others, so a token-less rollback
-   reaches back two deploys. Further than that, the script says so and tells you the
-   break-glass login below.
+   registry token from. Each deploy sweeps all but the image it deployed and the two newest
+   others, so this reaches back two deploys. Further than that, the script says the image
+   is not in the cache; use the first path.
 
-Both paths only reach back as far as the first commit CI deployed. Older than that there
-is no published image to pull and no `deploy.sh` in the checkout to run — recovering to
-one of those is building it by hand, not a rollback.
+Either way, only commits that have `deploy/deploy.sh` in them can be deployed — the box
+runs the script from the checkout it moves to. That is every commit since #42.
 
-### Which machine a run lands on
+### The gate
 
-Every push starts with a `pick` job on a hosted runner that asks GitHub whether Homelab's
-self-hosted runner is online, and every later job takes its `runs-on` from the answer
-(issue #51). Homelab is preferred for two reasons and neither is money — this repo's
-Actions minutes run at a few percent of the free allowance:
-
-- **The reconciliation suite can see the whole archive.** Homelab holds the nightly mirror
-  of the bucket on local disk, so a `reconcile-archive` job re-derives the last snapshot of
-  every archived game rather than the handful of committed fixtures (#18) — last, because a
-  final boxscore settles in stages over the following minutes and the snapshots inside that
-  window carry provider errors already withdrawn (api-recon caveat 30). It exists only on runs that
-  landed there, and it is pointed at the archive by `WPBL_ARCHIVE_DIR`. An archive named
-  and then not found **fails that job** rather than quietly falling back to the fixtures.
-- **Speed**, from warm NuGet and Docker caches and 32 cores.
-
-The probe exists because GitHub has none of this natively. `runs-on` is static, and a job
-naming an offline self-hosted runner **queues indefinitely** rather than rerouting — no
-failure, no annotation, no `timeout-minutes`, because queue time is not run time. So the
-choice is made first, on iron that is always there, and every way the probe can fail lands
-on `ubuntu-latest`. `CiPolicyTests` asserts that, and asserts no job names the runner
-inline.
-
-Two things the arrangement does not buy, and one it costs:
-
-- **It is not outage insurance.** Webhooks, run creation, scheduling and token minting are
-  GitHub's regardless of whose iron executes the job; during the 2026-08-06 Actions outage
-  a Homelab runner would have idled while nothing was dispatched. The outage path is still
-  the by-hand deploy above.
-- **It does not cover few-core races.** The harness race fixed in d2235dd passed on
-  Homelab's 32 cores every time for a day and failed on a two-core hosted runner
-  immediately. That coverage moved to a run on `ubuntu-latest`
-  ([`canary.yml`](../.github/workflows/canary.yml)), which doubles as the check that the
-  hosted fallback still works. It is manual-only (`gh workflow run canary.yml`): the repo is
-  private, so nothing runs on a timer, and nothing covers either thing unless someone
-  starts it.
-- **The probe can be right and then wrong.** Homelab can pass the probe and go offline
-  before the job is picked up, and the run then queues. It is a manual cancel, not a
-  silent one — the run sits visibly in the Actions list — and it is rare enough that a
-  watchdog job costs more than it saves. The exception is the deploy, where the window
-  would be minutes wide and the failure quiet: `publish` takes that long, and by the end
-  of it the images are pushed, so a deploy queued against a runner that has gone away
-  means the registry says the commit shipped while the droplet still serves the old one.
-  So the deploy asks again — a second `repick` job immediately before it, for another
-  fifteen seconds.
-
-`publish` stays hosted whoever ran the tests: its build cache is GitHub's either way, so
-Homelab wins nothing on the build and pays for the push — a fresh image layer to GHCR over
-a domestic upstream link is minutes where a datacentre runner takes seconds.
-
-**There are two runner services on the box, not one.** A runner executes one job at a
-time, so with a single listener `test` and `reconcile-archive` — which need nothing from
-each other — ran back to back: ~26s of a ~218s run, measured on run 31636823599 (#91).
-Two listeners let them overlap. They are `homelab` and `homelab-2`, in
-`/opt/actions-runner` and `/opt/actions-runner-2`, carrying **the same label** on purpose:
-the probe asks whether any online runner has `homelab` and then sends jobs to that label,
-so a second one adds capacity only by being indistinguishable from the first. They share
-the Docker daemon, which is what Testcontainers uses — random host ports, per-run
-container names, the same arrangement as two suites running on one developer's machine —
-and they share `$HOME`, and therefore the NuGet cache, because both services run as the
-same user. Each keeps its own work directory and tool cache, so each downloads the .NET
-SDK once.
-
-**Installing, replacing or removing the runners** is [`scripts/homelab-runner.sh`](../scripts/homelab-runner.sh),
-run on Homelab as yourself (it elevates where it must, and needs your `gh` login for the
-registration token):
+[`scripts/check.sh`](../scripts/check.sh) runs on a clean checkout's HEAD — refusing a dirty
+tree, so the verdict belongs to a commit — and posts that verdict to GitHub as a **commit
+status** under the context `local/check`. Statuses are free on a private repository and
+show on the PR page, so a PR still carries a check; it just comes from a local run:
 
 ```sh
-./scripts/homelab-runner.sh install    # first time, and to upgrade
-./scripts/homelab-runner.sh status     # what systemd and GitHub each think
-./scripts/homelab-runner.sh remove     # deregister and delete everything
-
-WPBL_RUNNER_COUNT=3 ./scripts/homelab-runner.sh install   # more of them
-WPBL_RUNNER_COUNT=1 ./scripts/homelab-runner.sh install   # back to one
+./scripts/check.sh                 # the gate
+./scripts/check.sh --few-cores     # the suite on two cores, under local/few-cores
 ```
 
-`WPBL_RUNNER_COUNT` defaults to 2, and an install is how it changes in either direction —
-lowering it takes the extra instances down, registration and unit and directory, rather
-than leaving a listener nothing maintains. Instance 1 keeps the plain `homelab` name and
-the original directory, so an install over the older single-runner arrangement upgrades it
-in place.
+It runs the full suite on the committed fixtures, then — where the archive mirror is on
+disk, which is Homelab (`$WPBL_DATA_ROOT/backups/wpbl-archive/archive`, or `WPBL_ARCHIVE_DIR`) —
+the **archive gate**: ReconciliationTests re-deriving the last snapshot of every archived
+game (#18) rather than the handful of committed fixtures — last, because a final boxscore
+settles in stages over the following minutes and the snapshots inside that window carry
+provider errors already withdrawn (api-recon caveat 30). Its description says what ran:
+`homelab · 990 tests · archive gate 259`, or `… · archive gate skipped` on a machine
+without the mirror. A green that skipped the gate can merge but cannot ship. An archive
+named by `WPBL_ARCHIVE_DIR` and then not found **fails the run** rather than quietly
+falling back to the fixtures, and a run that counted zero tests fails too: `dotnet test`
+exits 0 when a filter matches nothing, so a renamed ReconciliationTests would otherwise
+turn the gate into a green that checked nothing.
 
-They run as a dedicated `github-runner` user in the `docker` group, with no sudo and no
-`CPUQuota`. Not your own account: that home is an encrypted mount that only exists while
-you are logged in, and a service living there would die at logout and take CI with it. The
-`docker` group is root on that box by another name — which is the honest cost of running a
-CI runner at home, and the reason the runner is a user of its own with nothing else on it.
+`--few-cores` is the old hosted canary, brought home. The harness race fixed in d2235dd
+passed on Homelab's 32 cores every time for a day and failed on a two-core runner
+immediately; this pins the suite to two cores with `taskset` and posts under
+`local/few-cores`, never `local/check`, so its green can never stand in for the gate's.
+Nothing runs it on a timer.
 
-Removing them needs no coordination with anything: the next push probes, gets no runner,
-and goes hosted.
+**`check.sh` passes only where the pinned MinIO image is already cached** (#241): Docker
+Hub no longer serves `minio/minio:RELEASE.2025-09-07T16-13-09Z`, and Homelab has it. That
+is a known fragility, not a feature.
 
-### What CI needs, once
+Three things put that verdict in the way of `main` and production:
 
-- **An Actions secret `RUNNER_PROBE_TOKEN`** — a fine-grained PAT on this repository with
-  **Administration: Read** and nothing else. The workflow's own `GITHUB_TOKEN` cannot list
-  runners at any permission setting, so without this the probe fails and every run goes
-  hosted, which is the safe direction but not the intended one.
-  [`scripts/runner-probe-token.sh`](../scripts/runner-probe-token.sh) walks the whole
-  thing — it opens the right page, says which permission to set, and checks the token
-  against the exact query the probe runs *before* storing it, because a token with the
-  wrong permission does not fail loudly: it fails into the hosted fallback, which looks
-  identical to a runner that happens to be off.
+- **`.githooks/pre-push`** refuses a push to `refs/heads/main` unless the pushed commit has
+  a green `local/check` — one that ran the archive gate, when pushed from a machine that
+  has the mirror. Other refs pass untouched. Turn it on once per clone with
+  `./scripts/setup-hooks.sh`.
+- **`scripts/merge.sh <pr>...`** is the way onto `main`: it merges each PR in order in a
+  temporary worktree (stack-aware, with GitHub's own merge-commit message), runs
+  `check.sh` on each merge commit, retargets stacked PRs, and pushes through the hook.
+  GitHub marks each PR merged when its commits land. `--dry-run` does everything but the
+  retarget and the push.
+- **`scripts/ship.sh`**, above, reads the status itself.
+
+What none of this can stop: **`gh pr merge`** and the PR page's merge button merge on
+GitHub, where no local hook runs, and **`git push --no-verify`** skips the hook. Branch
+protection would close both and is `403 Upgrade to GitHub Pro` on this repository, so
+enforcement is convention plus the hook. `ship.sh` checking the status on its own is what
+keeps a commit that reached `main` around the gate from reaching production.
+
+### Left over from GitHub CI
+
+Nothing in the repository uses any of these any more. Each is safe to remove, and removing
+it is a step outside the repo:
+
+- **The self-hosted runners on Homelab** (`homelab`, `homelab-2`: services
+  `actions.runner.Kombuchelada-wpbl-stats.homelab{,-2}.service` under
+  `/opt/actions-runner{,-2}`, run by a `github-runner` user in the `docker` group). On
+  Homelab, as yourself — it prompts for sudo and uses your `gh` login:
   ```sh
-  ./scripts/runner-probe-token.sh
+  ./scripts/homelab-runner.sh remove
+  ./scripts/homelab-runner.sh status     # should report none, on both sides
   ```
-  It expires. When it does, runs quietly go hosted and stay there — the probe's log line
-  (`this run goes to hosted`) is the only symptom, so it is worth a calendar note. Re-run
-  that script to replace it.
-- **Actions secrets** `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET` — a Tailscale
-  OAuth client scoped to `auth_keys` and tagged `tag:ci`. No SSH key: Tailscale SSH
-  authenticates the runner as a tailnet node, so there is no key to hold in the first
-  place.
-- **A tailnet policy that lets a tagged node in.** `tag:ci` in `tagOwners`, and an SSH
-  rule granting it the `deploy` user on the droplet. Without it the deploy job fails to
-  reach the box; with `"action": "check"` instead of `"accept"` it would hang, because a
-  runner cannot complete a browser re-authentication:
+- **Actions secrets** `RUNNER_PROBE_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`:
+  deleted 2026-11-15 (`gh secret delete <name>`); `gh secret list` should print nothing.
+- **The fine-grained PAT behind `RUNNER_PROBE_TOKEN`** (Administration: Read on this
+  repository). Deleting the secret does not revoke it: GitHub → Settings → Developer
+  settings → Personal access tokens → Fine-grained tokens.
+- **The Tailscale OAuth client** behind `TS_OAUTH_CLIENT_ID`/`_SECRET` (scope `auth_keys`,
+  tag `tag:ci`): Tailscale admin console → Settings → OAuth clients → revoke it.
+- **`tag:ci` in the tailnet policy**: Tailscale admin console → Access controls. Remove
+  `tag:ci` from `tagOwners` and the SSH rule that granted it the `deploy` user:
   ```json
-  { "action": "accept", "src": ["autogroup:member"], "dst": ["tag:wpbl"], "users": ["root", "autogroup:nonroot"] },
-  { "action": "accept", "src": ["tag:ci"],           "dst": ["tag:wpbl"], "users": ["deploy"] }
+  { "action": "accept", "src": ["tag:ci"], "dst": ["tag:wpbl"], "users": ["deploy"] }
   ```
-  A deploy from Homelab does not use the second rule and never joins as `tag:ci`: the box
-  is already a tailnet node, so the job skips the join and reaches the droplet as *itself*,
-  under the first rule. Both rules are load-bearing now, and #50's tightening has to keep
-  both — lose the Homelab path and the only symptom is an `ssh` that hangs.
-- **A checkout on the box that already contains `deploy.sh`.** CI runs the script *from*
-  the box and the script is what fetches, so the very first deploy has nowhere to start
-  from: `sudo -u deploy git -C /opt/wpbl-stats pull` once, and never again. A droplet
-  rebuilt from scratch clones a checkout that has it.
+  **Keep the `autogroup:member` → `tag:wpbl` rule.** It is the one Homelab's `ship.sh` —
+  and every hand-run SSH to the box — goes through.
+- **The GHCR packages** `wpbl-stats/web` and `wpbl-stats/capture`: GitHub → your profile →
+  Packages. Nothing pulls them any more. Optional: they cost nothing, and a deploy with a
+  token piped in (below) can still pull an old image from them until they are gone.
+- **The `read:packages` scope on your `gh` login**, if you added it for the break-glass
+  login below: `gh auth refresh --remove-scopes read:packages` drops it.
 
 ### The box holds no registry credential
 
-The repository is private, so its GHCR package is too — and yet nothing on the droplet
-can log in to GHCR. That is deliberate. CI already opens an SSH connection to deploy;
-it carries its own `GITHUB_TOKEN` over that connection, logs in for the length of the
-pull, and logs out. The token is minted per workflow run, scoped by `permissions:
-packages: read`, and is void by the time the job ends, so the box never stores anything
-that reaches GitHub. The alternative — a classic PAT with `read:packages`, since
-fine-grained tokens cannot authenticate to GHCR at all — would mean an account-wide,
-non-expiring package-read credential living on an internet-facing machine.
+Nothing on the droplet can log in to GHCR, and now nothing needs to: images arrive by
+`docker load`, already built, and the box looks them up by tag in its own cache. There is
+no registry credential anywhere in the deploy path — not on the box, not on Homelab, not
+in a secret.
 
-`deploy.sh` does that login itself, from whatever the caller pipes into it, and logs out
-from a trap so that a failed pull does not leave the token in `~deploy/.docker/config.json`
-until it expires.
+`deploy.sh` and `capture.sh` still read a registry token from stdin when one is piped in,
+log in for the length of the pull, and log out from a trap. That branch was CI's (each run
+piped in its own short-lived `GITHUB_TOKEN`); it is kept, unused, rather than changing the
+scripts' logic in the same pass that moved CI. It is also why `ssh -n` matters: without it
+ssh hands your terminal to the script as the stdin it reads that token from.
 
-The cost is that **the droplet cannot fetch an image by itself**, and it is paid entirely
-in incidents:
-
-- **A rollback is one action only while the older image is still cached locally.** The
-  deploy script keeps the running image plus the two newest others and sweeps the rest
-  (the disk was otherwise filling at ~0.7 GiB/day), so that holds for the last two
-  deploys. Older than that — or after a hand-run `docker image prune -a`, which takes
-  every rollback target at once — rollback becomes log-in-then-pull, at the worst
-  possible moment.
-- **If GitHub Actions is broken, there is no automated path to production.** Deploying
-  then means doing it by hand, from a machine that has credentials.
-
-To supply that login by hand — once, to add the scope `gh` does not carry by default:
-
-```sh
-gh auth refresh -s read:packages
-```
-
-then, from your own machine, whenever the box genuinely needs to pull:
-
-```sh
-gh auth token | ssh deploy@wpbl-stats-1 'docker login ghcr.io -u Kombuchelada --password-stdin'
-# ... pull, then:
-ssh deploy@wpbl-stats-1 'docker logout ghcr.io'
-```
-
-Nothing persists on the droplet past that session. Your laptop is the break-glass path,
-which is the same shape as everything else here: Tailscale SSH, the Terraform state, and
-the env file all work that way.
+The cost of a box that cannot fetch an image by itself is that **a rollback is one action
+on the box only while the older image is still cached there** — the last two deploys
+(the disk was otherwise filling at ~0.7 GiB/day). A hand-run `docker image prune -a` takes
+every rollback target at once. Past that, a rollback is a `ship.sh`, which rebuilds.
 
 ### Deploys run as `deploy`, not root
 
-CI authenticates as the `deploy` user (#42), which owns `/opt/wpbl-stats`, sits in the
+`ship.sh` connects as the `deploy` user (#42), which owns `/opt/wpbl-stats`, sits in the
 `docker` group, and reads `/etc/wpbl/wpbl.env` through the `wpbl` group — the file stays
 `0640 root:wpbl`. It cannot read `/etc/wpbl/tls`, so the origin private key is outside
 the blast radius of a compromised deploy. The GitHub deploy key that clones the repo
@@ -402,8 +348,8 @@ lives in `/home/deploy/.ssh`, not root's.
 
 Be clear-eyed about what that separation is worth: **membership of the `docker` group is
 root-equivalent**, because anyone who can reach the daemon can mount the host filesystem
-into a privileged container. `deploy` buys a distinct auditable identity, no direct root
-login for CI, and no access to the origin key — not a boundary that contains a
+into a privileged container. `deploy` buys a distinct auditable identity, no root login
+for routine deploys, and no access to the origin key — not a boundary that contains a
 compromised deploy. Closing that gap means a sudo-scoped wrapper around the exact compose
 commands, tracked in #50.
 
@@ -425,23 +371,29 @@ install -m 0600 /dev/null /etc/wpbl/capture.env    # then fill it in from captur
 mkdir -p /var/lib/wpbl/archive                     # the working copy; the bucket is canonical
 ```
 
-Then, at an hour with no game on, from a machine with `gh` credentials:
+Then, at an hour with no game on, on Homelab:
 
 ```sh
-gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <commit-sha>'
+./scripts/ship.sh --capture [<sha>]
 ```
 
-As **root**, not the `deploy` user: `/etc/wpbl/capture.env` is 0600 and holds the
-read-write Spaces key, which is exactly the credential CI's identity should not be able to
+It is the web ship with the other image: the same gate (on `origin/main`, a green
+`local/check` that ran the archive gate), the capture image built from that commit and
+loaded with `docker save | ssh docker load`, and then `capture.sh <sha>` run over SSH as
+**root**, not the `deploy` user: `/etc/wpbl/capture.env` is 0600 and holds the read-write
+Spaces key, which is exactly the credential the deploy identity should not be able to
 read. The script refuses to restart capture while the schedule says a game is in progress
 (`FORCE=1` overrides, and says what it costs), materialises the stack file from the commit
-without moving the shared checkout, pulls with the piped token, and brings it up.
+without moving the shared checkout, finds the loaded image in the box's cache, and brings
+it up. `ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <sha>` alone is the
+rollback while an older capture image is still cached.
 
 Three things follow from this arrangement, and all three are the point:
 
-- **"Deployed" and "on main" are different claims for capture, and only for capture.** Its
-  image is built by every push and installed by a human, so it can lag main by days. Check
-  what is actually running: `cat /var/lib/wpbl/capture-deploy/commit`.
+- **"Deployed" and "on main" are different claims, and for capture the gap is routine.**
+  Its image is installed by a human between games, so it can lag main — and the web
+  deploy — by days. Check what is actually running:
+  `cat /var/lib/wpbl/capture-deploy/commit`.
 - **Nothing brings capture back on its own after a box reboot.** `restart: unless-stopped`
   covers a crash and a daemon restart, but a container that was never started is not one
   Docker restores. The dead-man's switch is what makes that forgetting survivable.
@@ -537,8 +489,9 @@ handles by reconnecting itself rather than by paging anyone. All three latencies
 reasoning behind them are in [MONITORING.md](MONITORING.md) — read it before the game, not
 during.
 
-**If something is wrong with the site itself**, roll back rather than debug forward — re-run
-the last good deploy from the Actions UI. The database is not in the blast radius of a web
+**If something is wrong with the site itself**, roll back rather than debug forward — run
+`deploy.sh` on the box with the last good commit, or `./scripts/ship.sh <that sha>` from
+Homelab (§ "Rolling back"). The database is not in the blast radius of a web
 deploy, and if it ever is, the Archive is canonical and a replay rebuilds it: about four
 minutes for the 5,246 objects the bucket held on 2026-08-05, and the bucket grows every
 day of the season, so treat that as a rate rather than a promise

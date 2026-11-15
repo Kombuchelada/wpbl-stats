@@ -13,8 +13,9 @@
 # Nothing merges to main and nothing deploys. The window's whole output is **one
 # branch** — `auto/overnight-<date>` — that every unit commits onto in turn, with
 # a single PR opened over it by the first unit and pushed to by the rest. That is
-# a deliberate choice for an unattended window: CI still runs on every push, but
-# wpblstats.com is not changed by a process nobody is watching.
+# a deliberate choice for an unattended window: units run the tests themselves,
+# the gate (scripts/check.sh) runs when a human merges with scripts/merge.sh, and
+# wpblstats.com is not changed by a process nobody is watching (ADR-0013).
 #
 # One branch rather than a branch per unit, which is what this started as. Units
 # cut off `main` independently cannot see each other, so two of them picking
@@ -211,8 +212,8 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
     git checkout -b "$STACK" origin/main --quiet || {
       echo "=== could not cut $STACK off origin/main — stopping ==="; exit 1; }
   fi
-  # Push up front so the branch exists remotely and CI has started by the time a
-  # unit wants to open a PR over it.
+  # Push up front so the branch exists remotely by the time a unit wants to open
+  # a PR over it.
   git push -u origin "$STACK" --quiet 2>/dev/null
 
   # Cap the run at the shorter of TIMEOUT and what is left in the window, so a

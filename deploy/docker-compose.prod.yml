@@ -1,13 +1,14 @@
 # The droplet's stack: Caddy in front, web and Postgres reachable only through it
 # (ADR-0002). Nothing runs this by hand in the normal course of things — deploy/deploy.sh
-# does, from the commit CI built the image from, and CI runs that (#42). By hand, from the
-# repo checkout on the box, it is:
+# does, from the commit the image was built from, and scripts/ship.sh runs that (#42,
+# ADR-0013). By hand, from the repo checkout on the box, it is:
 #
 #     docker compose --env-file /etc/wpbl/wpbl.env -f deploy/docker-compose.prod.yml up -d
 #
 # The `build:` stanza below is that by-hand path's fallback and nothing else: a deploy
-# never builds, because the image that ships has to be the one that passed CI. Adding
-# --build to a real deploy would overwrite that tag with something that did not.
+# never builds, because the image that ships has to be the one built from the commit that
+# passed the gate. Adding --build to a real deploy would overwrite that tag with something
+# that did not.
 #
 # `--env-file` is not optional and not the same thing as the `env_file:` below: the first
 # feeds `${...}` substitution in this file, the second puts variables inside a container.

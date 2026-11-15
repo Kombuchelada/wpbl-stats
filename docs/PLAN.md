@@ -100,7 +100,7 @@ src/WpblStats.Data/       EF Core DbContext, migrations
 tests/WpblStats.Tests/    Parser + stats unit tests (fixtures = real archived games)
 tools/capture.py          Phase-0 standalone capture (retired 2026-08-14; kept as the feed's reference implementation)
 terraform/                Droplet, firewall, Archive bucket + scoped keys, Cloudflare zone
-docker-compose.yml, Caddyfile, .github/workflows/
+docker-compose.yml, Caddyfile, scripts/ (check.sh, merge.sh, ship.sh: the local gate)
 ```
 
 ## Data model (core tables)
@@ -140,7 +140,7 @@ Provider IDs (Presto's opaque ids like `fttth861nft1j2s7`) are the natural keys 
 Specced in full as epic #34; the shape below is the summary, and the ADRs are the reasoning.
 
 1. DO Droplet (`s-2vcpu-4gb`, `nyc3`) + Docker Compose + Caddy, behind Cloudflare on `wpblstats.com`. One public port, origin firewalled to Cloudflare ranges, admin over the tailnet only. All of it in `terraform/`.
-2. GitHub Actions on push to main → GHCR → compose pull/up over the tailnet. Capture is excluded from automatic deploys and restarted deliberately, outside game hours.
+2. GitHub Actions on push to main → GHCR → compose pull/up over the tailnet. Capture is excluded from automatic deploys and restarted deliberately, outside game hours. *(Superseded 2026-11-15, [ADR-0013](adr/0013-ci-is-local-and-github-only-records-the-verdict.md): nothing runs on GitHub; `scripts/check.sh` posts the gate's verdict, `scripts/ship.sh` builds on Homelab and loads the image onto the droplet over SSH, and there is no registry.)*
 3. A new versioned Spaces bucket becomes the canonical Archive; capture syncs up to it, ingest reads from it, and Homelab pulls it down nightly as an independent second copy. Nightly `pg_dump` to the bucket with a 14-day lifecycle, plus one restore test before DNS cutover.
 4. Monitoring: external uptime check on the public URL, dead-man's-switch on capture's write/sync cycle and both nightly crons, DO agent alerts on disk and CPU.
 5. Google Search Console submission, lightweight analytics (Plausible/GoatCounter).
@@ -151,7 +151,7 @@ Advanced metrics (wOBA/FIP/WPA with league-derived constants once sample size al
 
 ## Verification
 
-- **Parser correctness:** reconciliation suite — for every archived game, PBP-derived totals == boxscore totals (team runs/hits, per-player AB/H/R/RBI); run in CI against fixture games.
+- **Parser correctness:** reconciliation suite — for every archived game, PBP-derived totals == boxscore totals (team runs/hits, per-player AB/H/R/RBI); run by `scripts/check.sh` against the fixture games and, on Homelab, every archived game.
 - **Spot-check truth:** compare 2–3 players' computed season lines against the official site and a hand-scored game.
 - **End-to-end:** `docker compose up` → ingest real archive → browse leaderboards/player/box score pages locally; Lighthouse pass on player page (target: fast FCP, valid SEO metadata).
 - **Live path:** during a real game window, confirm ws frames land in archive and live page updates without refresh.

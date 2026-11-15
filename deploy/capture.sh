@@ -5,15 +5,15 @@
 # WHY THIS IS NOT deploy.sh
 #   Capture is the irreplaceable half of the pipeline: while a game is on, the
 #   frames it is holding a socket for exist nowhere else, and a restart loses
-#   the ones that arrive while it is down (ADR-0003). So it is not deployed by
-#   CI, not deployed by pushing to main, and not in the web stack file at all.
+#   the ones that arrive while it is down (ADR-0003). So it is not shipped with
+#   web, not deployed by pushing to main, and not in the web stack file at all.
 #   Bringing it up is a human act at an hour with no game on, and this script is
 #   what that act looks like — versioned, reviewable, and the same at 2am.
 #
 # RUN IT AS ROOT
 #   /etc/wpbl/capture.env is 0600 root-only because it holds the read-write
 #   Spaces key, and compose reads env_file: as the calling user. The deploy user
-#   — CI's identity — deliberately cannot read it.
+#   — the web deploy's identity — deliberately cannot read it.
 #
 # IT DOES NOT MOVE THE CHECKOUT
 #   deploy.sh checks out the commit it deploys; this materialises its stack file
@@ -22,8 +22,16 @@
 #   silently drag the other along.
 #
 # USAGE
-#   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
-#   ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
+#   The way to run it, from a checkout on Homelab: it gates the commit, builds
+#   the image, loads it onto this box and then runs this script as root:
+#     scripts/ship.sh --capture [<sha>]
+#
+#   By hand on the box, for an image already in its cache (a rollback, or a
+#   rerun after ship.sh has loaded it):
+#     ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
+#
+#   Legacy, for an image that is only in a registry (GHCR, from before ADR-0013):
+#     gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
 #
 #   Any revision git can resolve — a short sha is fine, and is expanded before it
 #   reaches an image tag.
@@ -41,7 +49,7 @@ set -euo pipefail
 
 REGISTRY=ghcr.io
 REGISTRY_USER=Kombuchelada
-# Must match .github/workflows/ci.yml's CAPTURE_IMAGE and its `sha-` tag.
+# Must match scripts/ship.sh's IMAGE_REPO and its `sha-` tag.
 IMAGE_REPO="$REGISTRY/kombuchelada/wpbl-stats/capture"
 ENV_FILE=/etc/wpbl/capture.env
 WORKING_COPY=/var/lib/wpbl/archive
@@ -102,7 +110,7 @@ git_repo() {
 log "fetching $SHA"
 git_repo fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
 # Expanded, not just validated. Everything below addresses the commit by its full hash,
-# because CI tags images with the full `github.sha` while git resolves a short one
+# because ship.sh tags images with the full sha while git resolves a short one
 # happily: an abbreviated argument would otherwise pass every check here and then fail at
 # the pull, which is halfway through and the least useful place to find out.
 FULL_SHA="$(git_repo rev-parse --quiet --verify "$SHA^{commit}")" \

@@ -47,7 +47,7 @@ public sealed class DeploymentPolicyTests
     [Fact]
     public void CaptureDeploy_TagsTheImageWithAnExpandedSha_NotTheArgumentAsTyped()
     {
-        // CI tags images with the full `github.sha`, while `git rev-parse --verify`
+        // scripts/ship.sh tags images with the full sha, while `git rev-parse --verify`
         // resolves an abbreviated one without complaint. Interpolating the argument
         // straight into the tag therefore builds a script that validates a short sha,
         // materialises its stack file, and only then fails at the pull — halfway

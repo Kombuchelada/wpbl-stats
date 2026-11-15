@@ -630,7 +630,8 @@ must not need capture's credentials to read a number out of `capture.env`.
 Both are **12** as of 2026-08-09, set in one pass: capture deployed onto `sha-5b60661`,
 whose image default is 12, and this file moved 5 → 12 immediately after (#77).
 
-**The trap is that CI never deploys capture**, so the source default and the running one
+**The trap is that capture ships only when someone runs `scripts/ship.sh --capture`**,
+never with web, so the source default and the running one
 drift apart silently — for a day they were 12 and 5. Do not read the window off
 `CaptureOptions.ReconciliationDays` in the working tree. Read the running image from
 `docker ps` on the droplet, then read the default at *that* commit. Any future hand-deploy

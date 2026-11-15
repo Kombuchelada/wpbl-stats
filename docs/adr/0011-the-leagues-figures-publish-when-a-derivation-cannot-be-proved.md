@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted — 2026-08-31.
+Accepted — 2026-08-31. (The `reconcile-archive` → `publish` → `deploy` jobs named below
+were GitHub Actions jobs; since 2026-11-15 the same gate is `scripts/check.sh`'s archive
+gate, and `scripts/ship.sh` refuses a commit without it — [ADR-0013](0013-ci-is-local-and-github-only-records-the-verdict.md).
+What this ADR decided about the gate is unchanged.)
 
 ## Context
 

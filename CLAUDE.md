@@ -29,6 +29,19 @@ edit the source and rerun `media/tools/build_favicon.py` rather than touching th
 players, no logos or cap monograms, check the mix across the whole set) and the settings
 and dead ends that cost generations to find.
 
+### CI is local
+
+Nothing runs on GitHub; the gate is local scripts and a commit status (ADR-0013,
+`deploy/README.md` § "The gate"). Run `scripts/setup-hooks.sh` once per clone (it turns on
+the pre-push hook that guards `main`). Run `scripts/check.sh` on your committed branch
+before opening a PR: it posts `local/check` on the commit, and only a run on Homelab
+includes the archive gate. Merge with `scripts/merge.sh <pr>...`, never `gh pr merge` or
+`git push --no-verify`, which bypass the gate. The hook lives in the clone's own
+`.git/hooks`, not `core.hooksPath`: Claude Code rewrites that path whenever it makes an agent
+worktree, which once switched the gate off silently. A checkout from before #243 has no
+tracked hook, so it refuses pushes to `main`; land those with `merge.sh`. Ship
+with `scripts/ship.sh` (`--capture` for capture, between games only).
+
 ### Hosting it
 
 **Any session that changes what the site renders ends with the site online.** Don't ask
