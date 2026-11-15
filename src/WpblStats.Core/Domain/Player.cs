@@ -7,6 +7,21 @@ public class Player
     /// <summary>Presto's opaque player id — the upsert key.</summary>
     public required string ProviderId { get; set; }
 
+    /// <summary>
+    /// The provider id of her canonical page: the one player of hers the site links, lists
+    /// and keys her season totals to, when the feed knows her by more than one id
+    /// (<see cref="Curation.PlayerIdAliases"/>, issue #227). Equal to
+    /// <see cref="ProviderId"/> for that player and for every woman the feed knows by one.
+    /// </summary>
+    /// <remarks>
+    /// A stored fact rather than a lookup each page does, and copied onto every one of her
+    /// players rather than reached through a navigation: every place that renders a player
+    /// link already holds a <see cref="Player"/>, and a string on it is a link no read site
+    /// can forget to <c>Include</c> its way to. <c>CanonicalPlayers</c> is the only writer
+    /// after creation, and runs before every recompute of the season totals.
+    /// </remarks>
+    public required string CanonicalProviderId { get; set; }
+
     public string Name { get; set; } = "";
 
     /// <summary>Bio fields from boxscore rosters; empty until a boxscore provides them.</summary>

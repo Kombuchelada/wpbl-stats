@@ -81,27 +81,49 @@ public static class LeagueFigures
             return [];
 
         return LeagueFigure.Games(await FiguresAsync(
-            db, family, ids, playerId: null, teamId: null, [phase], cancellationToken));
+            db, family, ids, playerIds: null, teamId: null, [phase], cancellationToken));
     }
 
     /// <summary>
-    /// The games behind one player's season lines and game logs. Scoped to the season her
-    /// page renders, not to her career: everything on that page is one season's, so a
-    /// notice counting an earlier one would name games no row there comes from.
+    /// The games behind one player's season lines and game logs. Scoped to the sections her
+    /// page renders, not to her career: everything on that page is one year's, so a notice
+    /// counting an earlier one would name games no row there comes from.
+    /// <para>
+    /// <paramref name="playerIds"/> is every id the feed minted her — a trade, a
+    /// postseason (#227) — because her page shows the games of all of them, and a notice
+    /// asking about one would stay silent about a fallback in a game listed right under it.
+    /// </para>
     /// </summary>
     /// <remarks>
-    /// A list of phases rather than one, because the player page has rendered more than one
-    /// since #215 — her season and her postseason are two sections of one page — and the
-    /// notice is the page's rather than any table's (ADR-0011), so it counts the games
-    /// behind every figure on it. Still a list a caller names rather than a phase left
-    /// unsaid: what a page discloses is what a page shows, and the way to get that wrong is
-    /// to stop stating it.
+    /// A list of sections rather than one season and phase, because the player page has
+    /// rendered more than one since #215 — her season and her postseason are two sections
+    /// of one page — and the notice is the page's rather than any table's (ADR-0011), so it
+    /// counts the games behind every figure on it. A section names its season as well as its
+    /// phase because the provider files a postseason under a season of its own
+    /// (docs/api-recon.md caveat 55), so the two sections of one year are two seasons. Still a list a caller names rather than a
+    /// phase left unsaid: what a page discloses is what a page shows, and the way to get
+    /// that wrong is to stop stating it.
     /// </remarks>
     public static async Task<IReadOnlyList<Game>> BehindPlayerAsync(
-        WpblDbContext db, int playerId, int seasonId, IReadOnlyList<GamePhase> phases,
-        CancellationToken cancellationToken = default) =>
-        LeagueFigure.Games(await FiguresAsync(
-            db, family: null, seasonIds: [seasonId], playerId, teamId: null, phases, cancellationToken));
+        WpblDbContext db,
+        IReadOnlyList<int> playerIds,
+        IReadOnlyList<(int SeasonId, GamePhase Phase)> sections,
+        CancellationToken cancellationToken = default)
+    {
+        if (sections.Count == 0)
+            return [];
+
+        var figures = await FiguresAsync(
+            db, family: null,
+            seasonIds: sections.Select(s => s.SeasonId).Distinct().ToList(),
+            playerIds, teamId: null,
+            phases: sections.Select(s => s.Phase).Distinct().ToList(),
+            cancellationToken);
+
+        // The query is over every season and every phase named, which is wider than the
+        // pairs whenever there are two sections; the pairs are what the page shows.
+        return LeagueFigure.Games(figures.Where(f => sections.Contains((f.Game.SeasonId, f.Game.Phase))));
+    }
 
     /// <summary>
     /// The games behind one team's totals. Scoped by the team on the published line rather
@@ -113,7 +135,7 @@ public static class LeagueFigures
         WpblDbContext db, int teamId, IReadOnlyList<GamePhase> phases,
         CancellationToken cancellationToken = default) =>
         LeagueFigure.Games(await FiguresAsync(
-            db, family: null, seasonIds: null, playerId: null, teamId, phases, cancellationToken));
+            db, family: null, seasonIds: null, playerIds: null, teamId, phases, cancellationToken));
 
     /// <summary>
     /// How many games across the site have a figure of the league's behind them — the
@@ -167,7 +189,7 @@ public static class LeagueFigures
         // it out would make /quarantine quietly stop describing part of the site
         // (ADR-0012, issue #213).
         var figures = await FiguresAsync(
-            db, family: null, seasonIds: null, playerId: null, teamId: null, phases: null,
+            db, family: null, seasonIds: null, playerIds: null, teamId: null, phases: null,
             cancellationToken: cancellationToken, withTeams: true);
 
         var playerIds = figures.Select(f => f.PlayerId).Distinct().ToList();
@@ -198,7 +220,7 @@ public static class LeagueFigures
         WpblDbContext db,
         StatFamily? family,
         IReadOnlyList<int>? seasonIds,
-        int? playerId,
+        IReadOnlyList<int>? playerIds,
         int? teamId,
         IReadOnlyList<GamePhase>? phases,
         CancellationToken cancellationToken,
@@ -222,8 +244,8 @@ public static class LeagueFigures
                 batting = batting.Where(l => phases.Contains(l.Game!.Phase));
             if (seasonIds is not null)
                 batting = batting.Where(l => seasonIds.Contains(l.Game!.SeasonId));
-            if (playerId is { } player)
-                batting = batting.Where(l => l.PlayerId == player);
+            if (playerIds is not null)
+                batting = batting.Where(l => playerIds.Contains(l.PlayerId));
             if (teamId is { } team)
                 batting = batting.Where(l => l.TeamId == team);
 
@@ -254,8 +276,8 @@ public static class LeagueFigures
                 pitching = pitching.Where(l => phases.Contains(l.Game!.Phase));
             if (seasonIds is not null)
                 pitching = pitching.Where(l => seasonIds.Contains(l.Game!.SeasonId));
-            if (playerId is { } player)
-                pitching = pitching.Where(l => l.PlayerId == player);
+            if (playerIds is not null)
+                pitching = pitching.Where(l => playerIds.Contains(l.PlayerId));
             if (teamId is { } team)
                 pitching = pitching.Where(l => l.TeamId == team);
 

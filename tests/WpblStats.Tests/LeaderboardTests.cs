@@ -17,6 +17,21 @@ public sealed class LeaderboardTests(PostgresFixture postgres)
 
     private const string GianelloniId = "v3d0akr1chosb9hc";
 
+    /// <summary>
+    /// Diana Ibarra, traded from New York to Los Angeles mid-season: the feed minted her a
+    /// second player id with the move (docs/api-recon.md caveat 53), and her league record
+    /// names the New York one.
+    /// </summary>
+    private const string IbarraNewYorkId = "moizfkn9dtrm4vno";
+
+    private const string IbarraLosAngelesId = "27svefz41ds4k58k";
+
+    /// <summary>The first page of the whole regular season, which holds both her games.</summary>
+    private const string WholeSeasonFirstPage = "games-index-20260904T003617Z-000000.json";
+
+    /// <summary>SF at LA, 2026-08-21: Ibarra leading off for Los Angeles.</summary>
+    private const string SfLaBoxscore = "boxscore-awbrugq1q63c3uph-20260903T011806Z.json";
+
     private static async Task<SiteHarness> StartWithBothFinalsAsync(PostgresFixture postgres)
     {
         var site = await SiteHarness.StartAsync(postgres);
@@ -136,6 +151,36 @@ public sealed class LeaderboardTests(PostgresFixture postgres)
         var corrected = await site.GetPageAsync("/leaders/batting?players=all");
         Assert.Equal("3", HtmlAssert.Cells(
             HtmlAssert.TableRow(corrected, "data-leaderboard-player-id", GianelloniId))[6]);
+    }
+
+    /// <summary>
+    /// A woman the feed knows by two ids is one row on the board (#227): one line summing
+    /// the games of both, under the club she plays for now, linked to her canonical page.
+    /// Before, she was two rows, each half her season and neither one qualifying.
+    /// </summary>
+    [Fact]
+    public async Task AWomanWithTwoIds_IsOneRowSummingBoth()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(WholeSeasonFirstPage);
+        await site.IngestBoxscoreAsync(LaNyBoxscore);
+        await site.IngestBoxscoreAsync(SfLaBoxscore);
+
+        var html = await site.GetPageAsync("/leaders/batting?players=all");
+
+        Assert.Single(FirstCells(html), name => name == "Diana Ibarra");
+        Assert.DoesNotContain($"data-leaderboard-player-id=\"{IbarraLosAngelesId}\"", html);
+
+        var row = HtmlAssert.TableRow(html, "data-leaderboard-player-id", IbarraNewYorkId);
+        Assert.Contains($"href=\"/players/{IbarraNewYorkId}\"", row);
+
+        // By hand from the two box scores. For New York on 08-02 she went 1 for 2; for Los
+        // Angeles on 08-21 she walked in her only plate appearance. So 2 G, 3 PA, 2 AB, 1 H,
+        // 1 BB: .500 / .667 (2 of 3) / .500 (1 total base in 2 AB) / 1.167.
+        // Player, Team, G, PA, AB, R, H, 2B, 3B, HR, RBI, BB, SO, SB, CS, AVG, OBP, SLG, OPS.
+        Assert.Equal(
+            ["Diana Ibarra", "Los Angeles Queens", "2", "3", "2", "0", "1", "0", "0", "0", "0", "1", "0", "0", "0", ".500", ".667", ".500", "1.167"],
+            HtmlAssert.Cells(row));
     }
 
     /// <summary>The first cell (player name) of each leaderboard row, in document order.</summary>

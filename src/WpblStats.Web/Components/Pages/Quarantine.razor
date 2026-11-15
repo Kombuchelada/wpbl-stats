@@ -74,7 +74,7 @@ else
                     @foreach (var line in lines)
                     {
                         <li>
-                            <a href="/players/@line.Player!.ProviderId">@Display.PlayerLabel(line.Player!)</a>
+                            <a href="@Display.PlayerPath(line.Player!)">@Display.PlayerLabel(line.Player!)</a>
                             — @Display.FamilyLabel(line.Family)
                         </li>
                     }

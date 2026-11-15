@@ -40,6 +40,16 @@ namespace WpblStats.Data;
 /// and nothing below reads the phase except the key it is grouped into.
 /// </para>
 /// <para>
+/// The player in that key is the woman, not the id: every id the feed minted her (a
+/// trade, a postseason) is grouped under her canonical player (<see cref="CanonicalPlayers"/>,
+/// issue #227), so each table holds one row per woman per phase, and every reader of them —
+/// the boards, the leaders, qualification — sees her whole phase in one line without
+/// knowing she had two ids. Her row's team is the club of her latest game in the family,
+/// which for a traded player is the one she plays for now. The per-game lines underneath
+/// keep the provider's ids: reconciliation, derivation and attribution are about what the
+/// feed said, and it said two players. The sums themselves are <see cref="SeasonLineSums"/>'s.
+/// </para>
+/// <para>
 /// The cost is stated in <see cref="GamesIndexIngestor"/> rather than here, because that is
 /// where it lands: aggregates recompute on boxscore ingest and a phase is written at
 /// games-index ingest, so a game the date backstop called regular and a later snapshot
@@ -51,9 +61,14 @@ public sealed class SeasonAggregator(WpblDbContext db)
 {
     public async Task RecomputeAsync(CancellationToken cancellationToken = default)
     {
-        await RecomputeBattingAsync(cancellationToken);
-        await RecomputePitchingAsync(cancellationToken);
-        await RecomputeFieldingAsync(cancellationToken);
+        // First, because the totals are keyed by it: a new id of hers that arrived in the
+        // box score just ingested is folded into her canonical player's line on this pass,
+        // not the next.
+        var canonicalOf = await CanonicalPlayers.AssignAsync(db, cancellationToken);
+
+        await RecomputeBattingAsync(canonicalOf, cancellationToken);
+        await RecomputePitchingAsync(canonicalOf, cancellationToken);
+        await RecomputeFieldingAsync(canonicalOf, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -75,7 +90,8 @@ public sealed class SeasonAggregator(WpblDbContext db)
     /// it cannot.</item>
     /// </list>
     /// </summary>
-    private async Task RecomputeFieldingAsync(CancellationToken cancellationToken)
+    private async Task RecomputeFieldingAsync(
+        IReadOnlyDictionary<int, int> canonicalOf, CancellationToken cancellationToken)
     {
         var loaded = await db.FieldingLines
             .Include(l => l.Game)
@@ -91,7 +107,7 @@ public sealed class SeasonAggregator(WpblDbContext db)
         var existing = await db.SeasonFieldingLines
             .ToDictionaryAsync(l => (l.SeasonId, l.Phase, l.PlayerId), cancellationToken);
 
-        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, l.PlayerId)))
+        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, PlayerId: canonicalOf[l.PlayerId])))
         {
             if (!existing.Remove(group.Key, out var season))
             {
@@ -104,48 +120,14 @@ public sealed class SeasonAggregator(WpblDbContext db)
                 db.SeasonFieldingLines.Add(season);
             }
 
-            season.TeamId = group.Last().TeamId;
-            season.Positions = PositionsPlayed(group);
-            season.Games = group.Count();
-            season.Putouts = group.Sum(l => l.Putouts);
-            season.Assists = group.Sum(l => l.Assists);
-            season.Errors = group.Sum(l => l.Errors);
-
-            // These four are charged to every player involved rather than split between
-            // them (api-recon caveat 38), so they do not sum across a team's players.
-            // Down one player's own season they sum exactly like the rest.
-            season.DoublePlays = group.Sum(l => l.DoublePlays);
-            season.StolenBasesAllowed = group.Sum(l => l.StolenBasesAllowed);
-            season.CaughtStealingBy = group.Sum(l => l.CaughtStealingBy);
-            season.PassedBalls = group.Sum(l => l.PassedBalls);
-            season.CatcherInterference = group.Sum(l => l.CatcherInterference);
+            SeasonLineSums.Sum(season, group.ToList());
         }
 
         db.SeasonFieldingLines.RemoveRange(existing.Values);
     }
 
-    /// <summary>
-    /// Every position she played, most games first. The provider already slash-joins a
-    /// player who moved during a game ("p/cf"), so the parts are split back out and
-    /// counted individually — a pitcher who finished one game in centre reads "p/cf"
-    /// rather than owning a single position of that name. Ties keep first-appearance
-    /// order, which is chronological across games and the provider's own within one, so
-    /// the common single-game case comes back out exactly as it went in.
-    /// <para>
-    /// Kept in the provider's lower case like <see cref="FieldingLine.Position"/> itself:
-    /// a scorecard prints P/CF and <c>Display.PositionLabel</c> is where that happens.
-    /// </para>
-    /// </summary>
-    private static string PositionsPlayed(IEnumerable<FieldingLine> lines) =>
-        string.Join("/", lines
-            .SelectMany(l => l.Position.Split('/', StringSplitOptions.RemoveEmptyEntries))
-            .Select((position, index) => (Position: position, Index: index))
-            .GroupBy(entry => entry.Position)
-            .OrderByDescending(group => group.Count())
-            .ThenBy(group => group.Min(entry => entry.Index))
-            .Select(group => group.Key));
-
-    private async Task RecomputeBattingAsync(CancellationToken cancellationToken)
+    private async Task RecomputeBattingAsync(
+        IReadOnlyDictionary<int, int> canonicalOf, CancellationToken cancellationToken)
     {
         var loaded = await db.PublishedBattingLines
             .Include(l => l.Game)
@@ -160,7 +142,7 @@ public sealed class SeasonAggregator(WpblDbContext db)
         var existing = await db.SeasonBattingLines
             .ToDictionaryAsync(l => (l.SeasonId, l.Phase, l.PlayerId), cancellationToken);
 
-        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, l.PlayerId)))
+        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, PlayerId: canonicalOf[l.PlayerId])))
         {
             if (!existing.Remove(group.Key, out var season))
             {
@@ -173,30 +155,14 @@ public sealed class SeasonAggregator(WpblDbContext db)
                 db.SeasonBattingLines.Add(season);
             }
 
-            season.TeamId = group.Last().TeamId;
-            season.Games = group.Count();
-            season.PlateAppearances = group.Sum(l => l.PlateAppearances);
-            season.AtBats = group.Sum(l => l.AtBats);
-            season.Runs = group.Sum(l => l.Runs);
-            season.Hits = group.Sum(l => l.Hits);
-            season.Doubles = group.Sum(l => l.Doubles);
-            season.Triples = group.Sum(l => l.Triples);
-            season.HomeRuns = group.Sum(l => l.HomeRuns);
-            season.RunsBattedIn = group.Sum(l => l.RunsBattedIn);
-            season.Walks = group.Sum(l => l.Walks);
-            season.HitByPitch = group.Sum(l => l.HitByPitch);
-            season.Strikeouts = group.Sum(l => l.Strikeouts);
-            season.StolenBases = group.Sum(l => l.StolenBases);
-            season.CaughtStealing = group.Sum(l => l.CaughtStealing);
-            season.SacrificeFlies = group.Sum(l => l.SacrificeFlies);
-            season.SacrificeHits = group.Sum(l => l.SacrificeHits);
-            season.HitIntoDoublePlays = group.Sum(l => l.HitIntoDoublePlays);
+            SeasonLineSums.Sum(season, group.ToList());
         }
 
         db.SeasonBattingLines.RemoveRange(existing.Values);
     }
 
-    private async Task RecomputePitchingAsync(CancellationToken cancellationToken)
+    private async Task RecomputePitchingAsync(
+        IReadOnlyDictionary<int, int> canonicalOf, CancellationToken cancellationToken)
     {
         var loaded = await db.PublishedPitchingLines
             .Include(l => l.Game)
@@ -209,7 +175,7 @@ public sealed class SeasonAggregator(WpblDbContext db)
         var existing = await db.SeasonPitchingLines
             .ToDictionaryAsync(l => (l.SeasonId, l.Phase, l.PlayerId), cancellationToken);
 
-        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, l.PlayerId)))
+        foreach (var group in lines.GroupBy(l => (l.Game!.SeasonId, l.Game!.Phase, PlayerId: canonicalOf[l.PlayerId])))
         {
             if (!existing.Remove(group.Key, out var season))
             {
@@ -222,17 +188,7 @@ public sealed class SeasonAggregator(WpblDbContext db)
                 db.SeasonPitchingLines.Add(season);
             }
 
-            season.TeamId = group.Last().TeamId;
-            season.Games = group.Count();
-            season.Outs = group.Sum(l => l.Outs);
-            season.BattersFaced = group.Sum(l => l.BattersFaced);
-            season.Hits = group.Sum(l => l.Hits);
-            season.Runs = group.Sum(l => l.Runs);
-            season.EarnedRuns = group.Sum(l => l.EarnedRuns);
-            season.Walks = group.Sum(l => l.Walks);
-            season.HitByPitch = group.Sum(l => l.HitByPitch);
-            season.Strikeouts = group.Sum(l => l.Strikeouts);
-            season.HomeRuns = group.Sum(l => l.HomeRuns);
+            SeasonLineSums.Sum(season, group.ToList());
         }
 
         db.SeasonPitchingLines.RemoveRange(existing.Values);

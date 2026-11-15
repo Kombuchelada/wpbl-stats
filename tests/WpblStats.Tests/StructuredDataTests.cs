@@ -115,7 +115,7 @@ public sealed class StructuredDataTests(PostgresFixture postgres)
     [Fact]
     public void AFieldTheLeagueNeverFilledIn_IsAbsentRatherThanBlank()
     {
-        var bare = SchemaOrg.ForPlayer(new Player { ProviderId = "abc", Name = "Jane Doe" }, null, "https://wpblstats.com/");
+        var bare = SchemaOrg.ForPlayer(new Player { ProviderId = "abc", CanonicalProviderId = "abc", Name = "Jane Doe" }, null, "https://wpblstats.com/");
 
         Assert.Equal("Jane Doe", bare["name"]);
         Assert.Equal("https://wpblstats.com/players/abc", bare["url"]);
@@ -131,7 +131,7 @@ public sealed class StructuredDataTests(PostgresFixture postgres)
     public void AHometown_IsWrittenFromWhateverPartsOfItTheLeagueHas()
     {
         var partial = SchemaOrg.ForPlayer(
-            new Player { ProviderId = "abc", Name = "Jane Doe", HometownCountry = "Japan" }, null, "https://wpblstats.com/");
+            new Player { ProviderId = "abc", CanonicalProviderId = "abc", Name = "Jane Doe", HometownCountry = "Japan" }, null, "https://wpblstats.com/");
 
         var address = ((IReadOnlyDictionary<string, object?>)partial["homeLocation"]!)["address"];
         var parts = Assert.IsType<Dictionary<string, object?>>(address);
@@ -148,7 +148,7 @@ public sealed class StructuredDataTests(PostgresFixture postgres)
     public void ANameContainingMarkup_CannotCloseTheScriptElement()
     {
         var node = SchemaOrg.ForPlayer(
-            new Player { ProviderId = "abc", Name = "</script><script>alert(1)</script>" }, null, "https://wpblstats.com/");
+            new Player { ProviderId = "abc", CanonicalProviderId = "abc", Name = "</script><script>alert(1)</script>" }, null, "https://wpblstats.com/");
 
         var json = SchemaOrg.Serialize(SchemaOrg.Document(node));
 
@@ -202,7 +202,7 @@ public sealed class StructuredDataTests(PostgresFixture postgres)
     public void ANestedNodeTheLeagueFilledNothingIn_IsDroppedByWhateverWouldHaveHeldIt()
     {
         var node = SchemaOrg.ForPlayer(
-            new Player { ProviderId = "abc", Name = "Jane Doe", HometownState = "Ohio" }, null, "https://wpblstats.com/");
+            new Player { ProviderId = "abc", CanonicalProviderId = "abc", Name = "Jane Doe", HometownState = "Ohio" }, null, "https://wpblstats.com/");
         Assert.True(node.ContainsKey("homeLocation"));
 
         var json = SchemaOrg.Serialize(SchemaOrg.Document(node));

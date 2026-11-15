@@ -33,7 +33,7 @@
             {
                 <li class="@leader.Family" data-leader="@leader.Key">
                     <a href="@leader.BoardHref">@leader.Label</a>
-                    <a href="/players/@leader.Player.ProviderId">@Display.PlayerLabel(leader.Player)</a>
+                    <a href="@Display.PlayerPath(leader.Player)">@Display.PlayerLabel(leader.Player)</a>
                     @* A name and a figure place nobody who does not already know the
                        rosters (#70). Plain text rather than a third link: the tile already
                        spends its two on the board and the player, and the team a

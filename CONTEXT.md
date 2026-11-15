@@ -110,8 +110,23 @@ A record that names an id itself beats an alias for that id within one directory
 across pages only the audit catches it, by flagging the alias as redundant.
 It is the site's only answer to "which ids are the same woman", and it is curated, never
 inferred: the audit (`scripts/player-id-audit.sh`) suggests candidates by name, and a
-person adds them. Still two players, two pages, two stat lines until #227 merges them.
-_Avoid_: duplicate player, merge (that is #227), name match
+person adds them. The feed still knows two players, and the site keeps both rows — every
+per-game line stays under the id it was recorded with — but since #227 she has one
+**canonical page** and one season line per phase.
+_Avoid_: duplicate player, merge (say canonical page), name match
+
+**Canonical page**:
+The one player page a woman the feed knows by several **player id aliases** is shown
+under, and the player her season lines are keyed to (`Player.CanonicalProviderId`). It is
+the id her league record names, when the site holds a player under it; otherwise the id of
+hers that played first, which for the four signed women whose record names none is her
+regular-season id. Every link to her goes there, whichever id the line in hand was
+recorded under; each of her other ids' URLs redirects there (301), and only it is in the
+sitemap and the player index. Her season line per phase sums the games of all her ids under the
+club of her latest game. A per-game line, a reconciliation and an attribution are still
+about the id the feed used: canonical is a fact about who she is, not about what the
+feed said.
+_Avoid_: primary id, main player, merged player
 
 **Phantom name**:
 A player the derivation invented by reading a narrative clause wrong — "Jaida Lee advanced

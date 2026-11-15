@@ -111,6 +111,28 @@ public sealed class LeagueFigureDisclosureTests(PostgresFixture postgres)
     }
 
     /// <summary>
+    /// A page's figures are every id of hers (#227), so its notice is too. Diana Ibarra's
+    /// page is her New York id, and New York's game is proved; the game that fell back is
+    /// one she played for Los Angeles under the id the feed minted her after the trade —
+    /// listed in her log on this page, and counted in her line here, so disclosed here.
+    /// </summary>
+    [Fact]
+    public async Task AFallbackUnderAnotherIdOfHers_IsDisclosedOnHerPage()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-20260904T003617Z-000000.json");
+        await site.IngestBoxscoreAsync("boxscore-8alsgvzc90ypwphl-20260803T164856Z.json");
+
+        // The Los Angeles at San Francisco final of 08-21 with Los Angeles's team hits
+        // tampered 9 -> 10, so the whole game publishes the league's figures.
+        await site.IngestBoxscoreAsync("boxscore-corrupted-la-team-hits.json");
+
+        var html = await site.GetPageAsync("/players/moizfkn9dtrm4vno");
+
+        Assert.Contains("data-league-figures", html);
+    }
+
+    /// <summary>
     /// The rejected option, asserted as absent. A leaderboard row, a season total and a
     /// game-log row are each a figure, and none of them may carry a marker of its own —
     /// the notice is the whole of the disclosure.

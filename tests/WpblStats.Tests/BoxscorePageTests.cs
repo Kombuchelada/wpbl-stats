@@ -267,6 +267,26 @@ public sealed class BoxscorePageTests(PostgresFixture postgres)
         Assert.Equal("6yezcikkcsqlcbk4", homeBatters[0]); // Blunt, batting 1st
     }
 
+    /// <summary>
+    /// A line keeps the id the feed recorded it under, and its link goes to the woman's
+    /// page (#227). Diana Ibarra led off for Los Angeles on 08-21 under the id the feed
+    /// minted her at the trade; her page is the New York id her league record names, and
+    /// the Los Angeles one only redirects there.
+    /// </summary>
+    [Fact]
+    public async Task ALineUnderAnAliasId_LinksToHerCanonicalPage()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-20260904T003617Z-000000.json");
+        await site.IngestBoxscoreAsync(HomeRunBoxscore);
+        await site.IngestBoxscoreAsync("boxscore-awbrugq1q63c3uph-20260903T011806Z.json");
+
+        var html = await site.GetPageAsync("/games/awbrugq1q63c3uph");
+
+        var ibarra = HtmlAssert.TableRow(html, "data-batting-player-id", "27svefz41ds4k58k");
+        Assert.Contains("href=\"/players/moizfkn9dtrm4vno\"", ibarra);
+    }
+
     [Fact]
     public async Task BoxscorePage_CapitalizesPositions()
     {

@@ -83,6 +83,14 @@ public static class Display
                 : PlayerNameCorrections.Name(player.ProviderId, player.Name);
 
     /// <summary>
+    /// Where a player's page is: her canonical page (<see cref="Player.CanonicalProviderId"/>,
+    /// issue #227), whichever of her ids the line in hand was recorded under. A link built
+    /// from <see cref="Player.ProviderId"/> instead is a link to an alias, which is one
+    /// redirect away from her page at best.
+    /// </summary>
+    public static string PlayerPath(Player player) => "/players/" + player.CanonicalProviderId;
+
+    /// <summary>
     /// Age in completed years on a given day — the birthday having passed decides it, so
     /// this is a subtraction and a comparison, never a division.
     /// </summary>

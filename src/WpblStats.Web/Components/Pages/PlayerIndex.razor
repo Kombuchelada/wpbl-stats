@@ -36,9 +36,9 @@
             @foreach (var row in _rows)
             {
                 <tr data-index-player-id="@row.Player.ProviderId">
-                    <td>@Jersey(row.Player)</td>
+                    <td>@row.Number</td>
                     <th scope="row">
-                        <a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a>
+                        <a href="@Display.PlayerPath(row.Player)">@Display.PlayerLabel(row.Player)</a>
                     </th>
                     <td class="text">
                         @if (row.Team is not null)
@@ -56,17 +56,22 @@
 </StatTable>
 
 @code {
-    private sealed record Row(Player Player, Team? Team);
+    /// <param name="Player">Her canonical player: the page the row links and names.</param>
+    /// <param name="Number">The number she wears now (<see cref="CanonicalPlayers.NumbersAsync"/>).</param>
+    private sealed record Row(Player Player, Team? Team, string Number);
 
     private IReadOnlyList<Row> _rows = [];
 
     protected override async Task OnInitializedAsync()
     {
-        // Every player row, not every player with a season line: this page and
+        // Every woman with a page, not every player with a season line: this page and
         // /sitemap.xml must list the same set, or the index stops being the thing that
         // makes a player page reachable without one. A player who sat on a boxscore
         // roster and never appeared has a page, and no leaderboard will ever show her.
+        // A woman the feed knows by several ids has one page and is one row; her other
+        // ids redirect to it (issue #227).
         var players = await Db.Players.AsNoTracking().ToListAsync();
+        var numbers = await CanonicalPlayers.NumbersAsync(Db, players);
 
         // Her club is the one on her latest season line. Ordering has to be total, not
         // just by season: a UNION ALL emits the three families in no guaranteed order, and
@@ -105,17 +110,14 @@
         // Name order, ordinal, matching a team page's roster. Deliberately the whole
         // label rather than a surname pulled out of it: the label is the league's own
         // spelling and this site has no rule for where a surname starts in one.
+        //
+        // Her club needs nothing extra: a season line is keyed to her canonical player
+        // whichever of her ids played the games in it, so it is already hers. Her number
+        // does, and comes from where her page's comes from.
         _rows = players
+            .Where(p => p.ProviderId == p.CanonicalProviderId)
             .OrderBy(Display.PlayerLabel, StringComparer.Ordinal)
-            .Select(p => new Row(p, teams.GetValueOrDefault(p.Id)))
+            .Select(p => new Row(p, teams.GetValueOrDefault(p.Id), numbers[p.CanonicalProviderId]))
             .ToList();
     }
-
-    /// <summary>
-    /// The number on her back: the feed's, which is what a box score printed, and the
-    /// league's roster jersey where no boxscore has given her one — the same fallback the
-    /// player page's identity block uses.
-    /// </summary>
-    private static string Jersey(Player player) =>
-        player.Uniform.Length > 0 ? player.Uniform : player.LeagueJersey;
 }

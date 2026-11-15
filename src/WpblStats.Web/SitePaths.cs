@@ -45,7 +45,10 @@ public static class SitePaths
         paths.AddRange(await db.Teams.AsNoTracking()
             .Select(t => "/teams/" + t.ProviderId).Distinct()
             .OrderBy(path => path).ToListAsync(cancellationToken));
+        // A woman's canonical page only: every other id of hers redirects to it (issue
+        // #227), so it is the superseded entries' case below, for a player.
         paths.AddRange(await db.Players.AsNoTracking()
+            .Where(p => p.ProviderId == p.CanonicalProviderId)
             .Select(p => "/players/" + p.ProviderId).Distinct()
             .OrderBy(path => path).ToListAsync(cancellationToken));
         // Superseded entries are left out: their box score pages have no content, and every

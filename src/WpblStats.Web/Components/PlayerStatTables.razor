@@ -16,7 +16,12 @@
    Absence is a section that is not here. Each table is gated on its own line, so a woman
    with no postseason play renders no Postseason heading at all rather than an empty table
    under one, which would say she was there and did nothing — false for all but a handful
-   of the league, since two of the four clubs are not in Series A. *@
+   of the league, since two of the four clubs are not in Series A.
+
+   A season table is one row, her line, for everyone who played for one club in the
+   phase. A woman traded mid-season gets the usual presentation instead (#227): a row per
+   club under a Team column, then her line as Total — the same line, the one the boards
+   rank — and only that row is bolded for a league lead (see SeasonRow). *@
 
 @if (Lines.Batting is { } batting)
 {
@@ -25,31 +30,36 @@
         <table class="batting" @attributes='Hook("batting")'>
             <thead>
                 <tr>
+                    @TeamHeader(Lines.BattingByClub)
                     <th scope="col">G</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
                     <th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th><th scope="col">CS</th>
                     <th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td>@BattingCell(batting, l => l.Games)</td>
-                    <td>@BattingCell(batting, l => l.PlateAppearances)</td>
-                    <td>@BattingCell(batting, l => l.AtBats)</td>
-                    <td>@BattingCell(batting, l => l.Runs)</td>
-                    <td>@BattingCell(batting, l => l.Hits)</td>
-                    <td>@BattingCell(batting, l => l.Doubles)</td>
-                    <td>@BattingCell(batting, l => l.Triples)</td>
-                    <td>@BattingCell(batting, l => l.HomeRuns)</td>
-                    <td>@BattingCell(batting, l => l.RunsBattedIn)</td>
-                    <td>@BattingCell(batting, l => l.Walks)</td>
-                    <td>@BattingCell(batting, l => l.Strikeouts)</td>
-                    <td>@BattingCell(batting, l => l.StolenBases)</td>
-                    <td>@BattingCell(batting, l => l.CaughtStealing)</td>
-                    <td>@BattingRateCell(batting, l => l.BattingAverage)</td>
-                    <td>@BattingRateCell(batting, l => l.OnBasePercentage)</td>
-                    <td>@BattingRateCell(batting, l => l.Slugging)</td>
-                    <td>@BattingRateCell(batting, l => l.Ops)</td>
-                </tr>
+                @foreach (var row in Rows(batting, Lines.BattingByClub, l => l.Team))
+                {
+                    <tr>
+                        @RowLabel(row)
+                        <td>@BattingCell(row, l => l.Games)</td>
+                        <td>@BattingCell(row, l => l.PlateAppearances)</td>
+                        <td>@BattingCell(row, l => l.AtBats)</td>
+                        <td>@BattingCell(row, l => l.Runs)</td>
+                        <td>@BattingCell(row, l => l.Hits)</td>
+                        <td>@BattingCell(row, l => l.Doubles)</td>
+                        <td>@BattingCell(row, l => l.Triples)</td>
+                        <td>@BattingCell(row, l => l.HomeRuns)</td>
+                        <td>@BattingCell(row, l => l.RunsBattedIn)</td>
+                        <td>@BattingCell(row, l => l.Walks)</td>
+                        <td>@BattingCell(row, l => l.Strikeouts)</td>
+                        <td>@BattingCell(row, l => l.StolenBases)</td>
+                        <td>@BattingCell(row, l => l.CaughtStealing)</td>
+                        <td>@BattingRateCell(row, l => l.BattingAverage)</td>
+                        <td>@BattingRateCell(row, l => l.OnBasePercentage)</td>
+                        <td>@BattingRateCell(row, l => l.Slugging)</td>
+                        <td>@BattingRateCell(row, l => l.Ops)</td>
+                    </tr>
+                }
             </tbody>
         </table>
     </StatTable>
@@ -93,22 +103,27 @@
         <table class="pitching" @attributes='Hook("pitching")'>
             <thead>
                 <tr>
+                    @TeamHeader(Lines.PitchingByClub)
                     <th scope="col">G</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
                     <th scope="col">ERA</th><th scope="col">WHIP</th>
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td>@PitchingCell(pitching, l => l.Games)</td>
-                    <td>@InningsPitchedCell(pitching)</td>
-                    <td>@PitchingCell(pitching, l => l.Hits)</td>
-                    <td>@PitchingCell(pitching, l => l.Runs)</td>
-                    <td>@PitchingCell(pitching, l => l.EarnedRuns)</td>
-                    <td>@PitchingCell(pitching, l => l.Walks)</td>
-                    <td>@PitchingCell(pitching, l => l.Strikeouts)</td>
-                    <td>@PitchingRateCell(pitching, l => l.EarnedRunAverage)</td>
-                    <td>@PitchingRateCell(pitching, l => l.Whip)</td>
-                </tr>
+                @foreach (var row in Rows(pitching, Lines.PitchingByClub, l => l.Team))
+                {
+                    <tr>
+                        @RowLabel(row)
+                        <td>@PitchingCell(row, l => l.Games)</td>
+                        <td>@InningsPitchedCell(row)</td>
+                        <td>@PitchingCell(row, l => l.Hits)</td>
+                        <td>@PitchingCell(row, l => l.Runs)</td>
+                        <td>@PitchingCell(row, l => l.EarnedRuns)</td>
+                        <td>@PitchingCell(row, l => l.Walks)</td>
+                        <td>@PitchingCell(row, l => l.Strikeouts)</td>
+                        <td>@PitchingRateCell(row, l => l.EarnedRunAverage)</td>
+                        <td>@PitchingRateCell(row, l => l.Whip)</td>
+                    </tr>
+                }
             </tbody>
         </table>
     </StatTable>
@@ -151,24 +166,29 @@
         <table @attributes='Hook("fielding")'>
             <thead>
                 <tr>
+                    @TeamHeader(Lines.FieldingByClub)
                     <th scope="col" class="text">Pos</th><th scope="col">G</th><th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th>
                     <th scope="col">DP</th><th scope="col">FLD%</th><th scope="col">SBA</th><th scope="col">CSB</th><th scope="col">PB</th>
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td class="text">@Display.PositionLabel(fielding.Positions)</td>
-                    <td>@fielding.Games</td>
-                    <td>@fielding.TotalChances</td>
-                    <td>@fielding.Putouts</td>
-                    <td>@fielding.Assists</td>
-                    <td>@fielding.Errors</td>
-                    <td>@fielding.DoublePlays</td>
-                    <td>@Display.Rate3(fielding.FieldingPercentage)</td>
-                    <td>@fielding.StolenBasesAllowed</td>
-                    <td>@fielding.CaughtStealingBy</td>
-                    <td>@fielding.PassedBalls</td>
-                </tr>
+                @foreach (var row in Rows(fielding, Lines.FieldingByClub, l => l.Team))
+                {
+                    <tr>
+                        @RowLabel(row)
+                        <td class="text">@Display.PositionLabel(row.Line.Positions)</td>
+                        <td>@row.Line.Games</td>
+                        <td>@row.Line.TotalChances</td>
+                        <td>@row.Line.Putouts</td>
+                        <td>@row.Line.Assists</td>
+                        <td>@row.Line.Errors</td>
+                        <td>@row.Line.DoublePlays</td>
+                        <td>@Display.Rate3(row.Line.FieldingPercentage)</td>
+                        <td>@row.Line.StolenBasesAllowed</td>
+                        <td>@row.Line.CaughtStealingBy</td>
+                        <td>@row.Line.PassedBalls</td>
+                    </tr>
+                }
             </tbody>
         </table>
     </StatTable>
@@ -270,18 +290,55 @@
     private static IReadOnlyDictionary<string, object> Attribute(string name, object value = null!) =>
         new Dictionary<string, object> { [name] = value ?? true };
 
-    private MarkupString BattingCell(SeasonBattingLine line, Func<SeasonBattingLine, int> stat) =>
-        Display.StatCell(stat(line).ToString(), Leads?.LeadsBatting(line, stat) ?? false);
+    /// <summary>
+    /// One body row of a season table: her line, or one club's share of it.
+    /// <para>
+    /// <see cref="Leads"/> travels with the row because only her whole line may be bolded.
+    /// A league lead is a claim about the totals the leaderboards rank, and a club's share
+    /// is not one of them — a figure equal to the leader's in a row that is not her line
+    /// would be a lead she does not hold, printed in the accent.
+    /// </para>
+    /// </summary>
+    private sealed record SeasonRow<TLine>(TLine Line, Team? Club, bool Labelled, LeagueLeads? Leads);
 
-    private MarkupString BattingRateCell(SeasonBattingLine line, Func<SeasonBattingLine, double?> stat) =>
-        Display.StatCell(Display.Rate3(stat(line)), Leads?.LeadsQualifiedBatting(line, stat) ?? false);
+    /// <summary>
+    /// The rows of one family's season table. For nearly everyone that is her line and
+    /// nothing else, exactly as it always was. For a woman who played for more than one
+    /// club in this phase it is the usual presentation of a traded player (#227): a row per
+    /// club, in the order she played for them, each labelled with it, closing on her line
+    /// labelled Total — last, where the table's closing rule is drawn, because it is what
+    /// the rows above it add up to.
+    /// </summary>
+    private IReadOnlyList<SeasonRow<TLine>> Rows<TLine>(
+        TLine line, IReadOnlyList<TLine> byClub, Func<TLine, Team?> club) =>
+        byClub.Count == 0
+            ? [new(line, null, Labelled: false, Leads)]
+            : [.. byClub.Select(share => new SeasonRow<TLine>(share, club(share), Labelled: true, Leads: null)),
+               new(line, null, Labelled: true, Leads)];
 
-    private MarkupString PitchingCell(SeasonPitchingLine line, Func<SeasonPitchingLine, int> stat) =>
-        Display.StatCell(stat(line).ToString(), Leads?.LeadsPitching(line, stat) ?? false);
+    /// <summary>The Team column's heading, on a table that has a row per club.</summary>
+    private static RenderFragment? TeamHeader<TLine>(IReadOnlyList<TLine> byClub) => byClub.Count == 0 ? null
+        : @<th scope="col">Team</th>;
 
-    private MarkupString InningsPitchedCell(SeasonPitchingLine line) =>
-        Display.StatCell(line.InningsPitched, Leads?.LeadsPitching(line, l => l.Outs) ?? false);
+    /// <summary>
+    /// A row's label in the Team column: the club whose share it is, or Total for her whole
+    /// line. Nothing on a table with one row, which has no Team column.
+    /// </summary>
+    private static RenderFragment? RowLabel<TLine>(SeasonRow<TLine> row) => !row.Labelled ? null
+        : @<th scope="row">@if (row.Club is { } club) { <TeamLink Team="club" /> } else { @("Total") }</th>;
 
-    private MarkupString PitchingRateCell(SeasonPitchingLine line, Func<SeasonPitchingLine, double?> stat) =>
-        Display.StatCell(Display.Fixed2(stat(line)), Leads?.LeadsQualifiedPitchingLow(line, stat) ?? false);
+    private static MarkupString BattingCell(SeasonRow<SeasonBattingLine> row, Func<SeasonBattingLine, int> stat) =>
+        Display.StatCell(stat(row.Line).ToString(), row.Leads?.LeadsBatting(row.Line, stat) ?? false);
+
+    private static MarkupString BattingRateCell(SeasonRow<SeasonBattingLine> row, Func<SeasonBattingLine, double?> stat) =>
+        Display.StatCell(Display.Rate3(stat(row.Line)), row.Leads?.LeadsQualifiedBatting(row.Line, stat) ?? false);
+
+    private static MarkupString PitchingCell(SeasonRow<SeasonPitchingLine> row, Func<SeasonPitchingLine, int> stat) =>
+        Display.StatCell(stat(row.Line).ToString(), row.Leads?.LeadsPitching(row.Line, stat) ?? false);
+
+    private static MarkupString InningsPitchedCell(SeasonRow<SeasonPitchingLine> row) =>
+        Display.StatCell(row.Line.InningsPitched, row.Leads?.LeadsPitching(row.Line, l => l.Outs) ?? false);
+
+    private static MarkupString PitchingRateCell(SeasonRow<SeasonPitchingLine> row, Func<SeasonPitchingLine, double?> stat) =>
+        Display.StatCell(Display.Fixed2(stat(row.Line)), row.Leads?.LeadsQualifiedPitchingLow(row.Line, stat) ?? false);
 }
