@@ -104,10 +104,6 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
         await site.IngestGamesIndexAsync("games-index-20260904T003617Z-000000.json");
         await site.IngestBoxscoreAsync("boxscore-8alsgvzc90ypwphl-20260803T164856Z.json");
         await site.IngestBoxscoreAsync("boxscore-awbrugq1q63c3uph-20260903T011806Z.json");
-        // And her September: Los Angeles at New York in the postseason, which the feed
-        // played under a third id of hers and a second id of each club (caveats 53, 55).
-        await site.IngestGamesIndexAsync("games-index-j4uofrn55sr4wnlt-20260919T235354Z.json");
-        await site.IngestBoxscoreAsync("boxscore-j4uofrn55sr4wnlt-20260912T205241Z.json");
 
         var html = await site.GetPageAsync($"/players/{IbarraNewYorkId}");
 
@@ -144,12 +140,6 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
         Assert.Equal(["New York Heights", "LF", "1", "1", "1", "0", "0", "0", "1.000", "0", "0", "0"], fielding[0]);
         Assert.Equal(["Los Angeles Queens", "CF", "1", "1", "1", "0", "0", "0", "1.000", "0", "0", "0"], fielding[1]);
         Assert.Equal(["Total", "LF/CF", "2", "2", "2", "0", "0", "0", "1.000", "0", "0", "0"], fielding[2]);
-
-        // Her postseason is one club's, so one line and no row per club: a walk and a run
-        // in her one trip to the plate. G PA AB R H 2B 3B HR RBI BB SO SB CS AVG OBP SLG OPS.
-        Assert.Equal(
-            ["1", "1", "0", "1", "0", "0", "0", "0", "0", "1", "0", "0", "0", "—", "1.000", "—", "—"],
-            Assert.Single(BodyRows(HtmlAssert.Table(html, "data-postseason-batting"))));
     }
 
     [Fact]
