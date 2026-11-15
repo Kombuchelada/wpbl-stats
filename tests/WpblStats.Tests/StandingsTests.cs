@@ -23,6 +23,27 @@ public sealed class StandingsTests(PostgresFixture postgres)
     /// <summary>The same table four days earlier, hand-edited: a different leader, no tie.</summary>
     private const string EarlierStandingsSnapshot = "standings-superseded.json";
 
+    /// <summary>
+    /// The postseason's own provider season (docs/api-recon.md caveat 55): one Series A
+    /// game, played, which creates the season and the <b>team id aliases</b> of its two clubs.
+    /// </summary>
+    private const string PlayoffsGamesSnapshot = "games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json";
+
+    /// <summary>
+    /// The table the provider serves for that season, from the Archive on 2026-11-14 —
+    /// four team id aliases with their postseason records — trimmed to the two clubs
+    /// the games index above names, because standings ingest refuses a team it has not
+    /// created.
+    /// </summary>
+    private const string PlayoffsStandingsSnapshot = "standings-i6lv598xq7fqc0z7-20261114T201700Z-trimmed.json";
+
+    /// <summary>
+    /// A later regular season's games index (the synthetic 2027 one MultiSeasonTests uses),
+    /// with no standings captured for that season yet.
+    /// </summary>
+    private const string SecondSeasonGamesSnapshot = "games-index-second-season.json";
+    private const string SecondSeasonGameId = "x2027gamex000001";
+
     private const string Queens = "v4gisr4rbgmn67b0";
     private const string Heights = "fttth861nft1j2s7";
     private const string Firebells = "vhubhz8li07tmgq8";
@@ -46,6 +67,50 @@ public sealed class StandingsTests(PostgresFixture postgres)
         AssertStandingsRow(html, Firebells, "San Francisco Firebells", "2", "2", ".500", "1.0", "+1");
         AssertStandingsRow(html, Hunters, "Boston Hunters", "1", "2", ".333", "1.5", "-13");
         AssertStandingsRow(html, Heights, "New York Heights", "1", "2", ".333", "1.5", "0");
+    }
+
+    /// <summary>
+    /// The postseason is filed under a season of its own with a newer id, and the provider
+    /// serves a table for that season too (caveat 55). The home page's table is still the
+    /// regular season's (CONTEXT.md, <b>Standings</b>), and once that season is played out
+    /// it says so — which a page reading the playoffs season could not, since that season
+    /// has no regular-season end to have reached.
+    /// </summary>
+    [Fact]
+    public async Task HomePage_ShowsTheRegularSeasonsTable_ThoughThePlayoffsSeasonHasOne()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+        await site.IngestGamesIndexAsync(PlayoffsGamesSnapshot);
+        await site.IngestStandingsAsync(PlayoffsStandingsSnapshot);
+
+        // What lets the heading tell the two seasons' tables apart.
+        await site.PlayOutTheRegularSeasonAsync();
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
+        Assert.Contains("Final regular-season standings", html);
+    }
+
+    /// <summary>
+    /// A new season's first games arrive before the league's first table for it. Until that
+    /// table is captured the home page keeps the last one it has rather than going blank on
+    /// opening day — a regular season's table, never the playoffs' (caveat 55).
+    /// </summary>
+    [Fact]
+    public async Task HomePage_KeepsLastSeasonsTable_UntilTheNewSeasonHasOne()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+        await site.IngestGamesIndexAsync(SecondSeasonGamesSnapshot);
+
+        var html = await site.GetPageAsync("/");
+
+        Assert.Contains($"data-game-id=\"{SecondSeasonGameId}\"", html);
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
     }
 
     [Fact]

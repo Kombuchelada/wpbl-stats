@@ -573,7 +573,7 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
         await site.IngestStandingsAsync(StandingsSnapshot);
         await PlayTheFirstPostseasonGameAsync(site);
 
-        await PlayOutTheRegularSeasonAsync(site);
+        await site.PlayOutTheRegularSeasonAsync();
 
         var html = await site.GetHomePageAsync();
         Assert.Contains("Final regular-season standings", html);
@@ -623,7 +623,7 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
         // Every game settled *and* the boundary erased, in that order and in one write, so
         // that the only thing left to refuse the label is the missing boundary. A later
         // games-index snapshot would write the curated judgement back.
-        await PlayOutTheRegularSeasonAsync(site, forgetTheBoundary: true);
+        await site.PlayOutTheRegularSeasonAsync(forgetTheBoundary: true);
 
         Assert.DoesNotContain("Final regular-season standings", await site.GetHomePageAsync());
     }
@@ -680,28 +680,6 @@ public sealed class PostseasonTotalsTests(PostgresFixture postgres)
             ],
             ScheduleRows(schedule, "schedule-game-id").TakeLast(5));
     }
-
-    /// <summary>
-    /// The rest of the regular season played out: every game of it final, which is what
-    /// makes the standings' last reading their final one. Staged rather than ingested
-    /// because no captured snapshot has it — the archive's latest games index is the
-    /// fourth of September, with the last three fixtures still to come.
-    /// </summary>
-    /// <param name="forgetTheBoundary">
-    /// Also clears the season's recorded end of the regular season, for the one test about
-    /// a season nobody has read it for.
-    /// </param>
-    private static Task PlayOutTheRegularSeasonAsync(
-        SiteHarness site, bool forgetTheBoundary = false) =>
-        site.ExecuteAsync(async db =>
-        {
-            foreach (var game in await db.Games.Where(g => g.Phase == GamePhase.RegularSeason).ToListAsync())
-                game.Status = "Final";
-
-            if (forgetTheBoundary)
-                (await db.Seasons.SingleAsync(s => s.ProviderId == InauguralSeasonId))
-                    .RegularSeasonEnd = null;
-        });
 
     /// <summary>
     /// A schedule as a reader reads down it: each row's game id in document order, with

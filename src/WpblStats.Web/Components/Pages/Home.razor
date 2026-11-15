@@ -135,12 +135,13 @@
     private bool _regularSeasonIsOver;
 
     /// <summary>
-    /// What the standings table is called, and what its scroll region is named. The league
-    /// publishes no postseason table — the standings endpoint refuses
-    /// <c>scope=postseason</c> outright (ADR-0012) — and this one is taken and never
-    /// rebuilt (CONTEXT.md, <b>Standings</b>), so once the regular season is over it simply
-    /// stops. A stopped table left unlabelled reads as a live one; named for the part of
-    /// the year it is the record of, it reads as the record it is.
+    /// What the standings table is called, and what its scroll region is named. The table
+    /// is the regular season's alone — the standings endpoint refuses
+    /// <c>scope=postseason</c> outright (ADR-0012), and the table it serves for the
+    /// playoffs' own season (docs/api-recon.md caveat 55) is not shown — and it is taken
+    /// and never rebuilt (CONTEXT.md, <b>Standings</b>), so once the regular season is over
+    /// it simply stops. A stopped table left unlabelled reads as a live one; named for the
+    /// part of the year it is the record of, it reads as the record it is.
     /// </summary>
     private string StandingsHeading =>
         _regularSeasonIsOver ? "Final regular-season standings" : "Standings";
@@ -175,21 +176,40 @@
             .ThenBy(g => g.ProviderId)
             .ToListAsync();
 
-        // The league's table for the latest season, in the provider's own order. `Rank`
-        // repeats on a tie and the league has published no tiebreaker, so `Position` —
-        // where they listed the team — is the only ordering here that is not this site's
-        // invention. Latest season only, like the player and team pages: multi-season UI
-        // is out of MVP scope (#19).
-        var rows = await Db.StandingsRows.AsNoTracking()
+        // The league's table for the latest regular season, in the provider's own order.
+        // `Rank` repeats on a tie and the league has published no tiebreaker, so
+        // `Position` — where they listed the team — is the only ordering here that is not
+        // this site's invention. One year only, like the player and team pages:
+        // multi-season UI is out of MVP scope (#19).
+        //
+        // The regular season by the phase its games are classified in (ADR-0012), and
+        // not the newest season with a table: the provider files the postseason under a
+        // season of its own with a newer id and serves a table for that one too (caveat
+        // 55), the playoffs' — the season the newest id would have shown all autumn.
+        //
+        // And the latest regular season *with a table*: a new season's first games arrive
+        // before the league's first table for it, and the page keeps last year's final one
+        // through that gap rather than going blank on opening day (#249 review). Only a
+        // season some regular-season game belongs to qualifies, so a playoffs table never
+        // stands in for it.
+        var latestRegularSeasonId = PageYear.Of(_games.Select(g => (g.SeasonId, g.Phase)))
+            .SeasonOf(GamePhase.RegularSeason);
+        var regularSeasonIds = _games
+            .Where(g => g.Phase == GamePhase.RegularSeason && g.SeasonId <= latestRegularSeasonId)
+            .Select(g => g.SeasonId)
+            .Distinct()
+            .ToList();
+        var regularSeasonId = await Db.StandingsRows.AsNoTracking()
+            .Where(r => regularSeasonIds.Contains(r.SeasonId))
+            .Select(r => (int?)r.SeasonId)
+            .MaxAsync() ?? latestRegularSeasonId;
+        _standings = await Db.StandingsRows.AsNoTracking()
             .Include(r => r.Team)
-            .ToListAsync();
-        var latestSeasonId = rows.Select(r => r.SeasonId).DefaultIfEmpty(0).Max();
-        _standings = rows
-            .Where(r => r.SeasonId == latestSeasonId)
+            .Where(r => r.SeasonId == regularSeasonId)
             .OrderBy(r => r.Position)
             .ThenBy(r => r.Id)
-            .ToList();
-        _regularSeasonIsOver = await RegularSeasonIsOverAsync(latestSeasonId);
+            .ToListAsync();
+        _regularSeasonIsOver = await RegularSeasonIsOverAsync(regularSeasonId);
         _leaders = await ComputeLeadersAsync();
     }
 

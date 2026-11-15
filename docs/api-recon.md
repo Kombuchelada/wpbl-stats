@@ -1768,6 +1768,21 @@ observation is the durable part and the response is in the ADR.
     chained — under the same exit code. Run it when a new season or postseason starts: the
     provider will presumably mint new ids again.
 
+    **And the playoffs season has a standings table of its own.** ADR-0012 found
+    `scope=postseason` refused and concluded there is no postseason table, but
+    `/v1/seasons/i6lv598xq7fqc0z7/standings` answers at the default overall scope like any
+    season: the Archive holds 247 snapshots under `rest/standings/i6lv598xq7fqc0z7/`, empty
+    (`count: 0`) at the first capture on 2026-09-09 and listing teams from 09-10 on, the
+    last reaching `source_through` 2026-09-23T02:48:20Z — the four clubs under their team
+    id aliases with their postseason win–loss, a postseason table in all but name. Ingest stores it
+    like any season's table, so until issue #239 the home page, which showed the season
+    with the newest id holding standings rows, showed the playoffs' table all autumn under
+    a heading that could never say "final" (the playoffs season has no regular-season
+    end). It now shows the table of the latest season that holds a regular-season game
+    and has a table, so a new season's opening days keep last year's final table rather
+    than a blank (#249); the playoffs' table is still ingested and is shown nowhere
+    (bracket revisit parked as #252).
+
 ## Player bios and portraits: a second source, the league's WordPress site
 
 Recon 2026-08-05. The stats proxy has no player endpoint and boxscores carry only
