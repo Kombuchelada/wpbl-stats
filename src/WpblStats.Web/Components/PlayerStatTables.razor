@@ -30,10 +30,7 @@
         <table class="batting" @attributes='Hook("batting")'>
             <thead>
                 <tr>
-                    @if (Lines.BattingByClub.Count > 0)
-                    {
-                        <th scope="col">Team</th>
-                    }
+                    @TeamHeader(Lines.BattingByClub)
                     <th scope="col">G</th><th scope="col">PA</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">2B</th><th scope="col">3B</th><th scope="col">HR</th>
                     <th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">SB</th><th scope="col">CS</th>
                     <th scope="col">AVG</th><th scope="col">OBP</th><th scope="col">SLG</th><th scope="col">OPS</th>
@@ -43,10 +40,7 @@
                 @foreach (var row in Rows(batting, Lines.BattingByClub, l => l.Team))
                 {
                     <tr>
-                        @if (row.Labelled)
-                        {
-                            <th scope="row">@if (row.Club is { } club) { <TeamLink Team="club" /> } else { @("Total") }</th>
-                        }
+                        @RowLabel(row)
                         <td>@BattingCell(row, l => l.Games)</td>
                         <td>@BattingCell(row, l => l.PlateAppearances)</td>
                         <td>@BattingCell(row, l => l.AtBats)</td>
@@ -109,10 +103,7 @@
         <table class="pitching" @attributes='Hook("pitching")'>
             <thead>
                 <tr>
-                    @if (Lines.PitchingByClub.Count > 0)
-                    {
-                        <th scope="col">Team</th>
-                    }
+                    @TeamHeader(Lines.PitchingByClub)
                     <th scope="col">G</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">ER</th><th scope="col">BB</th><th scope="col">SO</th>
                     <th scope="col">ERA</th><th scope="col">WHIP</th>
                 </tr>
@@ -121,10 +112,7 @@
                 @foreach (var row in Rows(pitching, Lines.PitchingByClub, l => l.Team))
                 {
                     <tr>
-                        @if (row.Labelled)
-                        {
-                            <th scope="row">@if (row.Club is { } club) { <TeamLink Team="club" /> } else { @("Total") }</th>
-                        }
+                        @RowLabel(row)
                         <td>@PitchingCell(row, l => l.Games)</td>
                         <td>@InningsPitchedCell(row)</td>
                         <td>@PitchingCell(row, l => l.Hits)</td>
@@ -178,10 +166,7 @@
         <table @attributes='Hook("fielding")'>
             <thead>
                 <tr>
-                    @if (Lines.FieldingByClub.Count > 0)
-                    {
-                        <th scope="col">Team</th>
-                    }
+                    @TeamHeader(Lines.FieldingByClub)
                     <th scope="col" class="text">Pos</th><th scope="col">G</th><th scope="col">TC</th><th scope="col">PO</th><th scope="col">A</th><th scope="col">E</th>
                     <th scope="col">DP</th><th scope="col">FLD%</th><th scope="col">SBA</th><th scope="col">CSB</th><th scope="col">PB</th>
                 </tr>
@@ -190,10 +175,7 @@
                 @foreach (var row in Rows(fielding, Lines.FieldingByClub, l => l.Team))
                 {
                     <tr>
-                        @if (row.Labelled)
-                        {
-                            <th scope="row">@if (row.Club is { } club) { <TeamLink Team="club" /> } else { @("Total") }</th>
-                        }
+                        @RowLabel(row)
                         <td class="text">@Display.PositionLabel(row.Line.Positions)</td>
                         <td>@row.Line.Games</td>
                         <td>@row.Line.TotalChances</td>
@@ -333,6 +315,17 @@
             ? [new(line, null, Labelled: false, Leads)]
             : [.. byClub.Select(share => new SeasonRow<TLine>(share, club(share), Labelled: true, Leads: null)),
                new(line, null, Labelled: true, Leads)];
+
+    /// <summary>The Team column's heading, on a table that has a row per club.</summary>
+    private static RenderFragment? TeamHeader<TLine>(IReadOnlyList<TLine> byClub) => byClub.Count == 0 ? null
+        : @<th scope="col">Team</th>;
+
+    /// <summary>
+    /// A row's label in the Team column: the club whose share it is, or Total for her whole
+    /// line. Nothing on a table with one row, which has no Team column.
+    /// </summary>
+    private static RenderFragment? RowLabel<TLine>(SeasonRow<TLine> row) => !row.Labelled ? null
+        : @<th scope="row">@if (row.Club is { } club) { <TeamLink Team="club" /> } else { @("Total") }</th>;
 
     private static MarkupString BattingCell(SeasonRow<SeasonBattingLine> row, Func<SeasonBattingLine, int> stat) =>
         Display.StatCell(stat(row.Line).ToString(), row.Leads?.LeadsBatting(row.Line, stat) ?? false);
