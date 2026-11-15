@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using WpblStats.Core.Domain;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -23,6 +25,20 @@ public sealed class StandingsTests(PostgresFixture postgres)
     /// <summary>The same table four days earlier, hand-edited: a different leader, no tie.</summary>
     private const string EarlierStandingsSnapshot = "standings-superseded.json";
 
+    /// <summary>
+    /// The postseason's own provider season (docs/api-recon.md caveat 55): one final
+    /// Series A game, which creates the season and two of its clubs' postseason team ids.
+    /// </summary>
+    private const string PlayoffsGamesSnapshot = "games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json";
+
+    /// <summary>
+    /// The table the provider serves for that season, from the Archive on 2026-11-14 —
+    /// four postseason team ids with their postseason records — trimmed to the two clubs
+    /// the games index above names, because standings ingest refuses a team it has not
+    /// created.
+    /// </summary>
+    private const string PlayoffsStandingsSnapshot = "standings-i6lv598xq7fqc0z7-20261114T201700Z-trimmed.json";
+
     private const string Queens = "v4gisr4rbgmn67b0";
     private const string Heights = "fttth861nft1j2s7";
     private const string Firebells = "vhubhz8li07tmgq8";
@@ -46,6 +62,36 @@ public sealed class StandingsTests(PostgresFixture postgres)
         AssertStandingsRow(html, Firebells, "San Francisco Firebells", "2", "2", ".500", "1.0", "+1");
         AssertStandingsRow(html, Hunters, "Boston Hunters", "1", "2", ".333", "1.5", "-13");
         AssertStandingsRow(html, Heights, "New York Heights", "1", "2", ".333", "1.5", "0");
+    }
+
+    /// <summary>
+    /// The postseason is filed under a season of its own with a newer id, and the provider
+    /// serves a table for that season too (caveat 55). The home page's table is still the
+    /// regular season's (CONTEXT.md, <b>Standings</b>), and once that season is played out
+    /// it says so — which a page reading the playoffs season could not, since that season
+    /// has no regular-season end to have reached.
+    /// </summary>
+    [Fact]
+    public async Task HomePage_ShowsTheRegularSeasonsTable_ThoughThePlayoffsSeasonHasOne()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+        await site.IngestGamesIndexAsync(PlayoffsGamesSnapshot);
+        await site.IngestStandingsAsync(PlayoffsStandingsSnapshot);
+
+        // The rest of the regular season played out, staged because no captured games
+        // index has it: what lets the heading tell the two seasons' tables apart.
+        await site.ExecuteAsync(async db =>
+        {
+            foreach (var game in await db.Games.Where(g => g.Phase == GamePhase.RegularSeason).ToListAsync())
+                game.Status = "Final";
+        });
+
+        var html = await site.GetHomePageAsync();
+
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
+        Assert.Contains("<h2>Final regular-season standings</h2>", html);
     }
 
     [Fact]
