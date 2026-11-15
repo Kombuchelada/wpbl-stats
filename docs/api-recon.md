@@ -1778,9 +1778,10 @@ observation is the durable part and the response is in the ADR.
     like any season's table, so until issue #239 the home page, which showed the season
     with the newest id holding standings rows, showed the playoffs' table all autumn under
     a heading that could never say "final" (the playoffs season has no regular-season
-    end). It now shows the table of the latest season holding a regular-season game, by
-    the same `PageYear` rule the player and team pages use; the playoffs' table is still
-    ingested and is shown nowhere.
+    end). It now shows the table of the latest season that holds a regular-season game
+    and has a table, so a new season's opening days keep last year's final table rather
+    than a blank (#249); the playoffs' table is still ingested and is shown nowhere
+    (bracket revisit parked as #252).
 
 ## Player bios and portraits: a second source, the league's WordPress site
 

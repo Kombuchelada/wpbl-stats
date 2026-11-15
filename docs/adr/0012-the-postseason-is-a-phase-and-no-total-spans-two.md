@@ -204,3 +204,26 @@ now `baseball-v4` rather than `baseball-v3`.
 postseason line is derived, proved and published by exactly the machinery a regular-season line
 is. This decides which bucket the number is summed into, and nothing about where the number
 came from.
+
+## Amended 2026-11-15 by #249: there is a postseason table, and the bracket's premise goes with it
+
+The Consequences say "there is no postseason table to take: the standings endpoint refuses
+`scope=postseason` outright." The refusal is real, but the conclusion drawn from it is wrong.
+The provider files the postseason under a season of its own (`i6lv598xq7fqc0z7`), and that
+season's standings answer at the default overall scope like any other season's. The Archive
+holds 247 snapshots of that table, 2026-09-09 to 09-23: the four clubs under their postseason
+team ids with their postseason win–loss (`docs/api-recon.md` caveat 55).
+
+What this changes:
+
+- **The home page shows the regular season's table, chosen by phase.** Ingest stores the
+  playoffs' table like any season's, so a page reading "the newest season with a table"
+  showed the playoffs all autumn (#239). The page now takes the latest season that holds a
+  regular-season game and has a table. Through the gap between a new season's first game and
+  the league's first table for it, it keeps the previous season's final table rather than
+  going blank (#249).
+- **The bracket's deferral loses one of its two reasons.** "A bracket would be the first
+  standing-like number this site computes" assumed nothing could be taken. A postseason view
+  can now take the league's own playoffs table instead. Whether that table is enough to
+  stand in for a bracket (series, rounds) is still open; it is parked as #252. The rest of
+  this decision stands: postseason is a phase, and no total spans two.

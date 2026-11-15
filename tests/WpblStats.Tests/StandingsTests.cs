@@ -37,6 +37,13 @@ public sealed class StandingsTests(PostgresFixture postgres)
     /// </summary>
     private const string PlayoffsStandingsSnapshot = "standings-i6lv598xq7fqc0z7-20261114T201700Z-trimmed.json";
 
+    /// <summary>
+    /// A later regular season's games index (the synthetic 2027 one MultiSeasonTests uses),
+    /// with no standings captured for that season yet.
+    /// </summary>
+    private const string SecondSeasonGamesSnapshot = "games-index-second-season.json";
+    private const string SecondSeasonGameId = "x2027gamex000001";
+
     private const string Queens = "v4gisr4rbgmn67b0";
     private const string Heights = "fttth861nft1j2s7";
     private const string Firebells = "vhubhz8li07tmgq8";
@@ -85,6 +92,25 @@ public sealed class StandingsTests(PostgresFixture postgres)
 
         Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
         Assert.Contains("Final regular-season standings", html);
+    }
+
+    /// <summary>
+    /// A new season's first games arrive before the league's first table for it. Until that
+    /// table is captured the home page keeps the last one it has rather than going blank on
+    /// opening day — a regular season's table, never the playoffs' (caveat 55).
+    /// </summary>
+    [Fact]
+    public async Task HomePage_KeepsLastSeasonsTable_UntilTheNewSeasonHasOne()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestStandingsAsync(StandingsSnapshot);
+        await site.IngestGamesIndexAsync(SecondSeasonGamesSnapshot);
+
+        var html = await site.GetPageAsync("/");
+
+        Assert.Contains($"data-game-id=\"{SecondSeasonGameId}\"", html);
+        Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
     }
 
     [Fact]
