@@ -36,8 +36,10 @@
 #   Exit 0: every player and team id is reached. Exit 1: an unaliased id or a
 #   problem in either table, each printed, and nothing else. Exit 2: it could not
 #   run — no archive or capture, a capture ingest would not apply, an unreadable
-#   alias table, bad arguments. Reads every boxscore snapshot in the Archive:
-#   about a minute and a half on Homelab's disk.
+#   alias table, bad arguments. Reads every boxscore snapshot and, for the team
+#   ids, every games-index capture in the Archive (the schedule is where a team
+#   row is made, so it can carry an id before any box score does): about 40
+#   seconds on devbox, and longer on Homelab's disk.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 

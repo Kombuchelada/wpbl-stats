@@ -30,10 +30,11 @@ Teams get the same audit, against the league's `wpbl_team` records and the team
 alias table, `src/WpblStats.Core/Curation/team-id-aliases.json`. The provider
 files the postseason under a season of its own and gives every club a new team id
 for it, and a record's `stats_team_id` names only the regular season's
-(caveat 55). It lists every team id the boxscores carry that no record names and
-no alias reaches, and checks that table the same four ways: a target no record
-names any more, an alias a record now names itself, an id aliased twice, and a
-chain. There are four clubs, so it suggests no candidates: the club's name and
+(caveat 55). It lists every team id the boxscores or the games index carry — the
+index is where ingest makes a team row, so a schedule can carry an id before any
+box score does — that no record names and no alias reaches, and checks that table
+the same four ways: a target no record names any more, an alias a record now
+names itself, an id aliased twice, and a chain. There are four clubs, so it suggests no candidates: the club's name and
 dates beside the id are enough.
 
 By default it reads the newest capture of each collection ingest would actually
@@ -60,8 +61,8 @@ Exit status:
 The archive is the provider's bytes and is read as untrusted: malformed snapshots,
 rows and records are skipped and counted rather than crashing the audit, and every
 string from the feed or the directory is printed escaped. Reads every boxscore
-snapshot, not only each game's last, because ingest mints a player row for any id
-any snapshot carried. Standard library only.
+snapshot and every games-index capture, not only the last, because ingest mints a
+player or team row for any id any snapshot carried. Standard library only.
 """
 
 from __future__ import annotations
@@ -282,6 +283,54 @@ def scan_boxscores(archive: str, skipped: collections.Counter) -> dict:
     return {"players": seen, "teams": teams, "clubs": clubs}
 
 
+def scan_games_index(archive: str, clubs: dict, skipped: collections.Counter) -> int:
+    """Add every team id any games-index capture carries to `clubs`; returns the capture count.
+
+    The games index is where a team row is made, so a team id is on the site from its
+    first schedule entry — a postseason announced before any of its box scores, say —
+    and a boxscore-only scan would not see it. An entry missing either team id is
+    skipped, as ingest skips it. A club's name is counted once per game here rather
+    than once per capture, so a schedule read thousands of times does not drown the
+    boxscore counts beside it.
+    """
+    root = os.path.join(archive, "rest", "games")
+    if not os.path.isdir(root):
+        raise InputError(f"no games index under {esc(root)} — pass --archive")
+    named = set()
+    captures_read = 0
+    for capture in sorted(glob.glob(os.path.join(root, "*.json"))):
+        try:
+            with open(capture, encoding="utf-8") as f:
+                body = json.load(f)
+        except (OSError, ValueError):
+            skipped["games-index captures that are not JSON"] += 1
+            continue
+        games = body.get("games") if isinstance(body, dict) else None
+        if not isinstance(games, list):
+            skipped["games-index captures without a games array"] += 1
+            continue
+        captures_read += 1
+        for entry in games:
+            if not isinstance(entry, dict):
+                skipped["games-index entries that are not objects"] += 1
+                continue
+            home, away = text(entry.get("home_team_id")), text(entry.get("away_team_id"))
+            if not home or not away:
+                continue  # the blank-record ghost, which ingest skips too (caveat 3)
+            game = text(entry.get("game_id"))
+            start = entry.get("scheduled_start")
+            day = start[:10] if isinstance(start, str) and ISO_DAY.match(start) else os.path.basename(capture)[:8]
+            for tid, name in ((home, text(entry.get("home_team_name"))),
+                              (away, text(entry.get("away_team_name")))):
+                club = clubs[tid]
+                if (tid, game, name) not in named:
+                    named.add((tid, game, name))
+                    club["names"][name] += 1
+                club["games"].add(game)
+                club["dates"].add(day)
+    return captures_read
+
+
 def fold(name: str) -> str:
     name = name.replace("’", "'")
     return "".join(c for c in unicodedata.normalize("NFKD", name.lower()) if c.isalnum())
@@ -324,6 +373,7 @@ def audit(args) -> int:
     team_aliases = load_aliases(args.team_aliases)
     scan = scan_boxscores(args.archive, skipped)
     feed, teams, clubs = scan["players"], scan["teams"], scan["clubs"]
+    schedules = scan_games_index(args.archive, clubs, skipped)
 
     by_sid = {r["sid"]: r for r in records if r["sid"]}
     by_slug = {r["slug"]: r for r in records if r["slug"]}
@@ -340,7 +390,8 @@ def audit(args) -> int:
 
     source("directory:", records, pages, newer, "--directory")
     source("teams:    ", team_records, team_pages, team_newer, "--teams")
-    print(f"boxscores: {len(feed)} player ids with games, {len(clubs)} team ids")
+    print(f"boxscores: {len(feed)} player ids with games")
+    print(f"schedules: {schedules} games-index captures; {len(clubs)} team ids in them and the boxscores")
     print(f"aliases:   {len(aliases)} in {shown(args.aliases)}, {len(team_aliases)} in {shown(args.team_aliases)}")
     for what, count in sorted(skipped.items()):
         print(f"skipped:   {count} {what}")
@@ -459,7 +510,7 @@ def main() -> int:
         description=__doc__.split("\n\n")[0],
         epilog="Exit 0: all reached. 1: unaliased ids or table problems. 2: the audit could not run.")
     parser.add_argument("--archive", default=os.path.join(REPO, "archive"),
-                        help="Archive root holding rest/boxscore/, wp/players/ and wp/teams/ "
+                        help="Archive root holding rest/boxscore/, rest/games/, wp/players/ and wp/teams/ "
                              "(default: ./archive)")
     parser.add_argument("--directory", nargs="+", metavar="PAGE",
                         help="directory capture pages (default: the newest capture ingest would apply)")

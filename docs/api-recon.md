@@ -1763,10 +1763,10 @@ observation is the durable part and the response is in the ADR.
     is the club's whole year: schedule, roster and stats over both ids' rows, still one
     section per phase, and a woman's per-club rows on her own page group by canonical team
     id rather than by row (issue #238). `scripts/player-id-audit.sh` audits the team ids
-    beside the player ids — every boxscore team id no record names and no alias reaches,
-    and an alias that is redundant, stale, doubled or chained — under the same exit code.
-    Run it when a new season or postseason starts: the provider will presumably mint new
-    ids again.
+    beside the player ids — every team id a box score or the games index carries that no
+    record names and no alias reaches, and an alias that is redundant, stale, doubled or
+    chained — under the same exit code. Run it when a new season or postseason starts: the
+    provider will presumably mint new ids again.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
