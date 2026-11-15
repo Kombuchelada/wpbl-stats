@@ -29,7 +29,7 @@
                 @foreach (var row in Lines.Batters)
                 {
                     <tr @attributes='Hook("batting-player-id", row.Player.ProviderId)'>
-                        <th scope="row"><a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a></th>
+                        <th scope="row"><a href="@Display.PlayerPath(row.Player)">@Display.PlayerLabel(row.Player)</a></th>
                         <td>@row.Line.PlateAppearances</td>
                         <td>@row.Line.AtBats</td>
                         <td>@row.Line.Runs</td>
@@ -85,7 +85,7 @@
                 @foreach (var row in Lines.Pitchers)
                 {
                     <tr @attributes='Hook("pitching-player-id", row.Player.ProviderId)'>
-                        <th scope="row"><a href="/players/@row.Player.ProviderId">@Display.PlayerLabel(row.Player)</a></th>
+                        <th scope="row"><a href="@Display.PlayerPath(row.Player)">@Display.PlayerLabel(row.Player)</a></th>
                         <td>@row.Line.InningsPitched</td>
                         <td>@row.Line.Hits</td>
                         <td>@row.Line.Runs</td>

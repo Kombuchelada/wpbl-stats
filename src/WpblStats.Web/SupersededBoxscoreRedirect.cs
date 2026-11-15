@@ -30,7 +30,7 @@ public static class SupersededBoxscoreRedirect
     public static void UseSupersededBoxscoreRedirect(this WebApplication app) =>
         app.Use(async (context, next) =>
         {
-            if (BoxscoreGameId(context.Request.Path) is { } gameId)
+            if (RouteId(context.Request.Path, "games") is { } gameId)
             {
                 var db = context.RequestServices.GetRequiredService<WpblDbContext>();
                 var survivor = await db.Games.AsNoTracking()
@@ -49,9 +49,11 @@ public static class SupersededBoxscoreRedirect
         });
 
     /// <summary>
-    /// The provider game id a box score path names, or null if the path is not one. Matched
-    /// on the shape the Boxscore component routes — <c>/games/{id}</c> and nothing deeper —
-    /// so a path this doesn't recognize simply carries on to the router.
+    /// The provider id a <c>/{route}/{id}</c> path names, or null if the path is not one.
+    /// Matched on the shape the page components route — <c>/games/{id}</c>,
+    /// <c>/players/{id}</c>, and nothing deeper — so a path this doesn't recognize simply
+    /// carries on to the router. <see cref="PlayerAliasRedirect"/> reads player paths with
+    /// it, for the same reasons.
     /// </summary>
     /// <remarks>
     /// The segment is matched case-insensitively because that is how the router matches it:
@@ -60,15 +62,15 @@ public static class SupersededBoxscoreRedirect
     /// an exact comparison — it is the provider's opaque key, and two ids differing only in
     /// case are two different games as far as anything upstream is concerned.
     /// </remarks>
-    private static string? BoxscoreGameId(PathString path)
+    internal static string? RouteId(PathString path, string route)
     {
         if (!path.HasValue)
             return null;
 
         var segments = path.Value.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return segments is [var route, var gameId] &&
-               route.Equals("games", StringComparison.OrdinalIgnoreCase)
-            ? gameId
+        return segments is [var segment, var id] &&
+               segment.Equals(route, StringComparison.OrdinalIgnoreCase)
+            ? id
             : null;
     }
 }

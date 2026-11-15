@@ -80,10 +80,12 @@ public sealed record TeamLines
             Phase = phase,
             Batting = batting,
             Pitching = pitching,
-            // Grouped by id and not by the Player instance: these are AsNoTracking reads,
-            // so EF resolves no identities and every line carries its own copy of her.
+            // Grouped by her canonical page and not by the Player instance: these are
+            // AsNoTracking reads, so EF resolves no identities and every line carries its
+            // own copy of her. And not by the player id either, so that a woman two of
+            // whose ids played for this club in one phase is one row (issue #227).
             Batters = battingLines
-                .GroupBy(l => l.PlayerId)
+                .GroupBy(l => l.Player!.CanonicalProviderId)
                 .Select(group =>
                 {
                     var line = new SeasonBattingLine();
@@ -95,7 +97,7 @@ public sealed record TeamLines
                 .ThenBy(row => Display.PlayerLabel(row.Player), StringComparer.Ordinal)
                 .ToList(),
             Pitchers = pitchingLines
-                .GroupBy(l => l.PlayerId)
+                .GroupBy(l => l.Player!.CanonicalProviderId)
                 .Select(group =>
                 {
                     var line = new SeasonPitchingLine();

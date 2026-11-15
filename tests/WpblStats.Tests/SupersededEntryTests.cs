@@ -12,6 +12,8 @@ namespace WpblStats.Tests;
 /// mints a new id for the game that is actually played (api-recon caveat 2, issue #16).
 /// The abandoned entry stays <c>Not Started</c> for ever, so without this the schedule
 /// shows the same fixture twice and the dead entry has its own empty box score page.
+/// A player's alias id (issue #227) is the same case for a player: a second URL for one
+/// woman, redirected to her page and offered to nobody.
 /// </summary>
 /// <remarks>
 /// Everything here is asserted through what a reader or a crawler receives — rendered
@@ -71,6 +73,29 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     /// replacement's, so that the two tiers of the rule disagree and only tier 1 is right.
     /// </summary>
     private const string TierOneDisagrees = "games-index-tier1-disagrees.json";
+
+    /// <summary>
+    /// Diana Ibarra, traded from New York to Los Angeles mid-season, and the second player
+    /// id the feed minted her with the move (api-recon caveat 53). Her league record names
+    /// the New York one, so that is her page and the Los Angeles id is an alias of it
+    /// (issue #227) — the same kind of dead entry as an abandoned game's, for a player.
+    /// </summary>
+    private const string IbarraNewYorkId = "moizfkn9dtrm4vno";
+
+    private const string IbarraLosAngelesId = "27svefz41ds4k58k";
+
+    /// <summary>The first page of the whole regular season, which holds both her games.</summary>
+    private const string WholeSeasonFirstPage = "games-index-20260904T003617Z-000000.json";
+
+    /// <summary>
+    /// LA at NY on 08-02, Ibarra in left for New York; SF at LA on 08-21, leading off for
+    /// Los Angeles.
+    /// </summary>
+    private static readonly string[] IbarraUnderBothIds =
+    [
+        "boxscore-8alsgvzc90ypwphl-20260803T164856Z.json",
+        "boxscore-awbrugq1q63c3uph-20260903T011806Z.json",
+    ];
 
     private const string Venues = "wp-venues-20260807T212528Z.json";
     private const string Teams = "wp-teams-20260807T212528Z.json";
@@ -205,6 +230,28 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AnAliasPlayerId_RedirectsPermanentlyToHerCanonicalPage()
+    {
+        await using var site = await StartWithIbarraUnderBothIdsAsync(postgres);
+
+        // Whatever case the route was asked for, for the box score redirect's reason: the
+        // router matches /players/{id} case-insensitively, so a stricter match would serve
+        // the alias a page of its own.
+        foreach (var path in new[] { $"/players/{IbarraLosAngelesId}", $"/Players/{IbarraLosAngelesId}" })
+        {
+            var response = await site.GetWithoutRedirectsAsync(path);
+
+            Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+            Assert.Equal($"/players/{IbarraNewYorkId}", response.Headers.Location?.ToString());
+        }
+
+        // …and the page it points at serves her, rather than being a redirect of its own.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await site.GetWithoutRedirectsAsync($"/players/{IbarraNewYorkId}")).StatusCode);
+    }
+
+    [Fact]
     public async Task AnEntryWithNoClockAtAll_SupersedesNothingAndIsSupersededByNothing()
     {
         // `updated_at` is nullable, and a missing one is unreadable rather than old. Were it
@@ -252,6 +299,19 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         Assert.Contains($"/games/{PlayedAugustNinth}</loc>", xml);
         Assert.DoesNotContain($"/games/{AbandonedAugustNinth}</loc>", xml);
         Assert.Equal(30, Regex.Matches(xml, "<loc>[^<]*/games/").Count);
+    }
+
+    [Fact]
+    public async Task TheSitemap_OffersAWomanOnlyAtHerCanonicalPage()
+    {
+        // The player half of the rule above: an alias id answers with a redirect, so
+        // listing it would spend crawl budget to be sent on to her page.
+        await using var site = await StartWithIbarraUnderBothIdsAsync(postgres);
+
+        var xml = await site.GetPageAsync("/sitemap.xml");
+
+        Assert.Contains($"/players/{IbarraNewYorkId}</loc>", xml);
+        Assert.DoesNotContain(IbarraLosAngelesId, xml);
     }
 
     [Fact]
@@ -421,6 +481,15 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         var html = await site.GetPageAsync($"/games/{PlayedAugustEighth}");
 
         Assert.Contains("Robin Roberts Stadium", html);
+    }
+
+    private static async Task<SiteHarness> StartWithIbarraUnderBothIdsAsync(PostgresFixture postgres)
+    {
+        var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(WholeSeasonFirstPage);
+        foreach (var boxscore in IbarraUnderBothIds)
+            await site.IngestBoxscoreAsync(boxscore);
+        return site;
     }
 
     private static string GameRow(string html, string gameId) =>

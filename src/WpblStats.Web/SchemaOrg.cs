@@ -50,7 +50,7 @@ public static class SchemaOrg
     public static IReadOnlyDictionary<string, object?> ForPlayer(Player player, Team? team, string baseUri) =>
         Node("Person",
             ("name", Display.PlayerLabel(player)),
-            ("url", Absolute(baseUri, $"/players/{player.ProviderId}")),
+            ("url", Absolute(baseUri, Display.PlayerPath(player))),
             ("image", player.PortraitUrl),
             // No birthDate. The page prints her age and not her date of birth, and the
             // rule this module works to is that it says what the page says — a structured

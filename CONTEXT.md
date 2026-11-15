@@ -121,7 +121,8 @@ under, and the player her season lines are keyed to (`Player.CanonicalProviderId
 the id her league record names, when the site holds a player under it; otherwise the id of
 hers that played first, which for the four signed women whose record names none is her
 regular-season id. Every link to her goes there, whichever id the line in hand was
-recorded under, and her season line per phase sums the games of all her ids under the
+recorded under; each of her other ids' URLs redirects there (301), and only it is in the
+sitemap and the player index. Her season line per phase sums the games of all her ids under the
 club of her latest game. A per-game line, a reconciliation and an attribution are still
 about the id the feed used: canonical is a fact about who she is, not about what the
 feed said.

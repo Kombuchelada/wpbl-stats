@@ -20,6 +20,11 @@ public sealed class PlayerIndexTests(PostgresFixture postgres)
     /// </summary>
     private const string GutierrezId = "0unpm1ekzapebqws";
 
+    /// <summary>Diana Ibarra's two ids: New York's, which her league record names, and Los Angeles'.</summary>
+    private const string IbarraNewYorkId = "moizfkn9dtrm4vno";
+
+    private const string IbarraLosAngelesId = "27svefz41ds4k58k";
+
     [Fact]
     public async Task PlayerIndex_ListsEveryPlayerLinkingToHerPage()
     {
@@ -37,6 +42,29 @@ public sealed class PlayerIndexTests(PostgresFixture postgres)
         Assert.Equal(
             ["5", "Amanda Gianelloni", "San Francisco Firebells", "2B", "R", "R"],
             HtmlAssert.Cells(gianelloni));
+    }
+
+    /// <summary>
+    /// A woman the feed knows by two ids is one entry (#227), linked to her page and never
+    /// to the alias that redirects there. Diana Ibarra, traded from New York to Los Angeles:
+    /// her page is the New York id, and the row says what she is now — the club she plays
+    /// for and the number she wore in her latest box score, 6 for Los Angeles where it was
+    /// 8 for New York.
+    /// </summary>
+    [Fact]
+    public async Task AWomanWithTwoIds_IsListedOnceAtHerCanonicalPage()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-20260904T003617Z-000000.json");
+        await site.IngestBoxscoreAsync(SampleSite.LaNyBoxscore);
+        await site.IngestBoxscoreAsync("boxscore-awbrugq1q63c3uph-20260903T011806Z.json");
+
+        var html = await site.GetPageAsync("/players");
+
+        Assert.DoesNotContain(IbarraLosAngelesId, html);
+        var ibarra = HtmlAssert.TableRow(html, "data-index-player-id", IbarraNewYorkId);
+        Assert.Contains($"href=\"/players/{IbarraNewYorkId}\"", ibarra);
+        Assert.Equal(["6", "Diana Ibarra", "Los Angeles Queens", "", "R", "R"], HtmlAssert.Cells(ibarra));
     }
 
     /// <summary>

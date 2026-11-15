@@ -62,7 +62,7 @@
             {
                 <tr data-roster-player-id="@player.ProviderId">
                     <td>@player.Uniform</td>
-                    <th scope="row"><a href="/players/@player.ProviderId">@Display.PlayerLabel(player)</a></th>
+                    <th scope="row"><a href="@Display.PlayerPath(player)">@Display.PlayerLabel(player)</a></th>
                     <td class="text">@player.Bats</td>
                     <td class="text">@player.Throws</td>
                 </tr>
@@ -159,7 +159,14 @@
             .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
         var pitchers = Db.PitchingLines.AsNoTracking()
             .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
+        // One entry per woman (issue #227): were two of her ids ever on one club's lines,
+        // she is still one name here, the one her page goes by where it is among them.
         _roster = (await batters.Union(pitchers).ToListAsync())
+            .GroupBy(p => p.CanonicalProviderId)
+            .Select(woman => woman
+                .OrderBy(p => p.ProviderId == woman.Key ? 0 : 1)
+                .ThenBy(p => p.ProviderId, StringComparer.Ordinal)
+                .First())
             .OrderBy(p => Display.PlayerLabel(p), StringComparer.Ordinal)
             .ToList();
 
