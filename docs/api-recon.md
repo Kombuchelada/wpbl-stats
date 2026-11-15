@@ -1732,15 +1732,17 @@ observation is the durable part and the response is in the ADR.
     rows — which the site would hold even without the new team ids, since teams are
     stored per season. But each club's `wpbl_team` record names only the regular
     season's id, so without the alias table below the postseason rows carry none of the
-    league's data — no crest on a postseason box score — and a club's team page is one
-    half of its year. Two of one woman's ids never meet on one `Team` row: a traded
+    league's data — no crest on a postseason box score — and a club's team page would be
+    one half of its year. Two of one woman's ids never meet on one `Team` row: a traded
     woman's are on different clubs, and her postseason id is on a different `Team` row
     from her regular-season one (checked over all 71 archived box scores, 2026-11-15: none of the 60 women with several ids has two
     on one team id). The player page cannot take "her latest season" as the highest season
     id she holds a line in, which would show her playoffs and drop her summer; it picks a
     season **per phase** — the latest she holds a line in for that phase, never one older
     than her latest regular season — and `LeagueFigures.BehindPlayerAsync` names a section
-    by its season as well as its phase. **That pick assumes a playoffs season is created
+    by its season as well as its phase. The team page picks its club's year the same way,
+    from the games of every row under either id (`PageYear`, shared by both pages and by
+    the team page's freshness, issue #238). **That pick assumes a playoffs season is created
     after its regular season:** `Season.Id` is minted in the order games-index entries are
     first ingested, which holds while a postseason's games first appear in the feed after
     its regular season's have. A database rebuilt from one capture that lists a playoffs
@@ -1756,7 +1758,10 @@ observation is the durable part and the response is in the ADR.
     `ProviderId`, so the record's post id, abbreviation, colours, logo and profile reach
     the club's postseason rows too. Every team link the site renders goes to the club's
     canonical page, the postseason id's URL answers 301 there, and only the canonical page
-    is in the sitemap, dated by the newest game either id played (issue #237).
+    is in the sitemap, dated by the newest game either id played (issue #237). That page
+    is the club's whole year: schedule, roster and stats over both ids' rows, still one
+    section per phase, and a woman's per-club rows on her own page group by canonical team
+    id rather than by row (issue #238).
     `scripts/player-id-audit.sh` audits the team ids beside
     the player ids — every boxscore team id no record names and no alias reaches, and an
     alias that is redundant, stale, doubled or chained — under the same exit code. Run it

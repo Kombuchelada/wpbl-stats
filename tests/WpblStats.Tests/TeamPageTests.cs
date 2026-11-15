@@ -59,6 +59,70 @@ public sealed class TeamPageTests(PostgresFixture postgres)
             HtmlAssert.Cells(played));
     }
 
+    /// <summary>
+    /// Series A game 1, which the feed filed under a season of its own and played under
+    /// both clubs' postseason ids (docs/api-recon.md caveat 55): San Francisco as
+    /// <c>r622khgeymi55fwo</c>, at Boston as <c>rknw1oz8pl20apx4</c>.
+    /// </summary>
+    private const string PostseasonGamesSnapshot = "games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json";
+    private const string PostseasonBoxscore = "boxscore-5x0sxr7m1ntzd1z4-20260914T200058Z.json";
+    private const string PostseasonGameId = "5x0sxr7m1ntzd1z4";
+
+    /// <summary>Gianelloni's postseason id, aliased to the one above.</summary>
+    private const string GianelloniPostseasonId = "ew7ptrh3zpp8rp7o";
+
+    /// <summary>
+    /// A Firebell with a line only in the postseason, whose regular-season id the site
+    /// holds no line for here — so this id is her page.
+    /// </summary>
+    private const string DelCastilloId = "dyzyy1v7l05oun0m";
+
+    [Fact]
+    public async Task TeamPage_HoldsTheClubsWholeYear_UnderBothOfItsIds()
+    {
+        await using var site = await StartWithFinalAsync(postgres);
+        await site.IngestGamesIndexAsync(PostseasonGamesSnapshot);
+        await site.IngestBoxscoreAsync(PostseasonBoxscore);
+
+        var html = await site.GetPageAsync($"/teams/{SfTeamId}");
+
+        // Both games on one schedule: 08-02 under the club's own id and Series A game 1
+        // under the one the feed gave it for the postseason.
+        HtmlAssert.TableRow(html, "data-schedule-game-id", SfBosGameId);
+        Assert.Equal(
+            ["at Boston Hunters", "W 9–6", "Final"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-schedule-game-id", PostseasonGameId)).Skip(1));
+
+        // The roster across both: the twelve of 08-02, and the three who first played in
+        // September. Gianelloni played both games, under two ids, and is one name.
+        Assert.Equal(15, HtmlAssert.Table(html, "data-team-roster").Split("data-roster-player-id").Length - 1);
+        Assert.Contains($"href=\"/players/{GianelloniId}\"", HtmlAssert.TableRow(html, "data-roster-player-id", GianelloniId));
+        Assert.DoesNotContain($"data-roster-player-id=\"{GianelloniPostseasonId}\"", html);
+        HtmlAssert.TableRow(html, "data-roster-player-id", DelCastilloId);
+
+        // The season's totals are 08-02's alone, exactly as before September was read.
+        Assert.Equal(
+            ["Total", "43", "33", "11", "15", "4", "0", "0", "11", "6", "4", "3", ".455", ".558", ".576", "1.134"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-batting-total")));
+
+        // And the postseason's are Series A game 1's, by hand from its box score: 33 AB,
+        // 4 BB and a hit batter for 38 PA; 11 H with 2 doubles and 3 home runs for 22
+        // total bases. IP H R ER BB SO, then ERA over nine innings and WHIP.
+        Assert.Equal(
+            ["Total", "38", "33", "9", "11", "2", "0", "3", "9", "4", "2", "0", ".333", ".421", ".667", "1.088"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-postseason-batting-total")));
+        Assert.Equal(
+            ["Total", "7.0", "9", "6", "5", "4", "4", "6.43", "1.86"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(html, "data-team-postseason-pitching-total")));
+
+        // Home and away read off whichever of the club's ids played the game: Boston were
+        // the home side under their postseason id, and lost.
+        var boston = await site.GetPageAsync($"/teams/{BostonTeamId}");
+        Assert.Equal(
+            ["vs San Francisco Firebells", "L 6–9"],
+            HtmlAssert.Cells(HtmlAssert.TableRow(boston, "data-schedule-game-id", PostseasonGameId)).Skip(1).Take(2));
+    }
+
     [Fact]
     public async Task TeamSchedule_SaysFinalAndNothingElse()
     {

@@ -67,11 +67,18 @@ public sealed record PlayerLines
     /// <remarks>
     /// Never handed two phases' lines: the caller splits by phase first, the same split the
     /// logs are made with, so no row here can add September to August (ADR-0012).
+    /// <para>
+    /// A club is its canonical team id, not the team row a line names: the feed gives a club
+    /// a second id for the postseason (docs/api-recon.md caveat 55), and two ids of one club
+    /// are one row here as they are one team page (#235). Inside one phase's section the
+    /// two never meet in the data the site holds today — the alias is a season of its own —
+    /// so this is the rule stated where it would bite rather than a fix for a row seen.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<TSeason> ByClub<TLine, TSeason>(
         IEnumerable<TLine> lines,
         Func<TLine, Game> game,
-        Func<TLine, int> teamId,
+        Func<TLine, Team> team,
         Func<IReadOnlyList<TLine>, TSeason> sum)
     {
         // The aggregator's gate and its order (SeasonAggregator), so each row counts exactly
@@ -79,7 +86,7 @@ public sealed record PlayerLines
         var clubs = lines
             .Where(l => game(l).CountsTowardSeasonTotals)
             .OrderBy(l => game(l).ScheduledStart).ThenBy(l => game(l).Id)
-            .GroupBy(teamId)
+            .GroupBy(l => team(l).CanonicalProviderId)
             .ToList();
 
         return clubs.Count > 1 ? clubs.Select(club => sum(club.ToList())).ToList() : [];

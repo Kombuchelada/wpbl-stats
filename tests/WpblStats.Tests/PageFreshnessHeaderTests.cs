@@ -213,6 +213,29 @@ public sealed class PageFreshnessHeaderTests(PostgresFixture postgres)
     }
 
     /// <summary>
+    /// A club's page is its whole year, and the feed files the postseason as a season of
+    /// its own under a second id for the club (docs/api-recon.md caveat 55, #235). A
+    /// regular season played out does not settle a page that still has Series A game 1 on
+    /// it, final on the schedule but its box score not yet read.
+    /// </summary>
+    [Fact]
+    public async Task AClubsPostseasonStillToBeReadKeepsItsPageLive()
+    {
+        await using var site = await StartIngestedAsync(postgres);
+        await site.ExecuteAsync(async db =>
+        {
+            foreach (var game in await db.Games.ToListAsync())
+            {
+                game.Status = "Final";
+                game.BoxscoreSnapshotKey ??= $"rest/boxscores/{game.ProviderId}-final.json";
+            }
+        });
+        await site.IngestGamesIndexAsync("games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json");
+
+        Assert.Equal(FreshnessTier.Live, await TierAsync(site, $"/teams/{SfTeamId}"));
+    }
+
+    /// <summary>
     /// A site that has read nothing yet has settled nothing. Without this the empty-set
     /// answer would be "all settled" and a freshly deployed site would hand the edge its
     /// longest window over an empty league.

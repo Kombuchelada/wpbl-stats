@@ -81,7 +81,7 @@ public static class LeagueFigures
             return [];
 
         return LeagueFigure.Games(await FiguresAsync(
-            db, family, ids, playerIds: null, teamId: null, [phase], cancellationToken));
+            db, family, ids, playerIds: null, teamIds: null, [phase], cancellationToken));
     }
 
     /// <summary>
@@ -116,7 +116,7 @@ public static class LeagueFigures
         var figures = await FiguresAsync(
             db, family: null,
             seasonIds: sections.Select(s => s.SeasonId).Distinct().ToList(),
-            playerIds, teamId: null,
+            playerIds, teamIds: null,
             phases: sections.Select(s => s.Phase).Distinct().ToList(),
             cancellationToken);
 
@@ -126,16 +126,31 @@ public static class LeagueFigures
     }
 
     /// <summary>
-    /// The games behind one team's totals. Scoped by the team on the published line rather
+    /// The games behind one club's totals. Scoped by the team on the published line rather
     /// than by the game's two clubs: a fallback in the other dugout is not this team's
-    /// column to answer for. Over the phases the caller names, as the team page has
-    /// rendered more than one of since #215.
+    /// column to answer for. Over every team row of the club the page draws on — the feed
+    /// gives a club a second id for the postseason, under a season of its own
+    /// (docs/api-recon.md caveat 55) — and, as for a player, over the season and phase
+    /// pairs the page renders a section for.
     /// </summary>
     public static async Task<IReadOnlyList<Game>> BehindTeamAsync(
-        WpblDbContext db, int teamId, IReadOnlyList<GamePhase> phases,
-        CancellationToken cancellationToken = default) =>
-        LeagueFigure.Games(await FiguresAsync(
-            db, family: null, seasonIds: null, playerIds: null, teamId, phases, cancellationToken));
+        WpblDbContext db,
+        IReadOnlyList<int> teamIds,
+        IReadOnlyList<(int SeasonId, GamePhase Phase)> sections,
+        CancellationToken cancellationToken = default)
+    {
+        if (sections.Count == 0)
+            return [];
+
+        var figures = await FiguresAsync(
+            db, family: null,
+            seasonIds: sections.Select(s => s.SeasonId).Distinct().ToList(),
+            playerIds: null, teamIds,
+            phases: sections.Select(s => s.Phase).Distinct().ToList(),
+            cancellationToken);
+
+        return LeagueFigure.Games(figures.Where(f => sections.Contains((f.Game.SeasonId, f.Game.Phase))));
+    }
 
     /// <summary>
     /// How many games across the site have a figure of the league's behind them — the
@@ -189,7 +204,7 @@ public static class LeagueFigures
         // it out would make /quarantine quietly stop describing part of the site
         // (ADR-0012, issue #213).
         var figures = await FiguresAsync(
-            db, family: null, seasonIds: null, playerIds: null, teamId: null, phases: null,
+            db, family: null, seasonIds: null, playerIds: null, teamIds: null, phases: null,
             cancellationToken: cancellationToken, withTeams: true);
 
         var playerIds = figures.Select(f => f.PlayerId).Distinct().ToList();
@@ -221,7 +236,7 @@ public static class LeagueFigures
         StatFamily? family,
         IReadOnlyList<int>? seasonIds,
         IReadOnlyList<int>? playerIds,
-        int? teamId,
+        IReadOnlyList<int>? teamIds,
         IReadOnlyList<GamePhase>? phases,
         CancellationToken cancellationToken,
         bool withTeams = false)
@@ -246,8 +261,8 @@ public static class LeagueFigures
                 batting = batting.Where(l => seasonIds.Contains(l.Game!.SeasonId));
             if (playerIds is not null)
                 batting = batting.Where(l => playerIds.Contains(l.PlayerId));
-            if (teamId is { } team)
-                batting = batting.Where(l => l.TeamId == team);
+            if (teamIds is not null)
+                batting = batting.Where(l => teamIds.Contains(l.TeamId));
 
             figures.AddRange((await batting.ToListAsync(cancellationToken))
                 .Where(l => l.Game!.CountsTowardSeasonTotals)
@@ -278,8 +293,8 @@ public static class LeagueFigures
                 pitching = pitching.Where(l => seasonIds.Contains(l.Game!.SeasonId));
             if (playerIds is not null)
                 pitching = pitching.Where(l => playerIds.Contains(l.PlayerId));
-            if (teamId is { } team)
-                pitching = pitching.Where(l => l.TeamId == team);
+            if (teamIds is not null)
+                pitching = pitching.Where(l => teamIds.Contains(l.TeamId));
 
             figures.AddRange((await pitching.ToListAsync(cancellationToken))
                 .Where(l => l.Game!.CountsTowardSeasonTotals)

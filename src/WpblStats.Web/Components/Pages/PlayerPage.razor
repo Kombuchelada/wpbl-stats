@@ -284,34 +284,15 @@
             .Concat(fieldingLines.Select(l => (l.SeasonId, l.Phase)))
             .ToList();
 
-        // The provider files a postseason under a season of its own (docs/api-recon.md
-        // caveat 55) — "Womens Pro Baseball League Playoffs 2026" beside the 2026 regular
-        // season — so a woman who played in
-        // both parts of the year holds lines in two seasons. That was never visible while
-        // the feed's fresh postseason ids kept her two parts on two pages; with every id of
-        // hers on this one (#227), the highest season id alone would pick the playoffs and
-        // drop her whole summer. So the season is chosen per phase: the latest she holds a
-        // line in, and never one older than her latest regular season, which is what keeps
-        // last year's playoffs from hanging under this year's summer. Season ids rise in
-        // the order the feed first lists a season's games, so this assumes a playoffs
-        // season is created after its regular season (docs/api-recon.md caveat 55).
-        var latestRegularSeasonId = held
-            .Where(h => h.Phase == GamePhase.RegularSeason)
-            .Select(h => h.SeasonId)
-            .DefaultIfEmpty(0)
-            .Max();
-        var seasonOf = Phases.ToDictionary(phase => phase, phase => held
-            .Where(h => h.Phase == phase && h.SeasonId >= latestRegularSeasonId)
-            .Select(h => h.SeasonId)
-            .DefaultIfEmpty(0)
-            .Max());
-        var sections = seasonOf
-            .Where(section => section.Value != 0)
-            .Select(section => (SeasonId: section.Value, Phase: section.Key))
-            .ToList();
-        var seasonIds = sections.Select(section => section.SeasonId).Distinct().ToList();
+        // A woman who played in both parts of the year holds lines in two seasons
+        // (docs/api-recon.md caveat 55). That was never visible while the feed's fresh
+        // postseason ids kept her two parts on two pages; with every id of hers on this
+        // one (#227), it is the year PageYear picks a season per phase for.
+        var year = PageYear.Of(held);
+        var sections = year.Sections;
+        var seasonIds = year.SeasonIds;
 
-        _leads = await LeagueLeads.ComputeAsync(Db, latestRegularSeasonId, GamePhase.RegularSeason);
+        _leads = await LeagueLeads.ComputeAsync(Db, year.SeasonOf(GamePhase.RegularSeason), GamePhase.RegularSeason);
 
         // The logs come back whole and are split by the same phase the totals are grouped
         // on, which is the sharper half of the rule: a log sits under the total it adds up
@@ -352,7 +333,7 @@
 
         // A game is in a phase's section when it is of that phase and of the season chosen
         // for it — the same two columns the season line it sits under is keyed on.
-        bool InSection(Game game, GamePhase phase) => game.Phase == phase && game.SeasonId == seasonOf[phase];
+        bool InSection(Game game, GamePhase phase) => game.Phase == phase && year.Shows(game);
 
         _sets = Phases.Select(phase =>
         {
@@ -366,15 +347,15 @@
                 // Single per phase, which is what the aggregate key promises: one row per
                 // season, phase and player — the woman, not the id — so a second one here
                 // is a broken index rather than a page to render defensively.
-                Batting = battingLines.SingleOrDefault(l => l.SeasonId == seasonOf[phase] && l.Phase == phase),
-                Pitching = pitchingLines.SingleOrDefault(l => l.SeasonId == seasonOf[phase] && l.Phase == phase),
-                Fielding = fieldingLines.SingleOrDefault(l => l.SeasonId == seasonOf[phase] && l.Phase == phase),
+                Batting = battingLines.SingleOrDefault(l => l.SeasonId == year.SeasonOf(phase) && l.Phase == phase),
+                Pitching = pitchingLines.SingleOrDefault(l => l.SeasonId == year.SeasonOf(phase) && l.Phase == phase),
+                Fielding = fieldingLines.SingleOrDefault(l => l.SeasonId == year.SeasonOf(phase) && l.Phase == phase),
                 BattingLog = battingGames,
                 PitchingLog = pitchingGames,
                 FieldingLog = fieldingGames,
-                BattingByClub = PlayerLines.ByClub(battingGames, l => l.Game!, l => l.TeamId, SeasonLineSums.Batting),
-                PitchingByClub = PlayerLines.ByClub(pitchingGames, l => l.Game!, l => l.TeamId, SeasonLineSums.Pitching),
-                FieldingByClub = PlayerLines.ByClub(fieldingGames, l => l.Game!, l => l.TeamId, SeasonLineSums.Fielding),
+                BattingByClub = PlayerLines.ByClub(battingGames, l => l.Game!, l => l.Team!, SeasonLineSums.Batting),
+                PitchingByClub = PlayerLines.ByClub(pitchingGames, l => l.Game!, l => l.Team!, SeasonLineSums.Pitching),
+                FieldingByClub = PlayerLines.ByClub(fieldingGames, l => l.Game!, l => l.Team!, SeasonLineSums.Fielding),
             };
         }).ToList();
 

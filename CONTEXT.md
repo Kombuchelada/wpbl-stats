@@ -135,7 +135,8 @@ the regular season's, and the club's canonical team id (`Team.CanonicalProviderI
 league's crest, colours and post id reach the alias's rows through it. Curated in
 `team-id-aliases.json` and audited beside the player ids by `scripts/player-id-audit.sh`,
 never inferred from a name. The feed still knows two teams, and the site keeps both rows,
-one per season. Every link to the club goes to its canonical team id's page; the alias's URL
+one per season. Every link to the club goes to its canonical team id's page, which holds the
+club's whole year under both ids, one section per **phase**; the alias's URL
 redirects there (301), and only the canonical page is in the sitemap.
 _Avoid_: duplicate team, playoff team
 

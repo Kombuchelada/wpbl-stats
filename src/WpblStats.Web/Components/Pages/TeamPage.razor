@@ -93,7 +93,7 @@
                 }
                 <tr data-schedule-game-id="@game.ProviderId">
                     <th scope="row"><a href="/games/@game.ProviderId"><GameTime Start="game.ScheduledStart" /></a></th>
-                    <td class="text">@Display.OpponentLabel(game, _team!.Id)</td>
+                    <td class="text">@Display.OpponentLabel(game, OwnRow(game))</td>
                     <td class="text">@ResultLabel(game)</td>
                     <td class="text">@Display.StatusLabel(game.Status)</td>
                 </tr>
@@ -111,7 +111,15 @@
         "AVG", "OBP", "SLG", "OPS", "IP", "ER", "ERA", "WHIP",
     ];
 
+    /// <summary>The club's canonical row, which names it and carries the league's mark.</summary>
     private Team? _team;
+
+    /// <summary>
+    /// Every team row of the club in the seasons the page shows: the feed gives a club a
+    /// second id for the postseason, under a season of its own (docs/api-recon.md caveat
+    /// 55), and one club's year is both (#235).
+    /// </summary>
+    private HashSet<int> _rows = [];
     private IReadOnlyList<Player> _roster = [];
     private IReadOnlyList<Game> _games = [];
 
@@ -133,38 +141,68 @@
     /// <summary>
     /// The games behind this team's totals whose lines are the league's own. Scoped by
     /// the team on the line rather than by the game, so a fallback in the other dugout is
-    /// not disclosed here — it is not in these sums. Already one season's, because a team
-    /// row is season-scoped and this page shows the latest.
+    /// not disclosed here — it is not in these sums. Over the club's rows and the sections
+    /// the page shows, as the player page asks over her ids and hers.
     /// </summary>
     private IReadOnlyList<Game> _leagueFigures = [];
 
     protected override async Task OnInitializedAsync()
     {
-        // Team rows are season-scoped and provider team ids recur across seasons.
-        // Multi-season UI is out of MVP scope (#19), so the page deliberately shows
-        // the team's latest season row; roster, schedule, and stats follow from it.
-        _team = await Db.Teams.AsNoTracking()
-            .Where(t => t.ProviderId == TeamId)
-            .OrderByDescending(t => t.SeasonId)
-            .FirstOrDefaultAsync();
-        if (_team is null)
+        // Every team row of the club: one per season for each of its ids, which since #235
+        // are the regular season's and the postseason's alias of it (TeamIdAliases). An
+        // alias's own URL has been redirected here before this runs (AliasRedirect).
+        var club = await Db.Teams.AsNoTracking()
+            .Where(t => t.CanonicalProviderId == TeamId)
+            .ToListAsync();
+        if (club.Count == 0)
         {
             Navigation.NotFound();
             return;
         }
 
+        // Named by the canonical id's row where the site holds one, which is the row the
+        // league's crest and credit are decorated onto first; the latest of them, as the
+        // page shows the latest year.
+        _team = club
+            .OrderBy(t => t.ProviderId == TeamId ? 0 : 1)
+            .ThenByDescending(t => t.SeasonId)
+            .First();
+
+        // Multi-season UI is out of MVP scope (#19), so the page deliberately shows one
+        // year, chosen a phase at a time from the club's games exactly as the player page
+        // chooses a woman's from her lines: the latest regular season and the postseason
+        // that follows it, which the feed files as two seasons (PageYear). Superseded
+        // entries are not games this team plays; see the home page's schedule.
+        var clubIds = club.Select(t => t.Id).ToList();
+        var games = await Db.Games.AsNoTracking()
+            .Include(g => g.HomeTeam)
+            .Include(g => g.AwayTeam)
+            .Where(g => clubIds.Contains(g.HomeTeamId) || clubIds.Contains(g.AwayTeamId))
+            .Where(g => g.SupersededByGameId == null)
+            .OrderBy(g => g.ScheduledStart).ThenBy(g => g.ProviderId)
+            .ToListAsync();
+        var year = PageYear.Of(games.Select(g => (g.SeasonId, g.Phase)));
+        _games = games.Where(year.Shows).ToList();
+        _rows = club.Where(t => year.SeasonIds.Contains(t.SeasonId)).Select(t => t.Id).ToHashSet();
+        var rows = _rows.ToList();
+
         // The provider has no roster endpoint; the roster is the accumulated set of
-        // players who have appeared in a boxscore for this team.
-        var batters = Db.BattingLines.AsNoTracking()
-            .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
-        var pitchers = Db.PitchingLines.AsNoTracking()
-            .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
-        // One entry per woman (issue #227): were two of her ids ever on one club's lines,
-        // she is still one name here, the one her page goes by where it is among them. No
-        // real data reaches that today: a traded woman's ids are on different clubs, and
-        // her postseason id is on a different team row — a season of its own, under a new
-        // team id (docs/api-recon.md caveat 55).
-        _roster = (await batters.Union(pitchers).ToListAsync())
+        // players who have appeared in a boxscore for this club in the year shown.
+        var batters = await Db.BattingLines.AsNoTracking()
+            .Where(l => rows.Contains(l.TeamId))
+            .Select(l => new { l.Player, l.Game!.SeasonId, l.Game.Phase })
+            .ToListAsync();
+        var pitchers = await Db.PitchingLines.AsNoTracking()
+            .Where(l => rows.Contains(l.TeamId))
+            .Select(l => new { l.Player, l.Game!.SeasonId, l.Game.Phase })
+            .ToListAsync();
+        // One entry per woman (issue #227), the one her page goes by where it is among
+        // them. Since #235 that is nearly everyone who played in September: the feed minted
+        // her a postseason id when it minted the club one (docs/api-recon.md caveat 53).
+        _roster = batters.Concat(pitchers)
+            .Where(appearance => year.Shows(appearance.SeasonId, appearance.Phase))
+            .Select(appearance => appearance.Player!)
+            .DistinctBy(p => p.Id)
             .GroupBy(p => p.CanonicalProviderId)
             .Select(woman => woman
                 .OrderBy(p => p.ProviderId == woman.Key ? 0 : 1)
@@ -172,15 +210,6 @@
                 .First())
             .OrderBy(p => Display.PlayerLabel(p), StringComparer.Ordinal)
             .ToList();
-
-        _games = await Db.Games.AsNoTracking()
-            .Include(g => g.HomeTeam)
-            .Include(g => g.AwayTeam)
-            .Where(g => g.HomeTeamId == _team.Id || g.AwayTeamId == _team.Id)
-            // Superseded entries are not games this team plays; see the home page's schedule.
-            .Where(g => g.SupersededByGameId == null)
-            .OrderBy(g => g.ScheduledStart).ThenBy(g => g.ProviderId)
-            .ToListAsync();
 
         // Team stats are the sums of the players' published lines — derived where that was
         // proved, the league's where it was not (ADR-0011) — reusing the season-line
@@ -193,15 +222,15 @@
         var battingLines = (await Db.PublishedBattingLines.AsNoTracking()
             .Include(l => l.Game)
             .Include(l => l.Player)
-            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
-            .Where(l => l.Game!.CountsTowardSeasonTotals)
+            .Where(l => rows.Contains(l.TeamId) && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals && year.Shows(l.Game))
             .ToList();
 
         var pitchingLines = (await Db.PublishedPitchingLines.AsNoTracking()
             .Include(l => l.Game)
             .Include(l => l.Player)
-            .Where(l => l.TeamId == _team.Id && l.Game!.CountsInStandings).ToListAsync())
-            .Where(l => l.Game!.CountsTowardSeasonTotals)
+            .Where(l => rows.Contains(l.TeamId) && l.Game!.CountsInStandings).ToListAsync())
+            .Where(l => l.Game!.CountsTowardSeasonTotals && year.Shows(l.Game))
             .ToList();
 
         _sets = Phases.Select(phase => TeamLines.From(
@@ -214,7 +243,7 @@
         // than any table's (ADR-0011), so a fallback in Series A is disclosed exactly as
         // one in August is — the machinery a postseason line is published by is the
         // machinery a regular-season one is, and this is the surface that says so.
-        _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, _team.Id, Phases);
+        _leagueFigures = await LeagueFigures.BehindTeamAsync(Db, rows, year.Sections);
     }
 
     private string ResultLabel(Game game)
@@ -222,10 +251,16 @@
         if (!GameStatus.IsFinal(game.Status))
             return "";
 
-        var (own, theirs) = game.HomeTeamId == _team!.Id
+        var (own, theirs) = OwnRow(game) == game.HomeTeamId
             ? (game.HomeScore, game.AwayScore)
             : (game.AwayScore, game.HomeScore);
         var outcome = own > theirs ? "W" : own < theirs ? "L" : "T";
         return $"{outcome} {own}–{theirs}";
     }
+
+    /// <summary>
+    /// Which side of <paramref name="game"/> the club was on, as the team row that played
+    /// it — the regular season's id or the postseason's, whichever the feed used.
+    /// </summary>
+    private int OwnRow(Game game) => _rows.Contains(game.HomeTeamId) ? game.HomeTeamId : game.AwayTeamId;
 }

@@ -45,23 +45,32 @@ public sealed class PageFreshnessSource(WpblDbContext db)
 
             case PageSubjectKind.Team:
             {
-                // The team's latest season row, which is the season the page renders.
-                var team = await db.Teams.AsNoTracking()
-                    .Where(t => t.ProviderId == subject.ProviderId)
-                    .OrderByDescending(t => t.SeasonId)
-                    .Select(t => new { t.Id, t.SeasonId })
-                    .FirstOrDefaultAsync(cancellationToken);
-                if (team is null)
+                // The club's rows under both of its ids (#235), and the year the page renders
+                // from them — chosen by PageYear from the club's games, as the page chooses.
+                var club = await db.Teams.AsNoTracking()
+                    .Where(t => t.CanonicalProviderId == subject.ProviderId)
+                    .Select(t => t.Id)
+                    .ToListAsync(cancellationToken);
+                if (club.Count == 0)
                     return null;
 
+                var clubGames = db.Games.Where(g => club.Contains(g.HomeTeamId) || club.Contains(g.AwayTeamId));
+                var held = await clubGames.AsNoTracking()
+                    .Where(g => g.SupersededByGameId == null)
+                    .Select(g => new { g.SeasonId, g.Phase })
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                var seasonIds = PageYear.Of(held.Select(h => (h.SeasonId, h.Phase))).SeasonIds;
+
+                // Every season the page shows, which is two once the postseason is on it: a
+                // regular season played out settles nothing while Series A is still to come.
                 var seasonSettled = await AllSettledAsync(
-                    db.Games.Where(g => g.SeasonId == team.SeasonId), cancellationToken);
+                    db.Games.Where(g => seasonIds.Contains(g.SeasonId)), cancellationToken);
 
                 // A settled season settles every team in it, so the second query is only
                 // worth running while the season is still being played.
                 var teamSettled = seasonSettled || await AllSettledAsync(
-                    db.Games.Where(g => g.HomeTeamId == team.Id || g.AwayTeamId == team.Id),
-                    cancellationToken);
+                    clubGames.Where(g => seasonIds.Contains(g.SeasonId)), cancellationToken);
 
                 return PageFreshness.Of(subject, new SettlementState(teamSettled, seasonSettled));
             }
