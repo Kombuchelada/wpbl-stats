@@ -104,26 +104,12 @@ public static class LeagueFigures
     /// phase left unsaid: what a page discloses is what a page shows, and the way to get
     /// that wrong is to stop stating it.
     /// </remarks>
-    public static async Task<IReadOnlyList<Game>> BehindPlayerAsync(
+    public static Task<IReadOnlyList<Game>> BehindPlayerAsync(
         WpblDbContext db,
         IReadOnlyList<int> playerIds,
         IReadOnlyList<(int SeasonId, GamePhase Phase)> sections,
         CancellationToken cancellationToken = default)
-    {
-        if (sections.Count == 0)
-            return [];
-
-        var figures = await FiguresAsync(
-            db, family: null,
-            seasonIds: sections.Select(s => s.SeasonId).Distinct().ToList(),
-            playerIds, teamIds: null,
-            phases: sections.Select(s => s.Phase).Distinct().ToList(),
-            cancellationToken);
-
-        // The query is over every season and every phase named, which is wider than the
-        // pairs whenever there are two sections; the pairs are what the page shows.
-        return LeagueFigure.Games(figures.Where(f => sections.Contains((f.Game.SeasonId, f.Game.Phase))));
-    }
+        => BehindSectionsAsync(db, playerIds, teamIds: null, sections, cancellationToken);
 
     /// <summary>
     /// The games behind one club's totals. Scoped by the team on the published line rather
@@ -133,11 +119,23 @@ public static class LeagueFigures
     /// (docs/api-recon.md caveat 55) — and, as for a player, over the season and phase
     /// pairs the page renders a section for.
     /// </summary>
-    public static async Task<IReadOnlyList<Game>> BehindTeamAsync(
+    public static Task<IReadOnlyList<Game>> BehindTeamAsync(
         WpblDbContext db,
         IReadOnlyList<int> teamIds,
         IReadOnlyList<(int SeasonId, GamePhase Phase)> sections,
         CancellationToken cancellationToken = default)
+        => BehindSectionsAsync(db, playerIds: null, teamIds, sections, cancellationToken);
+
+    /// <summary>
+    /// The games behind a page of sections, for whichever subject the ids name: the player
+    /// page's and the team page's notice are one question asked of different lines.
+    /// </summary>
+    private static async Task<IReadOnlyList<Game>> BehindSectionsAsync(
+        WpblDbContext db,
+        IReadOnlyList<int>? playerIds,
+        IReadOnlyList<int>? teamIds,
+        IReadOnlyList<(int SeasonId, GamePhase Phase)> sections,
+        CancellationToken cancellationToken)
     {
         if (sections.Count == 0)
             return [];
@@ -145,10 +143,12 @@ public static class LeagueFigures
         var figures = await FiguresAsync(
             db, family: null,
             seasonIds: sections.Select(s => s.SeasonId).Distinct().ToList(),
-            playerIds: null, teamIds,
+            playerIds, teamIds,
             phases: sections.Select(s => s.Phase).Distinct().ToList(),
             cancellationToken);
 
+        // The query is over every season and every phase named, which is wider than the
+        // pairs whenever there are two sections; the pairs are what the page shows.
         return LeagueFigure.Games(figures.Where(f => sections.Contains((f.Game.SeasonId, f.Game.Phase))));
     }
 
