@@ -57,7 +57,7 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-# shellcheck source=local-check-lib.sh
+# shellcheck source=scripts/local-check-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/local-check-lib.sh"
 
 die() { printf 'check.sh: %s\n' "$*" >&2; exit 1; }
@@ -127,10 +127,12 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# verdict <state> <description>: post it, say it, and exit with it.
+# verdict <state> <description>: post it, say it, and exit with it. Pending is
+# replaced only once the verdict is up: if GitHub refuses it, finish still owes
+# the PR a failure.
 verdict() {
-    pending=0
     post "$1" "$2" || die "the run finished ($1: $2) but the status could not be posted"
+    pending=0
     printf '\n%s: %s on %s — %s\n' "$context" "$1" "$sha" "$2"
     [ "$1" = success ]
 }

@@ -39,7 +39,7 @@ public sealed class LocalCheckTests : IDisposable
         _archive = Path.Combine(_work, "archive");
         _gitConfig = Path.Combine(_work, "gitconfig");
         Directory.CreateDirectory(_repo);
-        Directory.CreateDirectory(_stubs);
+        Directory.CreateDirectory(Path.Combine(_stubs, "status"));
         Directory.CreateDirectory(_archive);
         // The developer's own git config is not this test's: a signing key or a global
         // hooks path would change what a commit or a push does here.
@@ -140,10 +140,15 @@ public sealed class LocalCheckTests : IDisposable
     [InlineData(990, 0, 0, "0,0,0", "archive gate ran no tests")]
     // Interrupted mid-run: the pending status must not be left standing for ever.
     [InlineData(990, 0, -2, null, "stopped before a verdict")]
+    // Green, but GitHub refused the verdict itself: pending still stands until something
+    // replaces it, so the run must not count it as replaced.
+    [InlineData(990, 0, 0, "259,0,0", "stopped before a verdict", "success")]
     public void AFailedRun_PostsFailureAndExitsNonzero(
-        int executed, int failed, int exit, string? gate, string reason)
+        int executed, int failed, int exit, string? gate, string reason, string? refusedPost = null)
     {
         Known();
+        if (refusedPost is not null)
+            File.WriteAllText(Path.Combine(_stubs, "refuse-post"), refusedPost);
         Answer("suite", executed, failed, exit);
         if (gate is not null)
         {
@@ -235,20 +240,24 @@ public sealed class LocalCheckTests : IDisposable
     [InlineData(":main", "local/check,success,homelab · 990 tests · archive gate 259", false)]
     // Branches are not gated: they are where work happens, and they get pushed constantly.
     [InlineData("feature", null, true)]
-    public void ThePrePushHook_OpensMainOnlyToAGreenCheck(string target, string? status, bool allowed)
+    // The verdict that counts is the pushed commit's, not whatever is checked out.
+    [InlineData("main", "local/check,success,homelab · 990 tests · archive gate 259", false, "HEAD~1")]
+    public void ThePrePushHook_OpensMainOnlyToAGreenCheck(
+        string target, string? status, bool allowed, string pushed = "HEAD")
     {
         Git(_repo, "commit", "-q", "--allow-empty", "-m", "second");
+        Git(_repo, "commit", "-q", "--allow-empty", "-m", "third");
         var before = Git(_origin, "rev-parse", "main").Trim();
+        var pushedSha = Git(_repo, "rev-parse", pushed).Trim();
+        // GitHub keys a status by commit: this one is on HEAD and on nothing else.
         if (status is not null)
         {
             var s = status.Split(',', 3);
-            File.WriteAllText(Path.Combine(_stubs, "status.json"),
+            File.WriteAllText(Path.Combine(_stubs, "status", Head + ".json"),
                 $$"""{"statuses":[{"context":"{{s[0]}}","state":"{{s[1]}}","description":"{{s[2]}}"}]}""");
         }
-        else
-            File.WriteAllText(Path.Combine(_stubs, "status.json"), """{"statuses":[]}""");
 
-        var refspec = target.StartsWith(':') ? target : $"HEAD:refs/heads/{target}";
+        var refspec = target.StartsWith(':') ? target : $"{pushed}:refs/heads/{target}";
         var (exit, output) = Run(_repo, "git",
             ["-c", $"core.hooksPath={Path.Combine(Repository.Root(), ".githooks")}", "push", "-q", "origin", refspec]);
 
@@ -258,14 +267,14 @@ public sealed class LocalCheckTests : IDisposable
             Assert.DoesNotContain(Calls(), c => c.StartsWith("gh "));
             return;
         }
-        Assert.Equal(allowed ? Head : before, Git(_origin, "rev-parse", "main").Trim());
+        Assert.Equal(allowed ? pushedSha : before, Git(_origin, "rev-parse", "main").Trim());
         if (allowed)
             return;
         // Refused by the hook, not by something else on the way.
         Assert.Contains("pre-push:", output);
         if (target == "main")
         {
-            Assert.Contains(Head, output);
+            Assert.Contains(pushedSha, output);
             Assert.Contains("scripts/check.sh", output);
         }
     }
@@ -332,8 +341,10 @@ public sealed class LocalCheckTests : IDisposable
 
     private void WriteStubs()
     {
-        // gh: the three calls the gate makes. A status read is answered from status.json
-        // through the caller's own --jq, so the lib's filter is what picks the context.
+        // gh: the three calls the gate makes. A status read is answered from
+        // status/<sha>.json (no statuses when that commit has none) through the caller's
+        // own --jq, so the lib's filter is what picks the context. A POST of the state named
+        // in refuse-post fails, as GitHub's answer to it would.
         Stub("gh", """
             if [ "$1 $2" = "api -X" ]; then
                 sha="${4##*/}"
@@ -346,14 +357,22 @@ public sealed class LocalCheckTests : IDisposable
                     line="$line	ref=absent"
                 fi
                 printf '%s\n' "$line" >> "$STUB_CALLS"
+                if [ -f "$STUB_DIR/refuse-post" ] && [[ "$line" == *"	state=$(cat "$STUB_DIR/refuse-post")	"* ]]; then
+                    echo '{"message":"Server Error"}'
+                    exit 1
+                fi
                 echo '{}'
                 exit 0
             fi
             printf 'gh %s\n' "$*" >> "$STUB_CALLS"
             case "$2" in
                 */status)
-                    [ -f "$STUB_DIR/status.json" ] || { echo '{"message":"No commit found for SHA"}'; exit 1; }
-                    jq -r "$4" "$STUB_DIR/status.json" ;;
+                    sha="${2%/status}"; sha="${sha##*/}"
+                    if [ -f "$STUB_DIR/status/$sha.json" ]; then
+                        jq -r "$4" "$STUB_DIR/status/$sha.json"
+                    else
+                        jq -r "$4" <<<'{"statuses":[]}'
+                    fi ;;
                 *)
                     [ -f "$STUB_DIR/known" ] || { echo '{"message":"No commit found for SHA"}'; exit 1; }
                     echo '{}' ;;
