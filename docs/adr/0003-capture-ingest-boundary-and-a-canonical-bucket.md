@@ -3,7 +3,7 @@
 ## Status
 
 Accepted — 2026-08-03. (The web host is no longer "deployed continuously by CI", as the
-Context says: since 2026-11-15 it ships by hand from Homelab, [ADR-0013](0013-ci-is-local.md).
+Context says: since 2026-11-15 it ships by hand from Homelab, [ADR-0013](0013-ci-is-local-and-github-only-records-the-verdict.md).
 Nothing here depended on that.)
 
 ## Context

@@ -36,8 +36,10 @@ Nothing runs on GitHub; the gate is local scripts and a commit status (ADR-0013,
 the pre-push hook that guards `main`). Run `scripts/check.sh` on your committed branch
 before opening a PR: it posts `local/check` on the commit, and only a run on Homelab
 includes the archive gate. Merge with `scripts/merge.sh <pr>...`, never `gh pr merge` or
-`git push --no-verify`, which bypass the gate. Ship with `scripts/ship.sh` (`--capture` for
-capture, between games only).
+`git push --no-verify`, which bypass the gate. Push to `main` only through `merge.sh`: the
+hook path is relative, so a checkout on a commit from before #243 has no hook and pushes to
+`main` unchecked, while `merge.sh` pushes from a fresh worktree of the merged tree. Ship
+with `scripts/ship.sh` (`--capture` for capture, between games only).
 
 ### Hosting it
 

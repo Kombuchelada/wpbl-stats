@@ -106,7 +106,7 @@ Things worth knowing before you touch it:
 
 ## Deploying
 
-Nothing runs on GitHub ([ADR-0013](docs/adr/0013-ci-is-local.md)). Branch protection needs a paid plan this private repo does not have, so the gate is three local scripts and a hook, run on Homelab, where the Archive mirror and the cached test images are:
+Nothing runs on GitHub ([ADR-0013](docs/adr/0013-ci-is-local-and-github-only-records-the-verdict.md)). Branch protection needs a paid plan this private repo does not have, so the gate is three local scripts and a hook, run on Homelab, where the Archive mirror and the cached test images are:
 
 - **[`scripts/check.sh`](scripts/check.sh)** runs the full suite on a clean checkout's HEAD and then the archive gate — the reconciliation suite re-deriving every archived game rather than the committed fixtures — and posts the verdict to GitHub as a `local/check` commit status, e.g. `homelab · 990 tests · archive gate 259`. `--few-cores` runs the suite on two cores, the size of machine that finds the concurrency bugs a 32-core box hides.
 - **[`scripts/merge.sh`](scripts/merge.sh) `<pr>...`** merges PRs onto `main` in order, running `check.sh` on each merge commit. A tracked `pre-push` hook ([`.githooks/pre-push`](.githooks/pre-push), turned on once per clone by [`scripts/setup-hooks.sh`](scripts/setup-hooks.sh)) refuses a push to `main` without a green `local/check`. `gh pr merge` and `git push --no-verify` bypass both, by design of what GitHub allows here, so don't.

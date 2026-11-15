@@ -140,7 +140,7 @@ Provider IDs (Presto's opaque ids like `fttth861nft1j2s7`) are the natural keys 
 Specced in full as epic #34; the shape below is the summary, and the ADRs are the reasoning.
 
 1. DO Droplet (`s-2vcpu-4gb`, `nyc3`) + Docker Compose + Caddy, behind Cloudflare on `wpblstats.com`. One public port, origin firewalled to Cloudflare ranges, admin over the tailnet only. All of it in `terraform/`.
-2. GitHub Actions on push to main → GHCR → compose pull/up over the tailnet. Capture is excluded from automatic deploys and restarted deliberately, outside game hours. *(Superseded 2026-11-15, [ADR-0013](adr/0013-ci-is-local.md): nothing runs on GitHub; `scripts/check.sh` posts the gate's verdict, `scripts/ship.sh` builds on Homelab and loads the image onto the droplet over SSH, and there is no registry.)*
+2. GitHub Actions on push to main → GHCR → compose pull/up over the tailnet. Capture is excluded from automatic deploys and restarted deliberately, outside game hours. *(Superseded 2026-11-15, [ADR-0013](adr/0013-ci-is-local-and-github-only-records-the-verdict.md): nothing runs on GitHub; `scripts/check.sh` posts the gate's verdict, `scripts/ship.sh` builds on Homelab and loads the image onto the droplet over SSH, and there is no registry.)*
 3. A new versioned Spaces bucket becomes the canonical Archive; capture syncs up to it, ingest reads from it, and Homelab pulls it down nightly as an independent second copy. Nightly `pg_dump` to the bucket with a 14-day lifecycle, plus one restore test before DNS cutover.
 4. Monitoring: external uptime check on the public URL, dead-man's-switch on capture's write/sync cycle and both nightly crons, DO agent alerts on disk and CPU.
 5. Google Search Console submission, lightweight analytics (Plausible/GoatCounter).

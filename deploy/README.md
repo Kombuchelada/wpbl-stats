@@ -158,7 +158,7 @@ A deploy is one command, run on Homelab from a clean checkout:
 ```
 
 Nothing deploys on its own. A merge to `main` is not a deploy; `ship.sh` is
-([ADR-0013](../docs/adr/0013-ci-is-local.md) — until 2026-11 a GitHub Actions workflow did
+([ADR-0013](../docs/adr/0013-ci-is-local-and-github-only-records-the-verdict.md) — until 2026-11 a GitHub Actions workflow did
 this on every push, and the reasons it stopped are there). It refuses, before Docker or SSH
 is touched, unless the commit is on `origin/main` and has a green `local/check` commit
 status that ran the archive gate — the status [`scripts/check.sh`](../scripts/check.sh)

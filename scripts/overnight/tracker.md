@@ -75,7 +75,7 @@ human merges, and merging is what closes it.
   This is a headless run and it exits the moment you stop producing output, so a
   turn ending "I'll wait for the tests" kills the session with the work
   uncommitted. Run long things in the foreground. There is no CI to wait for
-  (docs/adr/0013-ci-is-local.md): run the tests yourself before you push, then
+  (docs/adr/0013-ci-is-local-and-github-only-records-the-verdict.md): run the tests yourself before you push, then
   push, open the PR, and stop; the gate runs when a human merges.
 - Record any provider quirk you discover in `docs/api-recon.md` in the same
   pass, per CLAUDE.md.

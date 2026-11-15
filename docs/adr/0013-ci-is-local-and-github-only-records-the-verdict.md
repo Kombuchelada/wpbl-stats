@@ -97,10 +97,20 @@ rollback mechanism (`deploy.sh` keeps the running image and the two newest other
 
 **Enforcement is by convention plus the hook, and both have holes.** `gh pr merge` and
 the merge button on the PR page merge on GitHub, where no local hook runs. `git push
---no-verify` skips the hook, and a clone that never ran `setup-hooks.sh` has none. None of
-those can be closed without a paid plan. What limits the damage is that `ship.sh` checks
-the status itself, so a commit that reached `main` around the gate still cannot reach
-production without a green `local/check` that ran the archive gate.
+--no-verify` skips the hook, and a clone that never ran `setup-hooks.sh` has none. Nor does
+a checkout or worktree on a commit from before this ADR, even in a clone that did run it:
+`core.hooksPath=.githooks` is relative, so git runs the hook of whatever commit is checked
+out, and an older commit has no `.githooks/` — its pushes to `main` go through unchecked,
+without a word. Pushing to `main` only through `scripts/merge.sh` covers that, because it
+pushes from a fresh worktree of the merged tree, which carries the hook. None of those can
+be closed without a paid plan. What limits the damage is that `ship.sh` checks the status
+itself, so a commit that reached `main` around the gate still cannot reach production
+without a green `local/check` that ran the archive gate.
+
+**The hook judges only the commit being pushed, not how `main` gets there.** A force-push
+that rewinds `main` to an older commit with a green `local/check` is let through. That is
+intended: rolling `main` back is putting a green commit on it, and the green is all the
+hook promises.
 
 **A shippable verdict needs the archive mirror, which is on Homelab.** A check run on a
 machine without it posts `archive gate skipped`, which merges but does not ship. If Homelab

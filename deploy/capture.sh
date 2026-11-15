@@ -22,9 +22,16 @@
 #   silently drag the other along.
 #
 # USAGE
-#   scripts/ship.sh --capture <sha>     (from Homelab: gates, builds, loads, runs this)
-#   ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
-#   gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
+#   The way to run it, from a checkout on Homelab: it gates the commit, builds
+#   the image, loads it onto this box and then runs this script as root:
+#     scripts/ship.sh --capture [<sha>]
+#
+#   By hand on the box, for an image already in its cache (a rollback, or a
+#   rerun after ship.sh has loaded it):
+#     ssh -n root@wpbl-stats-1 /opt/wpbl-stats/deploy/capture.sh <commit-sha>
+#
+#   Legacy, for an image that is only in a registry (GHCR, from before ADR-0013):
+#     gh auth token | ssh root@wpbl-stats-1 '/opt/wpbl-stats/deploy/capture.sh <sha>'
 #
 #   Any revision git can resolve — a short sha is fine, and is expanded before it
 #   reaches an image tag.

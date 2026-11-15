@@ -7,7 +7,7 @@ the zone is active, the Origin CA certificate is issued and installed, and the t
 below is what actually serves `wpblstats.com`. The decision is unchanged; the passages
 written in anticipation of cutover are marked where they have become history.
 
-**Amended 2026-11-15 by [ADR-0013](0013-ci-is-local.md)**: deploys are no longer
+**Amended 2026-11-15 by [ADR-0013](0013-ci-is-local-and-github-only-records-the-verdict.md)**: deploys are no longer
 CI-driven and there is no registry. See the note at the end; the text above it is left as
 it was decided.
 
@@ -171,7 +171,7 @@ behavior. `docs/PLAN.md` carries the override so the docs and the deployment agr
 
 "Deploys are CI-driven" above, and "CI secrets live in GitHub Actions" under *A secrets
 manager*, describe the arrangement from 2026-08-05 to 2026-11-15 and no longer hold.
-Nothing runs on GitHub now ([ADR-0013](0013-ci-is-local.md)): `scripts/check.sh` runs the
+Nothing runs on GitHub now ([ADR-0013](0013-ci-is-local-and-github-only-records-the-verdict.md)): `scripts/check.sh` runs the
 suite and the archive gate on Homelab and posts the verdict as a commit status, and
 `scripts/ship.sh` builds the image there from a commit on `main` that has a green verdict,
 loads it onto the droplet with `docker save | ssh docker load`, and runs `deploy/deploy.sh
