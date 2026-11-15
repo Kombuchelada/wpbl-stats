@@ -1678,7 +1678,11 @@ observation is the durable part and the response is in the ADR.
     each extra id names the directory record of the woman it belongs to — by the record's
     `stats_player_id`, or by its slug for the four with none — and
     `PlayerDirectoryIngestor` applies the record to every id of hers. A record that names
-    an id itself still wins over an alias for it. Nothing matches on names at runtime;
+    an id itself wins over an alias for it — but the ingestor enforces that only within
+    one directory page (the directory is captured as `-p01` and `-p02`). Across pages it
+    does not: an alias on one page can still overwrite a record on the other that has
+    since come to name the same id, and what catches that is the audit, which reports
+    such an alias as redundant for a person to remove. Nothing matches on names at runtime;
     `scripts/player-id-audit.sh` lists every id with games that neither a record nor an
     alias reaches, with the feed's names and the closest directory candidates, and exits
     nonzero while there is one — run it after a new season, a trade, or a new postseason,
@@ -1686,9 +1690,9 @@ observation is the durable part and the response is in the ADR.
     separate pages and stat lines; merging them is issue #227, and it groups on this
     table (`PlayerIdAliases.DirectoryKeyFor`).
 54. **Since 2026-11-12 the league's WordPress serves ACF fields unformatted.** Every
-    capture of all four collections up to `20261111T030923Z` carries each ACF field as
-    `{value, value_formatted, simple_value_formatted, field}`; every one from
-    `20261112T030931Z` on carries the bare value — `"first_name": "Paloma"`,
+    capture of all four collections up to `20261111T030923.353660Z` carries each ACF field
+    as `{value, value_formatted, simple_value_formatted, field}`; every one from
+    `20261112T030931.534698Z` on carries the bare value — `"first_name": "Paloma"`,
     `"stats_player_id": ""`, and `"headshot": 8032`, the attachment id with no URL
     anywhere in the record (caveat 35's `<img>` is gone). Nothing errors: `Acf.Field` reads
     `value` off an object, finds a string, and returns empty for every field of every
@@ -1698,7 +1702,7 @@ observation is the durable part and the response is in the ADR.
     instead have applied blanks over them. `Acf.IsFormatted` now makes the directory count
     such a record as unreadable — the ingest log's `unreadable` figure is the signal — so
     the last formatted capture stays what the site shows, portraits included.
-    **The other three collections are not guarded.** `wpbl_team` and `wpbl_game` key on
+    **The other three collections are not guarded** (issue #228). `wpbl_team` and `wpbl_game` key on
     an ACF id (`stats_team_id`, `stats_game_id`) that now reads empty, so they match
     nothing; `wpbl_venue` keys on the post id and so still upserts, writing empty
     address, city, state, capacity and map link over what was there. Recovering the

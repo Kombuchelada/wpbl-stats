@@ -12,29 +12,45 @@ record.
 This lists every player id the archived boxscores carry that is neither named by
 a directory record nor aliased to one, with the names the feed gave it, the teams
 and dates it played under, and the directory records whose names come closest.
-It exits nonzero when there is any, so it can gate. **It only suggests**: the
-name match here is a hint for the person curating the table, and the site itself
-never matches on names ("join on the ids, never the names").
+**It only suggests**: the name match here is a hint for the person curating the
+table, and the site itself never matches on names ("join on the ids, never the
+names").
 
 It also checks the table against the directory it is given, which can change
 under it:
 
   * an alias whose target record is gone (a slug renamed, an id re-pointed) — the
     ids behind it are back to rendering the feed's name;
-  * an alias for an id some record now names itself — the directory wins over the
-    alias at ingest, so the alias is dead and should go;
+  * an alias for an id some record now names itself — the alias is redundant and
+    should go. Ingest lets the record win only when the two are on the same
+    directory page; across pages this report is what catches it;
   * a table that names one id twice, or chains one alias onto another.
 
+By default it reads the newest directory capture ingest would actually apply: the
+newest one with records whose ACF fields are all `{value, …}` objects, the same
+test as `Acf.IsFormatted`. Captures since 2026-11-12 serve the fields as bare
+scalars (caveat 54); ingest skips those records, so the site still shows an older
+capture, and so does this. It says which capture it used and how many newer ones
+it skipped. `--directory` reads the pages given instead, and refuses them the same
+way if ingest would apply none of their records.
+
 Usage:
-    ./scripts/player-id-audit.sh                       # latest capture, ./archive
+    ./scripts/player-id-audit.sh                       # newest applied capture, ./archive
     ./scripts/player-id-audit.sh --archive /path/to/archive
     ./scripts/player-id-audit.sh --directory a-p01.json a-p02.json
     ./scripts/player-id-audit.sh --aliases other-table.json --show-aliases
 
-Reads the directory in either shape the league has served it — ACF fields as
-`{value, …}` objects, and as bare scalars since 2026-11-12 (caveat 54). Reads
-every boxscore snapshot, not only each game's last, because ingest mints a player
-row for any id any snapshot carried. Standard library only.
+Exit status:
+    0  every id with games is reached, and the table checks out
+    1  an unaliased id or a table problem, each printed — and nothing else
+    2  the audit could not run: a missing archive or capture, a capture ingest
+       would not apply, an unreadable alias table, bad arguments, or a bug
+
+The archive is the provider's bytes and is read as untrusted: malformed snapshots,
+rows and records are skipped and counted rather than crashing the audit, and every
+string from the feed or the directory is printed escaped. Reads every boxscore
+snapshot, not only each game's last, because ingest mints a player row for any id
+any snapshot carried. Standard library only.
 """
 
 from __future__ import annotations
@@ -47,85 +63,180 @@ import json
 import os
 import re
 import sys
+import traceback
 import unicodedata
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_ALIASES = os.path.join(REPO, "src", "WpblStats.Core", "Curation", "player-id-aliases.json")
-CAPTURE_STAMP = re.compile(r"^(?P<stamp>.+)-p\d+\.json$")
+CAPTURE_PAGE = re.compile(r"^(?P<stamp>.+)-p\d+\.json$")
+ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+class InputError(Exception):
+    """The audit cannot run on what it was given. Exit 2."""
+
+
+class Unapplied(InputError):
+    """A directory capture ingest would apply none of."""
+
+
+def esc(value: str) -> str:
+    """A string from the archive, safe to print bare: control characters escaped."""
+    return value.encode("unicode_escape").decode("ascii")
+
+
+def text(value) -> str:
+    """A JSON scalar as text, and anything else as empty — `Acf.Text`'s rule."""
+    if isinstance(value, bool) or value is None:
+        return ""
+    if isinstance(value, (str, int, float)):
+        return str(value).strip()
+    return ""
+
+
+def is_formatted(acf) -> bool:
+    """`Acf.IsFormatted`: a non-empty object whose every field is an object."""
+    return isinstance(acf, dict) and bool(acf) and all(isinstance(v, dict) for v in acf.values())
 
 
 def acf_value(acf: dict, name: str) -> str:
-    """An ACF field as text, whichever shape it arrived in."""
+    """A formatted ACF field's `value`, as text."""
     field = acf.get(name)
-    if isinstance(field, dict):
-        field = field.get("value")
-    if field is None or isinstance(field, (dict, list)):
-        return ""
-    return str(field).strip()
+    return text(field.get("value")) if isinstance(field, dict) else ""
 
 
-def latest_capture(archive: str) -> list[str]:
-    pages = sorted(glob.glob(os.path.join(archive, "wp", "players", "*-p*.json")))
-    if not pages:
-        sys.exit(f"no directory capture under {archive}/wp/players/ — pass --directory")
-    stamp = CAPTURE_STAMP.match(os.path.basename(pages[-1])).group("stamp")
-    return [p for p in pages if os.path.basename(p).startswith(stamp + "-p")]
+def captures(archive: str) -> list[tuple[str, list[str]]]:
+    """Every directory capture in the archive, oldest first, as (stamp, pages)."""
+    pages = collections.defaultdict(list)
+    for path in glob.glob(os.path.join(archive, "wp", "players", "*-p*.json")):
+        match = CAPTURE_PAGE.match(os.path.basename(path))
+        if match:
+            pages[match.group("stamp")].append(path)
+    return [(stamp, sorted(pages[stamp])) for stamp in sorted(pages)]
 
 
-def load_directory(pages: list[str]) -> list[dict]:
+def load_directory(pages: list[str], skipped: collections.Counter) -> list[dict]:
+    """
+    The records ingest would apply from these pages. Raises Unapplied when that is
+    none of them, and InputError when a page is not a readable array.
+    """
     records = []
+    unformatted = 0
     for page in pages:
-        with open(page, encoding="utf-8") as f:
-            body = json.load(f)
+        try:
+            with open(page, encoding="utf-8") as f:
+                body = json.load(f)
+        except (OSError, ValueError) as error:
+            raise InputError(f"{esc(page)}: cannot read it ({esc(str(error))})") from None
         if not isinstance(body, list):
-            sys.exit(f"{page}: not an array of records")
+            raise InputError(f"{esc(page)}: not an array of records")
         for record in body:
-            acf = record.get("acf") if isinstance(record.get("acf"), dict) else {}
+            if not isinstance(record, dict):
+                skipped["directory records that are not objects"] += 1
+                continue
+            acf = record.get("acf")
+            if not is_formatted(acf):
+                unformatted += 1
+                continue
             name = f"{acf_value(acf, 'first_name')} {acf_value(acf, 'last_name')}".strip()
-            if not name and isinstance(record.get("title"), dict):
-                name = re.sub(r"<[^>]+>", "", record["title"].get("rendered", "")).strip()
+            title = record.get("title")
+            if not name and isinstance(title, dict):
+                name = re.sub(r"<[^>]+>", "", text(title.get("rendered"))).strip()
             records.append({
-                "slug": record.get("slug") or "",
+                "slug": text(record.get("slug")),
                 "sid": acf_value(acf, "stats_player_id"),
                 "name": name,
                 "status": acf_value(acf, "player_status"),
             })
+    if not records:
+        raise Unapplied(f"{', '.join(esc(os.path.basename(p)) for p in pages)}: ingest would apply "
+                        f"none of its records ({unformatted} with unformatted or no ACF fields, "
+                        "docs/api-recon.md caveat 54)")
+    if unformatted:
+        skipped["directory records with unformatted or no ACF fields"] += unformatted
     return records
 
 
+def newest_applied(archive: str, skipped: collections.Counter) -> tuple[list[str], list[dict], int]:
+    """The newest capture ingest would apply, its records, and how many newer ones it skipped."""
+    found = captures(archive)
+    if not found:
+        raise InputError(f"no directory capture under {esc(archive)}/wp/players/ — pass --directory")
+    newer = 0
+    for _, pages in reversed(found):
+        page_skips = collections.Counter()
+        try:
+            records = load_directory(pages, page_skips)
+        except InputError:
+            newer += 1
+            continue
+        skipped.update(page_skips)
+        return pages, records, newer
+    raise InputError(f"none of the {len(found)} directory captures under {esc(archive)}/wp/players/ "
+                     "is one ingest would apply")
+
+
 def load_aliases(path: str) -> list[dict]:
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)["aliases"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            table = json.load(f)
+    except (OSError, ValueError) as error:
+        raise InputError(f"{esc(path)}: cannot read the alias table ({esc(str(error))})") from None
+    aliases = table.get("aliases") if isinstance(table, dict) else None
+    if not isinstance(aliases, list) or not all(isinstance(a, dict) for a in aliases):
+        raise InputError(f"{esc(path)}: not an alias table (an object whose \"aliases\" is an array of objects)")
+    return [{
+        "providerId": text(a.get("providerId")),
+        "statsPlayerId": text(a.get("statsPlayerId")),
+        "slug": text(a.get("slug")),
+        "name": text(a.get("name")),
+    } for a in aliases]
 
 
-def scan_boxscores(archive: str) -> dict:
+def scan_boxscores(archive: str, skipped: collections.Counter) -> dict:
     """Every player id any boxscore snapshot carries, and what it played as."""
     seen = collections.defaultdict(lambda: {
         "names": collections.Counter(), "teams": set(), "games": set(), "dates": set()})
     teams = {}
     root = os.path.join(archive, "rest", "boxscore")
     if not os.path.isdir(root):
-        sys.exit(f"no boxscores under {root} — pass --archive")
+        raise InputError(f"no boxscores under {esc(root)} — pass --archive")
     for game in sorted(os.listdir(root)):
         for snapshot in sorted(glob.glob(os.path.join(root, game, "*.json"))):
             try:
                 with open(snapshot, encoding="utf-8") as f:
                     body = json.load(f)
             except (OSError, ValueError):
+                skipped["boxscore snapshots that are not JSON"] += 1
                 continue
             box = body.get("boxscore", body) if isinstance(body, dict) else None
-            if not isinstance(box, dict):
+            if not isinstance(box, dict) or not isinstance(box.get("teams"), list):
+                skipped["boxscore snapshots without a teams array"] += 1
                 continue
-            day = (box.get("source_updated_at") or "")[:10] or os.path.basename(snapshot)[:8]
-            for team in box.get("teams") or []:
-                teams[team.get("id")] = team.get("name") or team.get("id")
-                for player in team.get("players") or []:
-                    pid = player.get("id") or ""
+            stamp = box.get("source_updated_at")
+            day = stamp[:10] if isinstance(stamp, str) and ISO_DAY.match(stamp) else os.path.basename(snapshot)[:8]
+            for team in box["teams"]:
+                if not isinstance(team, dict):
+                    skipped["team rows that are not objects"] += 1
+                    continue
+                players = team.get("players")
+                if players is None:
+                    continue  # no lineup yet: a pregame snapshot, or a postseason slot not yet filled
+                team_id = text(team.get("id"))
+                if not isinstance(players, list) or (players and not team_id):
+                    skipped["team rows with players but no team id, or players not an array"] += 1
+                    continue
+                teams[team_id] = text(team.get("name")) or team_id
+                for player in players:
+                    if not isinstance(player, dict):
+                        skipped["player rows that are not objects"] += 1
+                        continue
+                    pid = text(player.get("id"))
                     if not pid:
                         continue  # bench rows the feed serves without an id (caveat 9)
                     entry = seen[pid]
-                    entry["names"][player.get("name") or ""] += 1
-                    entry["teams"].add(team.get("id"))
+                    entry["names"][text(player.get("name"))] += 1
+                    entry["teams"].add(team_id)
                     entry["games"].add(game)
                     entry["dates"].add(day)
     return {"players": seen, "teams": teams}
@@ -151,58 +262,61 @@ def describe(pid, feed, teams):
         return "no games"
     entry = feed[pid]
     names = ", ".join(f"{n!r}×{c}" for n, c in entry["names"].most_common())
-    clubs = ", ".join(sorted(f"{teams.get(t, t)} ({t})" for t in entry["teams"]))
+    clubs = ", ".join(sorted(f"{teams.get(t, t)!r} ({esc(t)})" for t in entry["teams"]))
     dates = sorted(entry["dates"])
     games = len(entry["games"])
-    return f"feed {names} | {clubs} | {dates[0]}..{dates[-1]}, {games} game{'s' if games != 1 else ''}"
+    return f"feed {names} | {clubs} | {esc(dates[0])}..{esc(dates[-1])}, {games} game{'s' if games != 1 else ''}"
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--archive", default=os.path.join(REPO, "archive"),
-                        help="Archive root holding rest/boxscore/ (default: ./archive)")
-    parser.add_argument("--directory", nargs="+", metavar="PAGE",
-                        help="directory capture pages (default: the latest capture in the archive)")
-    parser.add_argument("--aliases", default=DEFAULT_ALIASES,
-                        help="the alias table (default: the checked-in one)")
-    parser.add_argument("--show-aliases", action="store_true",
-                        help="also print each alias beside the record it names, as evidence")
-    args = parser.parse_args()
-
-    pages = args.directory or latest_capture(args.archive)
-    records = load_directory(pages)
+def audit(args) -> int:
+    skipped = collections.Counter()
+    if args.directory:
+        pages, newer = args.directory, None
+        records = load_directory(pages, skipped)
+    else:
+        pages, records, newer = newest_applied(args.archive, skipped)
     aliases = load_aliases(args.aliases)
-    scan = scan_boxscores(args.archive)
+    scan = scan_boxscores(args.archive, skipped)
     feed, teams = scan["players"], scan["teams"]
 
     by_sid = {r["sid"]: r for r in records if r["sid"]}
     by_slug = {r["slug"]: r for r in records if r["slug"]}
-    print(f"directory: {len(records)} records from {', '.join(os.path.basename(p) for p in pages)}")
+    print(f"directory: {len(records)} records from {', '.join(esc(os.path.basename(p)) for p in pages)}")
+    if newer is None:
+        print("           (as given by --directory)")
+    else:
+        print(f"           (the newest capture ingest applies; skipped {newer} newer one"
+              f"{'s' if newer != 1 else ''} it would apply none of — caveat 54)")
     print(f"boxscores: {len(feed)} player ids with games")
     shown = os.path.relpath(args.aliases, REPO) if args.aliases.startswith(REPO + os.sep) else args.aliases
-    print(f"aliases:   {len(aliases)} in {shown}")
+    print(f"aliases:   {len(aliases)} in {esc(shown)}")
+    for what, count in sorted(skipped.items()):
+        print(f"skipped:   {count} {what}")
 
     problems = []
     alias_ids = collections.Counter(a["providerId"] for a in aliases)
-    target_sids = {a.get("statsPlayerId") for a in aliases if a.get("statsPlayerId")}
+    target_sids = {a["statsPlayerId"] for a in aliases if a["statsPlayerId"]}
     resolved = {}
     for alias in aliases:
-        pid, sid, slug = alias["providerId"], alias.get("statsPlayerId"), alias.get("slug")
+        pid, sid, slug = alias["providerId"], alias["statsPlayerId"], alias["slug"]
+        if not pid:
+            problems.append(f"an entry ({alias['name']!r}) has no providerId")
+            continue
         if alias_ids[pid] > 1:
-            problems.append(f"{pid}: aliased more than once")
+            problems.append(f"{esc(pid)}: aliased more than once")
         if bool(sid) == bool(slug):
-            problems.append(f"{pid}: names its record by both or neither of statsPlayerId and slug")
+            problems.append(f"{esc(pid)}: names its record by both or neither of statsPlayerId and slug")
             continue
         if pid in target_sids:
-            problems.append(f"{pid}: is itself an alias target — the table chains")
+            problems.append(f"{esc(pid)}: is itself an alias target — the table chains")
         target = by_sid.get(sid) if sid else by_slug.get(slug)
         if target is None:
-            problems.append(f"{pid}: names {'stats_player_id ' + sid if sid else 'slug ' + slug}, "
+            problems.append(f"{esc(pid)}: names {'stats_player_id ' + esc(sid) if sid else 'slug ' + repr(slug)}, "
                             "which no directory record carries any more")
             continue
         if pid in by_sid:
-            problems.append(f"{pid}: the directory now names this id itself ({by_sid[pid]['slug']}); "
-                            "the alias is dead, remove it")
+            problems.append(f"{esc(pid)}: the directory now names this id itself ({by_sid[pid]['slug']!r}); "
+                            "the alias is redundant, remove it")
             continue
         resolved[pid] = target
 
@@ -211,8 +325,8 @@ def main() -> int:
         for alias in sorted(aliases, key=lambda a: a["name"]):
             pid = alias["providerId"]
             target = resolved.get(pid)
-            print(f"  {pid} -> {alias.get('statsPlayerId') or alias.get('slug')} "
-                  f"({target['name'] if target else '??'}; table says {alias['name']!r})")
+            print(f"  {esc(pid)} -> {esc(alias['statsPlayerId']) or repr(alias['slug'])} "
+                  f"({target['name'] if target else '??'!r}; table says {alias['name']!r})")
             print(f"      alias:  {describe(pid, feed, teams)}")
             if target and target["sid"]:
                 print(f"      record: {describe(target['sid'], feed, teams)}")
@@ -224,16 +338,41 @@ def main() -> int:
     print(f"\njoined directly: {direct}, via an alias: {via_alias}, unaliased: {len(missing)}")
 
     for pid in missing:
-        print(f"\nUNALIASED {pid}")
+        print(f"\nUNALIASED {esc(pid)}")
         print(f"  {describe(pid, feed, teams)}")
         for score, record in candidates(feed[pid]["names"], records):
-            key = f"sid {record['sid']}" if record["sid"] else f"slug {record['slug']}"
-            print(f"  candidate {score:.2f} {record['name']!r} ({key}, {record['status'] or 'no status'})")
+            key = f"sid {esc(record['sid'])}" if record["sid"] else f"slug {record['slug']!r}"
+            print(f"  candidate {score:.2f} {record['name']!r} ({key}, {esc(record['status']) or 'no status'})")
 
     for problem in problems:
         print(f"\nTABLE {problem}")
 
     return 1 if missing or problems else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog="Exit 0: all reached. 1: unaliased ids or table problems. 2: the audit could not run.")
+    parser.add_argument("--archive", default=os.path.join(REPO, "archive"),
+                        help="Archive root holding rest/boxscore/ and wp/players/ (default: ./archive)")
+    parser.add_argument("--directory", nargs="+", metavar="PAGE",
+                        help="directory capture pages (default: the newest capture ingest would apply)")
+    parser.add_argument("--aliases", default=DEFAULT_ALIASES,
+                        help="the alias table (default: the checked-in one)")
+    parser.add_argument("--show-aliases", action="store_true",
+                        help="also print each alias beside the record it names, as evidence")
+    args = parser.parse_args()  # bad arguments exit 2 here
+
+    try:
+        return audit(args)
+    except InputError as error:
+        print(f"player-id-audit: {error}", file=sys.stderr)
+        return 2
+    except Exception:  # a bug, not a finding: never let it read as exit 1
+        traceback.print_exc()
+        print("player-id-audit: failed (above); this is not an audit result", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

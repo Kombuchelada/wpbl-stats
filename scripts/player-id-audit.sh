@@ -16,14 +16,19 @@
 #   table is never written by a tool.
 #
 # USAGE (Homelab, from anywhere in the checkout)
-#   ./scripts/player-id-audit.sh                            # ./archive, latest capture
+#   ./scripts/player-id-audit.sh                            # ./archive, newest applied capture
 #   ./scripts/player-id-audit.sh --archive /path/to/archive
 #   ./scripts/player-id-audit.sh --directory <page-1.json> <page-2.json>
 #   ./scripts/player-id-audit.sh --aliases <table.json> --show-aliases
 #
+#   By default it reads the newest directory capture ingest would actually apply,
+#   skipping newer ones in the unformatted shape (caveat 54), and says which.
+#
 #   Exit 0: every id is reached. Exit 1: an unaliased id or a table problem, each
-#   printed. Reads every boxscore snapshot in the Archive: about a minute and a
-#   half on Homelab's disk.
+#   printed, and nothing else. Exit 2: it could not run — no archive or capture, a
+#   capture ingest would not apply, an unreadable alias table, bad arguments.
+#   Reads every boxscore snapshot in the Archive: about a minute and a half on
+#   Homelab's disk.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 

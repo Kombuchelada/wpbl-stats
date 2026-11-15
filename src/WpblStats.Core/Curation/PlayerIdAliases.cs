@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.Json;
+using WpblStats.Core.League;
 
 namespace WpblStats.Core.Curation;
 
@@ -104,10 +105,7 @@ public static class PlayerIdAliases
         return aliases;
     }
 
-    private static string Text(JsonElement entry, string property) =>
-        entry.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()!.Trim()
-            : "";
+    private static string Text(JsonElement entry, string property) => Acf.Text(entry, property).Trim();
 
     private static InvalidOperationException Invalid(string reason) =>
         new($"The player id alias table is invalid: {reason}.");
