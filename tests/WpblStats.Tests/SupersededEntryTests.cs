@@ -400,6 +400,25 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AClubTheSiteHoldsOnlyUnderItsAliasId_IsStillOfferedAtItsCanonicalPage()
+    {
+        // A site whose only games of a club are postseason ones — a fresh database started
+        // in September, or a year whose playoffs schedule is out before anything else —
+        // still renders the club's page at its canonical id, so the sitemap offers it there.
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(PostseasonIndex);
+
+        var xml = await site.GetPageAsync("/sitemap.xml");
+
+        Assert.Equal(2, Regex.Matches(xml, "<loc>[^<]*/teams/").Count);
+        Assert.Contains($"/teams/{SanFranciscoId}</loc>", xml);
+        Assert.Contains($"/teams/{BostonId}</loc>", xml);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await site.GetWithoutRedirectsAsync($"/teams/{SanFranciscoId}")).StatusCode);
+    }
+
+    [Fact]
     public async Task TheLeaguesOwnRuling_OverridesTheFeedsClock()
     {
         // Authored so the two tiers disagree: the abandoned entry carries the newer
