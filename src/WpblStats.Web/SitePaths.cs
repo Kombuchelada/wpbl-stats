@@ -41,8 +41,10 @@ public static class SitePaths
 
         // Distinct because a team and a player are a row per season, and one URL serves all
         // of them: without this a second season would advertise every team twice and hand
-        // the snapshot two rows for one page.
+        // the snapshot two rows for one page. A club's canonical page only: its postseason
+        // id redirects to it (issue #235), the player rule below, for a club.
         paths.AddRange(await db.Teams.AsNoTracking()
+            .Where(t => t.ProviderId == t.CanonicalProviderId)
             .Select(t => "/teams/" + t.ProviderId).Distinct()
             .OrderBy(path => path).ToListAsync(cancellationToken));
         // A woman's canonical page only: every other id of hers redirects to it (issue

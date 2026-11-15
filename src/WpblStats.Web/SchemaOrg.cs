@@ -65,7 +65,7 @@ public static class SchemaOrg
     public static IReadOnlyDictionary<string, object?> ForTeam(Team team, string baseUri) =>
         Node("SportsTeam",
             ("name", Display.TeamLabel(team)),
-            ("url", Absolute(baseUri, $"/teams/{team.ProviderId}")),
+            ("url", Absolute(baseUri, Display.TeamPath(team))),
             ("sport", Sport),
             ("logo", team.LogoUrl),
             ("memberOf", League()),
@@ -102,7 +102,7 @@ public static class SchemaOrg
     private static IReadOnlyDictionary<string, object?> TeamReference(Team team, string baseUri) =>
         Node("SportsTeam",
             ("name", Display.TeamLabel(team)),
-            ("url", Absolute(baseUri, $"/teams/{team.ProviderId}")));
+            ("url", Absolute(baseUri, Display.TeamPath(team))));
 
     /// <summary>
     /// As much of where she is from as the league recorded — city, state and country are

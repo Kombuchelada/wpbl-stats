@@ -98,9 +98,9 @@ app.UseAntiforgery();
 app.UseOutputCache();
 
 app.UseSupersededBoxscoreRedirect();
-app.UsePlayerAliasRedirect();
+app.UseAliasRedirect();
 
-// After the redirects, so a box score the provider abandoned, or a player's alias id, is
+// After the redirects, so a box score the provider abandoned, or an alias id, is
 // answered without paying for a freshness it will never use; behind the output cache, so
 // a hit doesn't either.
 app.UsePageFreshness();

@@ -1754,7 +1754,10 @@ observation is the durable part and the response is in the ADR.
     upsert stores it on every row as `Team.CanonicalProviderId` (an id the table does not
     mention is its own), and `LeagueTeamIngestor` joins each record on that rather than on
     `ProviderId`, so the record's post id, abbreviation, colours, logo and profile reach
-    the club's postseason rows too. `scripts/player-id-audit.sh` audits the team ids beside
+    the club's postseason rows too. Every team link the site renders goes to the club's
+    canonical page, the postseason id's URL answers 301 there, and only the canonical page
+    is in the sitemap, dated by the newest game either id played (issue #237).
+    `scripts/player-id-audit.sh` audits the team ids beside
     the player ids — every boxscore team id no record names and no alias reaches, and an
     alias that is redundant, stale, doubled or chained — under the same exit code. Run it
     when a new season or postseason starts: the provider will presumably mint new ids again.
