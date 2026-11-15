@@ -54,7 +54,7 @@
 set -euo pipefail
 
 # shellcheck source=scripts/local-check-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/local-check-lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/local-check-lib.sh"
 
 IMAGE_REPO=ghcr.io/kombuchelada/wpbl-stats
 HOST="${WPBL_SHIP_HOST:-wpbl-stats-1}"
@@ -82,22 +82,10 @@ git merge-base --is-ancestor "$SHA" origin/main \
     || refuse "$SHA is not on origin/main. Production runs main and nothing else:
        merge it first (scripts/merge.sh), then ship the merge commit."
 
-verdict="$(local_check_read "$SHA")"
-[ -n "$verdict" ] \
-    || refuse "$SHA has no local/check verdict. Run scripts/check.sh on that commit,
-       on Homelab, so the archive gate runs too."
-
-state="${verdict%%$'\t'*}"
-description="${verdict#*$'\t'}"
-[ "$state" = success ] \
-    || refuse "local/check on $SHA says $state ($description). Fix it, then run
-       scripts/check.sh on the fixed commit, on Homelab."
-
-gate="$(local_check_archive_gate "$description")"
-[ -n "$gate" ] \
-    || refuse "local/check on $SHA is green but did not run the archive gate
-       ($description). The deploy gate is the archive gate: run scripts/check.sh
-       on that commit on Homelab, where the archive mirror is."
+description="$(local_check_judge "$SHA" 1)" \
+    || refuse "$description. The deploy gate is the archive gate: run
+       scripts/check.sh on the commit (fixed first, if it failed) on Homelab, where
+       the archive mirror is."
 
 log "$SHA: $description"
 

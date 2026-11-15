@@ -25,7 +25,7 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-# shellcheck source=../scripts/local-check-lib.sh
+# shellcheck source=scripts/local-check-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/local-check-lib.sh"
 
 refuse() {
@@ -36,6 +36,7 @@ refuse() {
 refused=0
 asked_archive=0
 archive=""
+need_gate=0
 
 while read -r _ local_sha remote_ref _; do
     [ "$remote_ref" = refs/heads/main ] || continue
@@ -52,18 +53,12 @@ while read -r _ local_sha remote_ref _; do
             refuse "cannot tell whether this machine has the archive mirror, so cannot judge $local_sha; fix WPBL_ARCHIVE_DIR and run scripts/check.sh."
             continue
         fi
+        [ -z "$archive" ] || need_gate=1
     fi
 
-    verdict="$(local_check_read "$local_sha" </dev/null)"
-    state="${verdict%%$'\t'*}"
-    description="${verdict#*$'\t'}"
-
-    if [ -z "$verdict" ]; then
-        refuse "$local_sha has no $LOCAL_CHECK_CONTEXT status (or GitHub could not be asked). Run scripts/check.sh on it first."
-    elif [ "$state" != success ]; then
-        refuse "$LOCAL_CHECK_CONTEXT on $local_sha is $state ($description). Run scripts/check.sh on it and fix what it finds."
-    elif [ -n "$archive" ] && [ -z "$(local_check_archive_gate "$description")" ]; then
-        refuse "$LOCAL_CHECK_CONTEXT on $local_sha passed without the archive gate ($description), and this machine has the mirror at $archive. Run scripts/check.sh here."
+    # stdin is git's list of refs; gh must not read the rest of it.
+    if ! why="$(local_check_judge "$local_sha" "$need_gate" </dev/null)"; then
+        refuse "$why. Run scripts/check.sh on it${archive:+ here, where the archive mirror is ($archive)}, and fix what it finds."
     fi
 done
 

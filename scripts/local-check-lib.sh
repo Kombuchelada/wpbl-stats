@@ -73,3 +73,32 @@ local_check_archive_gate() {
     [ -n "$n" ] && [ "$n" -gt 0 ] && printf '%s\n' "$n"
     return 0
 }
+
+# local_check_judge <sha> <require_gate>
+#   Whether <sha>'s verdict opens the way: its local/check is success and, when
+#   <require_gate> is 1, it counted archive-gate tests. Yes: prints the
+#   description, returns 0. No: prints why, as one sentence naming <sha> with no
+#   full stop, and returns 1; the caller says what to do about it. The pre-push
+#   hook and ship.sh both judge through this, so "green" means one thing to both.
+#   No verdict and an unreachable GitHub look the same from here (see
+#   local_check_read), so the reason names both.
+local_check_judge() {
+    local verdict state description
+    verdict="$(local_check_read "$1")"
+    if [ -z "$verdict" ]; then
+        printf '%s has no %s verdict (or GitHub could not be asked)\n' "$1" "$LOCAL_CHECK_CONTEXT"
+        return 1
+    fi
+    state="${verdict%%$'\t'*}"
+    description="${verdict#*$'\t'}"
+    if [ "$state" != success ]; then
+        printf '%s on %s says %s (%s)\n' "$LOCAL_CHECK_CONTEXT" "$1" "$state" "$description"
+        return 1
+    fi
+    if [ "$2" = 1 ] && [ -z "$(local_check_archive_gate "$description")" ]; then
+        printf '%s on %s is green but did not run the archive gate (%s)\n' \
+            "$LOCAL_CHECK_CONTEXT" "$1" "$description"
+        return 1
+    fi
+    printf '%s\n' "$description"
+}
