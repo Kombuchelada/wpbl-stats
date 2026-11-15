@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -75,6 +76,95 @@ public sealed class PlayerPageTests(PostgresFixture postgres)
             HtmlAssert.Cells(HtmlAssert.Table(html, "data-postseason-pitching")));
         Assert.DoesNotContain(BenachPostseasonId, html);
     }
+
+    /// <summary>
+    /// Diana Ibarra, who went from New York to Los Angeles mid-season and was minted a new
+    /// id by the feed for it (#227). Her league record names the New York one, so that is
+    /// her page; the Los Angeles id is on no URL of its own.
+    /// </summary>
+    private const string IbarraNewYorkId = "moizfkn9dtrm4vno";
+
+    /// <summary>
+    /// Maika Dumais, whose record names her regular-season id; the feed minted her another
+    /// for the postseason, and she pitched Series A game 1 under it.
+    /// </summary>
+    private const string DumaisId = "lx8fhakk17z85naw";
+
+    [Fact]
+    public async Task ATradedWomansPage_HasEveryGameOfBothHerIds_InARowPerClubOverHerCombinedLine()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync("games-index-20260904T003617Z-000000.json");
+        await site.IngestBoxscoreAsync("boxscore-8alsgvzc90ypwphl-20260803T164856Z.json");
+        await site.IngestBoxscoreAsync("boxscore-awbrugq1q63c3uph-20260903T011806Z.json");
+
+        var html = await site.GetPageAsync($"/players/{IbarraNewYorkId}");
+
+        // Both games in the one regular-season log: 08-02 for New York under this id, and
+        // 08-21 for Los Angeles under the one the feed minted her after the move.
+        HtmlAssert.TableRow(html, "data-log-game-id", "8alsgvzc90ypwphl");
+        HtmlAssert.TableRow(html, "data-log-game-id", "awbrugq1q63c3uph");
+
+        // By hand from the two box scores. New York: 1 for 2. Los Angeles: a walk in her
+        // only plate appearance, so no at-bat to put an average or a slugging figure over.
+        // Together: 3 PA, 2 AB, 1 H, 1 BB — .500 / .667 / .500 / 1.167, which is the line
+        // the leaderboard ranks her on.
+        // Club G PA AB R H 2B 3B HR RBI BB SO SB CS AVG OBP SLG OPS.
+        var batting = BodyRows(HtmlAssert.Table(html, "data-season-batting"));
+        Assert.Equal(3, batting.Count);
+        Assert.Equal(
+            ["New York Heights", "1", "2", "2", "0", "1", "0", "0", "0", "0", "0", "0", "0", "0", ".500", ".500", ".500", "1.000"],
+            batting[0]);
+        Assert.Equal(
+            ["Los Angeles Queens", "1", "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "—", "1.000", "—", "—"],
+            batting[1]);
+        Assert.Equal(
+            ["Total", "2", "3", "2", "0", "1", "0", "0", "0", "0", "1", "0", "0", "0", ".500", ".667", ".500", "1.167"],
+            batting[2]);
+
+        // One putout in left for New York, one in centre for Los Angeles.
+        // Club Pos G TC PO A E DP FLD% SBA CSB PB.
+        var fielding = BodyRows(HtmlAssert.Table(html, "data-season-fielding"));
+        Assert.Equal(3, fielding.Count);
+        Assert.Equal(["New York Heights", "LF", "1", "1", "1", "0", "0", "0", "1.000", "0", "0", "0"], fielding[0]);
+        Assert.Equal(["Los Angeles Queens", "CF", "1", "1", "1", "0", "0", "0", "1.000", "0", "0", "0"], fielding[1]);
+        Assert.Equal(["Total", "LF/CF", "2", "2", "2", "0", "0", "0", "1.000", "0", "0", "0"], fielding[2]);
+    }
+
+    [Fact]
+    public async Task AWomansPostseasonId_IsHerPostseasonSection_AndNoPartOfHerSeason()
+    {
+        await using var site = await SiteHarness.StartAsync(postgres);
+        await site.IngestGamesIndexAsync(GamesSnapshot);
+        await site.IngestGamesIndexAsync("games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json");
+        await site.IngestBoxscoreAsync(SfBosBoxscore);
+        await site.IngestBoxscoreAsync("boxscore-5x0sxr7m1ntzd1z4-20260914T200058Z.json");
+
+        var html = await site.GetPageAsync($"/players/{DumaisId}");
+
+        HtmlAssert.TableRow(html, "data-postseason-log-game-id", "5x0sxr7m1ntzd1z4");
+        HtmlAssert.TableRow(html, "data-log-game-id", SfBosGameId);
+        Assert.DoesNotContain("data-log-game-id=\"5x0sxr7m1ntzd1z4\"", html);
+
+        // One club in each phase, so each table is the one line it always was. Her season:
+        // the 2.1 innings of 08-02 and not the 3.1 they would be with September in them.
+        // Her postseason, by hand: one inning, no hit, no walk, one strikeout.
+        // G IP H R ER BB SO ERA WHIP.
+        var season = BodyRows(HtmlAssert.Table(html, "data-season-pitching"));
+        Assert.Equal(["1", "2.1"], Assert.Single(season).Take(2));
+        Assert.Equal(
+            ["1", "1.0", "0", "0", "0", "0", "1", "0.00", "0.00"],
+            Assert.Single(BodyRows(HtmlAssert.Table(html, "data-postseason-pitching"))));
+    }
+
+    /// <summary>The decoded cells of each body row of <paramref name="table"/>, top to bottom.</summary>
+    private static List<IReadOnlyList<string>> BodyRows(string table) =>
+        Regex
+            .Matches(table, "<tbody.*?</tbody>", RegexOptions.Singleline)
+            .SelectMany(body => Regex.Matches(
+                body.Value, "<tr.*?</tr>", RegexOptions.Singleline))
+            .Select(row => HtmlAssert.Cells(row.Value))
+            .ToList();
 
     private static async Task<SiteHarness> StartWithFinalAsync(PostgresFixture postgres)
     {
