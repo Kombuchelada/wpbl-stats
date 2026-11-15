@@ -36,7 +36,7 @@ set -euo pipefail
 
 REGISTRY=ghcr.io
 REGISTRY_USER=Kombuchelada
-# Must match .github/workflows/ci.yml's WEB_IMAGE and its `sha-` tag: CI mints
+# Must match scripts/ship.sh's IMAGE_REPO and its `sha-` tag: ship.sh mints
 # the tag and this reconstructs it, and there is no way to share the string
 # across the SSH connection. Change one, change the other.
 IMAGE_REPO="$REGISTRY/kombuchelada/wpbl-stats/web"

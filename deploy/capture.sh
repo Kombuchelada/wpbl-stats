@@ -41,7 +41,7 @@ set -euo pipefail
 
 REGISTRY=ghcr.io
 REGISTRY_USER=Kombuchelada
-# Must match .github/workflows/ci.yml's CAPTURE_IMAGE and its `sha-` tag.
+# Must match scripts/ship.sh's IMAGE_REPO and its `sha-` tag.
 IMAGE_REPO="$REGISTRY/kombuchelada/wpbl-stats/capture"
 ENV_FILE=/etc/wpbl/capture.env
 WORKING_COPY=/var/lib/wpbl/archive
