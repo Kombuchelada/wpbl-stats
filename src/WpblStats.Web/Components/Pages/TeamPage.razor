@@ -160,7 +160,10 @@
         var pitchers = Db.PitchingLines.AsNoTracking()
             .Where(l => l.TeamId == _team.Id).Select(l => l.Player!);
         // One entry per woman (issue #227): were two of her ids ever on one club's lines,
-        // she is still one name here, the one her page goes by where it is among them.
+        // she is still one name here, the one her page goes by where it is among them. No
+        // real data reaches that today: a traded woman's ids are on different clubs, and
+        // her postseason id is on a different team row — a season of its own, under a new
+        // team id (docs/api-recon.md caveat 55).
         _roster = (await batters.Union(pitchers).ToListAsync())
             .GroupBy(p => p.CanonicalProviderId)
             .Select(woman => woman

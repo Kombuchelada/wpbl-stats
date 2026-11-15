@@ -284,14 +284,17 @@
             .Concat(fieldingLines.Select(l => (l.SeasonId, l.Phase)))
             .ToList();
 
-        // The provider files a postseason under a season of its own — "Womens Pro Baseball
-        // League Playoffs 2026" beside the 2026 regular season — so a woman who played in
+        // The provider files a postseason under a season of its own (docs/api-recon.md
+        // caveat 55) — "Womens Pro Baseball League Playoffs 2026" beside the 2026 regular
+        // season — so a woman who played in
         // both parts of the year holds lines in two seasons. That was never visible while
         // the feed's fresh postseason ids kept her two parts on two pages; with every id of
         // hers on this one (#227), the highest season id alone would pick the playoffs and
         // drop her whole summer. So the season is chosen per phase: the latest she holds a
         // line in, and never one older than her latest regular season, which is what keeps
-        // last year's playoffs from hanging under this year's summer.
+        // last year's playoffs from hanging under this year's summer. Season ids rise in
+        // the order the feed first lists a season's games, so this assumes a playoffs
+        // season is created after its regular season (docs/api-recon.md caveat 55).
         var latestRegularSeasonId = held
             .Where(h => h.Phase == GamePhase.RegularSeason)
             .Select(h => h.SeasonId)

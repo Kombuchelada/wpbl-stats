@@ -7,7 +7,8 @@ namespace WpblStats.Data;
 /// <summary>
 /// Decides which of a woman's players is her canonical page, and writes it to
 /// <see cref="Player.CanonicalProviderId"/> on every one of them (issue #227). The feed
-/// mints her a new id when she changes team and again for the postseason;
+/// mints her a new id when she changes team and again for the postseason (docs/api-recon.md
+/// caveat 53);
 /// <see cref="PlayerIdAliases"/> says which ids are the same woman, and this says which of
 /// them the site calls her.
 /// </summary>

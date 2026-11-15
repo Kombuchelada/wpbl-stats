@@ -99,8 +99,8 @@ public static class LeagueFigures
     /// rendered more than one since #215 — her season and her postseason are two sections
     /// of one page — and the notice is the page's rather than any table's (ADR-0011), so it
     /// counts the games behind every figure on it. A section names its season as well as its
-    /// phase because the provider files a postseason under a season of its own, so the two
-    /// sections of one year are two seasons. Still a list a caller names rather than a
+    /// phase because the provider files a postseason under a season of its own
+    /// (docs/api-recon.md caveat 55), so the two sections of one year are two seasons. Still a list a caller names rather than a
     /// phase left unsaid: what a page discloses is what a page shows, and the way to get
     /// that wrong is to stop stating it.
     /// </remarks>

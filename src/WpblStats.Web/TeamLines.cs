@@ -76,7 +76,8 @@ public sealed record TeamLines
             // Grouped by her canonical page and not by the Player instance: these are
             // AsNoTracking reads, so EF resolves no identities and every line carries its
             // own copy of her. And not by the player id either, so that a woman two of
-            // whose ids played for this club in one phase is one row (issue #227).
+            // whose ids played for this club in one phase is one row (issue #227) — which no
+            // real data does yet (docs/api-recon.md caveat 55).
             Batters = battingLines
                 .GroupBy(l => l.Player!.CanonicalProviderId)
                 .Select(group => new TeamBatter(group.First().Player!, SeasonLineSums.Batting(group.ToList())))

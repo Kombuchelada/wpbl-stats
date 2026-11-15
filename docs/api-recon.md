@@ -1639,7 +1639,8 @@ observation is the durable part and the response is in the ADR.
     two — `eventTypeCode: "regular"` with `eventTypeDescription: "Regular Season"`, the
     code and the label Presto renders from it. Every one of the four is constant across all
     fifty-nine games in the live feed and all fifteen games-index fixtures in the repo, the
-    eleven postseason fixtures included.
+    eleven postseason fixtures included. (True until the postseason began: the games the
+    feed filed under its playoffs season say so in all four — caveat 55.)
 
     **`eventTypeCode` is listed in caveat 5 as "redundant with fields already stored", and
     that has stopped being true.** It was written when nothing on the site read a phase, so
@@ -1711,6 +1712,38 @@ observation is the durable part and the response is in the ADR.
     address, city, state, capacity and map link over what was there. Recovering the
     portraits needs either `?acf_format=standard` on the capture's request, if the site
     honours it, or a second request per headshot to `/wp-json/wp/v2/media/<id>`.
+55. **The provider files the postseason under a season of its own, and gives every club a
+    new team id for it.** Registered 2026-11-15 by issue #227, which put a woman's
+    postseason and regular-season games on one page and so was the first code to meet
+    both halves of her year at once. The ten postseason games (Series A from 2026-09-09
+    to the Championship's end on 09-22) carry `season_id` `i6lv598xq7fqc0z7`, "Womens Pro
+    Baseball League Playoffs 2026" (`startDate` 2026-03-01, `endDate` 2027-11-15), not the
+    regular season's `c9sgab9f9yx00z75`; and every club plays them under a new team id —
+    Boston is `9f08or2mffx81409` all summer and `rknw1oz8pl20apx4` in September, and
+    caveat 53 lists the other three (it also mints every player on them a new player id,
+    which is that caveat's subject). Across every games capture in the Archive no game has
+    ever moved between the two seasons. Those ten entries are also where caveat 52 stopped
+    being true: each says `game_type: "postSeason"`, `eventType.isPostSeason: true`,
+    `eventTypeCode: "postSeason"` and `eventTypeDescription: "Post-Season/Play-Offs"`, so
+    the flags have classified every postseason game the
+    feed has served and the date backstop has never had to.
+
+    What it costs: one year of the league is two seasons and, for each club, two `Team`
+    rows — which the site would hold even without the new team ids, since teams are
+    stored per season. So a club's team page is one half of its year, and two of one
+    woman's ids never meet on one: a traded woman's are on different clubs, and her
+    postseason id is on a different `Team` row from her regular-season one (checked over
+    all 71 archived box scores, 2026-11-15: none of the 60 women with several ids has two
+    on one team id). The player page cannot take "her latest season" as the highest season
+    id she holds a line in, which would show her playoffs and drop her summer; it picks a
+    season **per phase** — the latest she holds a line in for that phase, never one older
+    than her latest regular season — and `LeagueFigures.BehindPlayerAsync` names a section
+    by its season as well as its phase. **That pick assumes a playoffs season is created
+    after its regular season:** `Season.Id` is minted in the order games-index entries are
+    first ingested, which holds while a postseason's games first appear in the feed after
+    its regular season's have. A database rebuilt from one capture that lists a playoffs
+    game ahead of every regular-season one would give the playoffs the lower id, and the
+    page would show that year's regular season and no postseason.
 
 ## Player bios and portraits: a second source, the league's WordPress site
 
