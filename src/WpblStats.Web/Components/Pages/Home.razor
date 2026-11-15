@@ -140,8 +140,8 @@
     /// <c>scope=postseason</c> outright (ADR-0012), and the table it serves for the
     /// playoffs' own season (docs/api-recon.md caveat 55) is not shown — and it is taken
     /// and never rebuilt (CONTEXT.md, <b>Standings</b>), so once the regular season is over
-    /// it simply stops. A stopped table left unlabelled reads as a live one; named for the part of
-    /// the year it is the record of, it reads as the record it is.
+    /// it simply stops. A stopped table left unlabelled reads as a live one; named for the
+    /// part of the year it is the record of, it reads as the record it is.
     /// </summary>
     private string StandingsHeading =>
         _regularSeasonIsOver ? "Final regular-season standings" : "Standings";

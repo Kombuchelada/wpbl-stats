@@ -235,8 +235,9 @@ place on the site where a number is taken rather than rebuilt, which is why it i
 until a standings snapshot has been captured: an invented ordering is worse than no table.
 Where two teams are level the provider says so (`tied`) and repeats the rank; the league
 has published no tiebreaker to settle them, and neither does this site. There is one
-table and it is the regular season's: the endpoint refuses a postseason scope outright,
-so once every regular-season game is **Settled** this one stops moving and the page
+table and it is the regular season's — the endpoint refuses a postseason scope outright,
+and the table it serves for the season the provider files the postseason under is not
+shown — so once every regular-season game is **Settled** this one stops moving and the page
 names it as the final regular-season table rather than leaving a stopped table reading
 as a live one (ADR-0012). A series record would be the same kind of number as a rank in
 it, which is why the site renders none.

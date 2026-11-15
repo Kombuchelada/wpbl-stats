@@ -3,10 +3,10 @@ using WpblStats.Core.Domain;
 namespace WpblStats.Web;
 
 /// <summary>
-/// The one year an entity page shows, as the season each phase of it is drawn from. A
-/// player's page and a club's both render one year (#19) as one section per phase
-/// (ADR-0012), and this is the single rule for which season fills each section — and so
-/// also which season's standings the home page shows, the regular season's (issue #239).
+/// The one year a page shows, as the season each phase of it is drawn from. A player's
+/// page and a club's both render one year (#19) as one section per phase (ADR-0012), and
+/// the home page's standings are its regular season's table (issue #239): this is the
+/// single rule for which season fills each.
 /// </summary>
 /// <remarks>
 /// The provider files a postseason under a season of its own (docs/api-recon.md caveat

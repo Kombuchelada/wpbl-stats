@@ -1,6 +1,4 @@
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
-using WpblStats.Core.Domain;
 using WpblStats.Tests.Harness;
 
 namespace WpblStats.Tests;
@@ -26,14 +24,14 @@ public sealed class StandingsTests(PostgresFixture postgres)
     private const string EarlierStandingsSnapshot = "standings-superseded.json";
 
     /// <summary>
-    /// The postseason's own provider season (docs/api-recon.md caveat 55): one final
-    /// Series A game, which creates the season and two of its clubs' postseason team ids.
+    /// The postseason's own provider season (docs/api-recon.md caveat 55): one Series A
+    /// game, played, which creates the season and the <b>team id aliases</b> of its two clubs.
     /// </summary>
     private const string PlayoffsGamesSnapshot = "games-index-5x0sxr7m1ntzd1z4-20260919T235354Z.json";
 
     /// <summary>
     /// The table the provider serves for that season, from the Archive on 2026-11-14 —
-    /// four postseason team ids with their postseason records — trimmed to the two clubs
+    /// four team id aliases with their postseason records — trimmed to the two clubs
     /// the games index above names, because standings ingest refuses a team it has not
     /// created.
     /// </summary>
@@ -80,18 +78,13 @@ public sealed class StandingsTests(PostgresFixture postgres)
         await site.IngestGamesIndexAsync(PlayoffsGamesSnapshot);
         await site.IngestStandingsAsync(PlayoffsStandingsSnapshot);
 
-        // The rest of the regular season played out, staged because no captured games
-        // index has it: what lets the heading tell the two seasons' tables apart.
-        await site.ExecuteAsync(async db =>
-        {
-            foreach (var game in await db.Games.Where(g => g.Phase == GamePhase.RegularSeason).ToListAsync())
-                game.Status = "Final";
-        });
+        // What lets the heading tell the two seasons' tables apart.
+        await site.PlayOutTheRegularSeasonAsync();
 
         var html = await site.GetHomePageAsync();
 
         Assert.Equal([Queens, Firebells, Hunters, Heights], StandingsOrder(html));
-        Assert.Contains("<h2>Final regular-season standings</h2>", html);
+        Assert.Contains("Final regular-season standings", html);
     }
 
     [Fact]

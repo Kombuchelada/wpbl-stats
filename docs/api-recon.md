@@ -1773,8 +1773,8 @@ observation is the durable part and the response is in the ADR.
     `/v1/seasons/i6lv598xq7fqc0z7/standings` answers at the default overall scope like any
     season: the Archive holds 247 snapshots under `rest/standings/i6lv598xq7fqc0z7/`, empty
     (`count: 0`) at the first capture on 2026-09-09 and listing teams from 09-10 on, the
-    last reaching `source_through` 2026-09-23T02:48:20Z — the four postseason team ids
-    with their postseason win–loss, a postseason table in all but name. Ingest stores it
+    last reaching `source_through` 2026-09-23T02:48:20Z — the four clubs under their team
+    id aliases with their postseason win–loss, a postseason table in all but name. Ingest stores it
     like any season's table, so until issue #239 the home page, which showed the season
     with the newest id holding standings rows, showed the playoffs' table all autumn under
     a heading that could never say "final" (the playoffs season has no regular-season

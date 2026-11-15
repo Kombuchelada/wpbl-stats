@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using WpblStats.Core.Domain;
 using WpblStats.Core.League;
 using WpblStats.Core.Presto;
 using WpblStats.Data;
@@ -307,6 +308,31 @@ public sealed class SiteHarness : IAsyncDisposable
             await write(db);
             await DataVersions.BumpIfChangedAsync(db, CancellationToken.None);
             await db.SaveChangesAsync();
+        });
+
+    /// <summary>
+    /// The rest of the regular season played out: every game of it final, which is what
+    /// makes the standings' last reading their final one. Staged rather than ingested
+    /// because no captured snapshot has it — the archive's latest games index is the
+    /// fourth of September, with the last three fixtures still to come.
+    /// </summary>
+    /// <param name="forgetTheBoundary">
+    /// Also clears the recorded end of the regular season of every season it played out,
+    /// in the same write, for a test about a season nobody has read that end for.
+    /// </param>
+    public Task PlayOutTheRegularSeasonAsync(bool forgetTheBoundary = false) =>
+        ExecuteAsync(async db =>
+        {
+            var games = await db.Games.Where(g => g.Phase == GamePhase.RegularSeason).ToListAsync();
+            foreach (var game in games)
+                game.Status = "Final";
+
+            if (forgetTheBoundary)
+            {
+                var seasonIds = games.Select(g => g.SeasonId).Distinct().ToList();
+                foreach (var season in await db.Seasons.Where(s => seasonIds.Contains(s.Id)).ToListAsync())
+                    season.RegularSeasonEnd = null;
+            }
         });
 
     /// <summary>
