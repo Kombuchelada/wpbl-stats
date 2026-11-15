@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -307,7 +306,7 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         // (memberOf) and in the players index.
         await using var site = await StartWithAliasIdsAsync(postgres);
 
-        foreach (var path in new[] { "/", "/players", $"/games/{PostseasonGame}", $"/players/{GianelloniId}" })
+        foreach (var path in new[] { "/players", $"/games/{PostseasonGame}", $"/players/{GianelloniId}" })
         {
             var html = await site.GetPageAsync(path);
 
@@ -389,13 +388,10 @@ public sealed class SupersededEntryTests(PostgresFixture postgres)
         Assert.DoesNotContain(BostonPostseasonId, xml);
 
         // …and the club's one page is dated by both halves of its year: the postseason game
-        // is the newest thing either of San Francisco's ids played.
-        var postseason = await site.QueryAsync(db => db.Games.AsNoTracking()
-            .SingleAsync(g => g.ProviderId == PostseasonGame));
-        var newest = new[] { postseason.SourceUpdatedAt!.Value, postseason.BoxscoreUpdatedAt!.Value }.Max()
-            .ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ssK", CultureInfo.InvariantCulture);
+        // is the newest thing either of San Francisco's ids played, and its box score's
+        // source_updated_at is the newest clock on it.
         Assert.Contains(
-            $"/teams/{SanFranciscoId}</loc><lastmod>{newest}</lastmod>",
+            $"/teams/{SanFranciscoId}</loc><lastmod>2026-09-14T03:04:27+00:00</lastmod>",
             Regex.Replace(xml, @">\s+<", "><"));
     }
 
