@@ -91,8 +91,12 @@ destroy_instance() {
 
     # `svc.sh uninstall` is best-effort and the directory is about to go, so a
     # uninstall that quietly failed would leave the unit enabled, pointing at
-    # nothing, and failing on every boot from now on.
-    unit=$(systemctl list-unit-files --no-legend "$UNIT_PREFIX$name.service" | awk '{print $1}')
+    # nothing, and failing on every boot from now on. `|| true` because
+    # list-unit-files exits 1 when nothing matches — the usual case once svc.sh
+    # did its job — and under pipefail that silently ended `remove` right here,
+    # after instance 1's service and before its directory, the second instance
+    # and the user (2026-11-16).
+    unit=$(systemctl list-unit-files --no-legend "$UNIT_PREFIX$name.service" | awk '{print $1}' || true)
     if [ -n "$unit" ]; then
         note "clearing leftover unit $unit"
         sudo systemctl disable --now "$unit" || true
