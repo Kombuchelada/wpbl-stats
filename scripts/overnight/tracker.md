@@ -69,8 +69,8 @@ human merges, and merging is what closes it.
   say so in a commit message and a PR comment and leave it for the reviewer.
 - **Do not touch the older per-unit `auto/<issue>-*` branches** from earlier in
   this window; they are separate open PRs.
-- **Do not run `scripts/dev-site.sh`.** CLAUDE.md's hosting rule is suspended
-  for this loop; the stack is brought up attended at review time.
+- **Do not run `scripts/dev-site.sh`.** The stack is brought up attended at
+  review time.
 - **Never start something in the background and end your turn to wait for it.**
   This is a headless run and it exits the moment you stop producing output, so a
   turn ending "I'll wait for the tests" kills the session with the work
