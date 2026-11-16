@@ -138,5 +138,5 @@ box by hand.
 PAT behind the first, the Tailscale OAuth client behind the other two, the `tag:ci` owner
 and SSH rule in the tailnet policy, the runner registrations and services on Homelab, and
 the GHCR packages. `deploy/README.md` § "Left over from GitHub CI" says where each lives. The
-secrets, the PAT, the OAuth client, `tag:ci` and the runners were gone by 2026-11-16; only
-the optional GHCR cleanup remains.
+secrets, the PAT, the OAuth client, `tag:ci`, the runners and the GHCR packages were all gone by
+2026-11-16.

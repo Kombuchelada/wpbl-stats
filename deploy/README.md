@@ -309,11 +309,11 @@ it is a step outside the repo:
   `autogroup:member` → `tag:wpbl` rule stays: it is the one Homelab's `ship.sh`, and every
   hand-run SSH to the box, goes through. The policy from before and after the change is
   kept outside the repo, in `~/re-work/wpbl-stats/tailnet/` on Homelab.
-- **The GHCR packages** `wpbl-stats/web` and `wpbl-stats/capture`: GitHub → your profile →
-  Packages. Nothing pulls them any more. Optional: they cost nothing, and a deploy with a
-  token piped in (below) can still pull an old image from them until they are gone.
-- **The `read:packages` scope on your `gh` login**, if you added it for the break-glass
-  login below: `gh auth refresh --remove-scopes read:packages` drops it.
+- **The GHCR packages** `wpbl-stats/web` and `wpbl-stats/capture` (297 versions each): deleted
+  2026-11-16. GitHub can restore a deleted package for 30 days (profile → Packages).
+- **The `read:packages` and `delete:packages` scopes on your `gh` login**, added to delete
+  those packages: `gh auth refresh -h github.com --remove-scopes read:packages,delete:packages`
+  drops them.
 
 ### The box holds no registry credential
 
@@ -325,8 +325,10 @@ in a secret.
 `deploy.sh` and `capture.sh` still read a registry token from stdin when one is piped in,
 log in for the length of the pull, and log out from a trap. That branch was CI's (each run
 piped in its own short-lived `GITHUB_TOKEN`); it is kept, unused, rather than changing the
-scripts' logic in the same pass that moved CI. It is also why `ssh -n` matters: without it
-ssh hands your terminal to the script as the stdin it reads that token from.
+scripts' logic in the same pass that moved CI. Since the GHCR packages were deleted
+(2026-11-16) it has nothing left to pull, so an image missing from the box's cache is a
+`ship.sh`, never a token. It is also why `ssh -n` matters: without it ssh hands your
+terminal to the script as the stdin it reads that token from.
 
 The cost of a box that cannot fetch an image by itself is that **a rollback is one action
 on the box only while the older image is still cached there** — the last two deploys
