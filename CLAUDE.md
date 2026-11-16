@@ -44,19 +44,12 @@ with `scripts/ship.sh` (`--capture` for capture, between games only).
 
 ### Hosting it
 
-**Any session that changes what the site renders ends with the site online.** Don't ask
-first and don't wait to be told — run `./scripts/dev-site.sh up` as part of finishing the
-work, and put the tailnet URL it prints in the closing report. The point of the work is
-looking at it, usually from another device, and being asked "shall I?" every time is the
-friction the script was written to remove (issue #90).
-
-"Changes what the site renders" is the test: pages, components, CSS, rendering, ingest,
-the data model. Not CI, deploy scripts, docs, or terraform — those end with the stack
-however they found it.
-
-The site is then deliberately left running, which is the one exception to `land`'s sweep
-of running infrastructure. See `.claude/skills/host/SKILL.md` for the rest, including the
-`save` step that keeps the next stand-up at 40 seconds.
+Bring the site up when the user asks to look at it: `./scripts/dev-site.sh up`, then give
+them the tailnet URL it prints. There is no standing rule to end a session with it online.
+A dev site is running infrastructure like any other, so `land` tears it down with
+`./scripts/dev-site.sh down`, which keeps the database volume. See
+`.claude/skills/host/SKILL.md` for the rest, including the `save` step that keeps the next
+stand-up at 40 seconds.
 
 ### Unattended windows
 

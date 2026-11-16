@@ -89,9 +89,8 @@ This is an unattended session. Guardrails:
   attended once the whole epic is built.
 - **Stay on your branch.** Do not merge, rebase onto, or push to `main`, and do
   not touch the other `epic-93/*` branches.
-- **Do not bring the site online.** CLAUDE.md's hosting rule is deliberately
-  suspended for this run — the epic driver brings the finished stack up once at
-  the end. Skip `scripts/dev-site.sh`.
+- **Do not bring the site online.** The epic driver brings the finished stack up
+  once at the end. Skip `scripts/dev-site.sh`.
 - **Never start something in the background and end your turn to wait for it.**
   This is a headless run: it exits the moment you stop producing output, so a
   turn that ends "I'll wait for the suite to report" kills the session with the

@@ -24,12 +24,11 @@
 # its head at once. Serial commits onto one branch mean unit N reads unit N-1's
 # work as ordinary history, and you review one thing.
 #
-# Whether CLAUDE.md's "end every rendering session with the site online" rule
-# applies is the brief's call, not the driver's. `tracker` suspends it, for the
-# reason epic-93-loop.sh did: a hundred `dev-site.sh up` calls against branches
-# nobody asked for is noise. `bold` requires the opposite — it is visual work, and
-# doing it without looking at the page is guessing — so that brief brings the site
-# up and deliberately leaves it running for the next unit and for the morning.
+# Whether a unit brings the site online is the brief's call, not the driver's.
+# `tracker` never does, for the reason epic-93-loop.sh didn't: a hundred
+# `dev-site.sh up` calls against branches nobody asked for is noise. `bold` does —
+# it is visual work, and doing it without looking at the page is guessing — so that
+# brief brings the site up and leaves it running for the next unit and the morning.
 #
 # Runs with --dangerously-skip-permissions: every run has git push rights and
 # reaches the DO/Cloudflare/Spaces credentials in this checkout. The prompt

@@ -1,6 +1,6 @@
 ---
 name: host
-description: Bring the site online on the tailnet so it can be looked at from a real browser, on this machine or another device. Use when the user says "bring it online", "put it up", "host it", "let me see it", "let me look at it on my phone/laptop", or asks to run or launch the app — and at the end of any session that changed what the site renders.
+description: Bring the site online on the tailnet so it can be looked at from a real browser, on this machine or another device. Use when the user says "bring it online", "put it up", "host it", "let me see it", "let me look at it on my phone/laptop", or asks to run or launch the app.
 ---
 
 # Bring the site online
@@ -28,14 +28,14 @@ a cold volume, a few seconds from a warm one.
    the session's work is done. That is what keeps the *next* stand-up at 40 seconds
    instead of an hour, and it is the step that gets forgotten.
 
-## Leave it running
+## Taking it down
 
-A hosted site is the point — it stays up so the user can actually look at it. Do not
-tear it down as tidying-up, and note that this is the one exception to `land`'s sweep
-of running infrastructure: `land` should report the site as deliberately up rather
-than stopping it, unless the user asks for it to go.
+The site stays up while the user is looking at it. It is not left behind at the end of a
+session: `land` stops it like any other running infrastructure, unless the user asks to
+keep it.
 
-`./scripts/dev-site.sh down` is how it goes away, and it keeps the database volume.
+`./scripts/dev-site.sh down` is how it goes away. It removes the tailnet serve and keeps
+the database volume.
 
 ## Never
 
