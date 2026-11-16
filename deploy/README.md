@@ -294,26 +294,21 @@ it is a step outside the repo:
 
 - **The self-hosted runners on Homelab** (`homelab`, `homelab-2`: services
   `actions.runner.Kombuchelada-wpbl-stats.homelab{,-2}.service` under
-  `/opt/actions-runner{,-2}`, run by a `github-runner` user in the `docker` group). On
-  Homelab, as yourself — it prompts for sudo and uses your `gh` login:
-  ```sh
-  ./scripts/homelab-runner.sh remove
-  ./scripts/homelab-runner.sh status     # should report none, on both sides
-  ```
+  `/opt/actions-runner{,-2}`, run by a `github-runner` user in the `docker` group): removed
+  2026-11-16 with `./scripts/homelab-runner.sh remove`. Units, directories, the user and
+  both registrations are gone; `./scripts/homelab-runner.sh status` reports none.
 - **Actions secrets** `RUNNER_PROBE_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`:
   deleted 2026-11-15 (`gh secret delete <name>`); `gh secret list` should print nothing.
-- **The fine-grained PAT behind `RUNNER_PROBE_TOKEN`** (Administration: Read on this
-  repository). Deleting the secret does not revoke it: GitHub → Settings → Developer
-  settings → Personal access tokens → Fine-grained tokens.
+- **The fine-grained PAT behind `RUNNER_PROBE_TOKEN`** ("wpbl-stats runner probe",
+  Administration: Read on this repository): deleted 2026-11-16 at GitHub → Settings →
+  Developer settings → Fine-grained tokens. Deleting the secret had not revoked it.
 - **The Tailscale OAuth client** behind `TS_OAUTH_CLIENT_ID`/`_SECRET` (scope `auth_keys`,
-  tag `tag:ci`): Tailscale admin console → Settings → OAuth clients → revoke it.
-- **`tag:ci` in the tailnet policy**: Tailscale admin console → Access controls. Remove
-  `tag:ci` from `tagOwners` and the SSH rule that granted it the `deploy` user:
-  ```json
-  { "action": "accept", "src": ["tag:ci"], "dst": ["tag:wpbl"], "users": ["deploy"] }
-  ```
-  **Keep the `autogroup:member` → `tag:wpbl` rule.** It is the one Homelab's `ship.sh` —
-  and every hand-run SSH to the box — goes through.
+  tag `tag:ci`): revoked 2026-11-16 through the Tailscale API.
+- **`tag:ci` in the tailnet policy**: removed 2026-11-16, both its `tagOwners` entry and the
+  SSH rule that granted it the `deploy` user. No device still wore the tag. The
+  `autogroup:member` → `tag:wpbl` rule stays: it is the one Homelab's `ship.sh`, and every
+  hand-run SSH to the box, goes through. The policy from before and after the change is
+  kept outside the repo, in `~/re-work/wpbl-stats/tailnet/` on Homelab.
 - **The GHCR packages** `wpbl-stats/web` and `wpbl-stats/capture`: GitHub → your profile →
   Packages. Nothing pulls them any more. Optional: they cost nothing, and a deploy with a
   token piped in (below) can still pull an old image from them until they are gone.
