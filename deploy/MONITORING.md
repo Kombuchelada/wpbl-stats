@@ -1,5 +1,18 @@
 # What watches what
 
+> **Every healthchecks.io switch is off, by choice, since 2026-12-07.** The alerts were more
+> noise than signal for a site between seasons, so the account's checks were deleted, and
+> every ping URL is blank: `ARCHIVE_PULL_`, `VAULT_PUSH_` and `EDGE_ANALYTICS_HEALTHCHECK_URL`
+> in the homelab's `.env`; `Capture__HeartbeatUrl`, `PG_BACKUP_HEALTHCHECK_URL`,
+> `RECONCILIATION_HEALTHCHECK_URL`, `UNATTRIBUTED_HEALTHCHECK_URL` and
+> `Monitoring__QuarantineSwitchUrl` under `/etc/wpbl` on the droplet. A blank URL is the
+> supported "off": every job still runs, and the nightly scripts log *nothing is watching
+> this job* on each run. What still alerts is the uptime monitor and the two DigitalOcean
+> alerts. The code and the rest of this page are unchanged, and are the way back: create a
+> check, paste its ping URL into the setting named in [its
+> entry](#the-seven-dead-mans-switches-and-the-quarantine-switch-44), and for capture or
+> the web app recreate the container so it reads the file again.
+
 Eleven things can fail quietly enough that nobody would notice for days: the site, capture,
 the nightly database dump, the nightly Archive pull, a game that has just started
 disagreeing on our account, a game that will never reconcile, a game this site may be
@@ -11,16 +24,16 @@ but one is outside the thing it watches.
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
 | The site is down | UptimeRobot, probing `https://wpblstats.com/health` every 5 minutes | Email from UptimeRobot |
-| Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | healthchecks.io, on silence |
-| The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | healthchecks.io, on silence |
-| The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
-| A game has started disagreeing for a reason that may be this site's | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** |
-| A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | healthchecks.io, on silence **or on a finding** |
-| This site may be misreading a game, and nothing has established that it is | Dead-man's switch on **its own check**, pinged nightly by the same sweep | healthchecks.io, on silence **or on a finding** |
+| Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | **Off since 2026-12-07** (was healthchecks.io, on silence) |
+| The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | **Off since 2026-12-07** (was healthchecks.io, on silence) |
+| The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | **Off since 2026-12-07** (was healthchecks.io, on silence) |
+| A game has started disagreeing for a reason that may be this site's | The ingestor, on the transition it already logs | **Off since 2026-12-07** (was healthchecks.io, **on the change only**) |
+| A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | **Off since 2026-12-07** (was healthchecks.io, on silence **or on a finding**) |
+| This site may be misreading a game, and nothing has established that it is | Dead-man's switch on **its own check**, pinged nightly by the same sweep | **Off since 2026-12-07** (was healthchecks.io, on silence **or on a finding**) |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
-| The nightly Vault push stopped, or stopped verifying | Dead-man's switch, pinged on a passing `cryptcheck` | healthchecks.io, on silence |
-| The nightly edge-analytics pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on **three** nights' silence — see [why](#the-edge-analytics-switch-waits-for-three-misses) |
+| The nightly Vault push stopped, or stopped verifying | Dead-man's switch, pinged on a passing `cryptcheck` | **Off since 2026-12-07** (was healthchecks.io, on silence) |
+| The nightly edge-analytics pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | **Off since 2026-12-07** (was healthchecks.io, on **three** nights' silence — see [why](#the-edge-analytics-switch-waits-for-three-misses)) |
 
 The fifth through seventh are the only ones that alert on something they *found* rather
 than only on silence, and the fifth is the one that watches from inside. Each has its own
@@ -723,9 +736,9 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do eight checks, all wired and
-   reporting. *wpbl unattributed disagreement* was created and wired on 2026-08-31 — see its
-   entry below.
+1. **healthchecks.io** — the account exists and holds no checks: all of them were deleted
+   on 2026-12-07 and every ping URL was blanked (see the top of this page). The entries
+   below are how each one was wired, which is the recipe for turning it back on.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is

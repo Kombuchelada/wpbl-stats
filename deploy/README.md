@@ -28,34 +28,14 @@ deploy@wpbl-stats` does not resolve and `ssh deploy@wpbl-stats-1` does, which is
 
 ## Once, per box
 
-The repository is private, so the box needs an identity of its own before it can clone.
-A **read-only deploy key** is the narrowest one available: it is scoped to this
-repository alone, cannot push, and the private half is generated on the droplet and
-never leaves it — so it is not a copy of anything that also opens another door.
+The repository is public, so the box clones it over HTTPS and holds no GitHub identity
+at all: there is no deploy key to generate, register or retire. (Until 2026-12-07 the
+repository was private, and the box fetched with a read-only deploy key.)
 
 ```sh
 ssh root@wpbl-stats-1
 
-ssh-keygen -t ed25519 -N "" -C "wpbl-stats droplet deploy key" -f /root/.ssh/id_ed25519_deploy
-cat /root/.ssh/id_ed25519_deploy.pub
-
-cat >> /root/.ssh/config <<'EOF'
-Host github.com
-  IdentityFile /root/.ssh/id_ed25519_deploy
-  IdentitiesOnly yes
-EOF
-ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts
-```
-
-Register that public key — **read-only**, which is the default and is the point — from
-the machine holding `gh` credentials, then clone over SSH rather than HTTPS:
-
-```sh
-# on your own machine
-gh repo deploy-key add <the .pub file> --title "wpbl-stats droplet (read-only)"
-
-# back on the droplet
-git clone git@github.com:Kombuchelada/wpbl-stats /opt/wpbl-stats
+git clone https://github.com/Kombuchelada/wpbl-stats.git /opt/wpbl-stats
 
 install -d -m 0700 /etc/wpbl /etc/wpbl/tls
 install -m 0600 /dev/null /etc/wpbl/wpbl.env
@@ -73,18 +53,13 @@ install -m 0600 /dev/null /etc/wpbl/wpbl.env
 install -d -m 2750 -o root -g wpbl /var/log/wpbl/caddy
 ```
 
-Replacing the droplet means the old key is dead weight: `gh repo deploy-key list` and
-`gh repo deploy-key delete <id>` retire it.
-
-**The checkout survives (#42), and so the deploy key does.** The box never builds — the
+**The checkout survives (#42).** The box never builds — the
 image arrives already built (§ "Every deploy") — but it still needs
 `deploy/docker-compose.prod.yml`, the `Caddyfile`, and `deploy.sh` from *the commit the
 image was built from* — and the alternative, shipping those three files down the deploy
 connection, would mean the deployer writes files onto the box and the box's stack has no
-single reviewable source. A read-only key
-that can fetch one private repository is a smaller thing to hold than that. The deploy
-key moved to `/home/deploy/.ssh` with the `deploy` user; root no longer carries a GitHub
-identity.
+single reviewable source. The checkout belongs to the `deploy` user, and fetching a
+public repository needs no credential.
 
 Fill `/etc/wpbl/wpbl.env` in from `wpbl.env.example`, reading the values off
 `terraform output` on the machine Terraform runs on. That copy is a human step on
@@ -348,8 +323,7 @@ every rollback target at once. Past that, a rollback is a `ship.sh`, which rebui
 `ship.sh` connects as the `deploy` user (#42), which owns `/opt/wpbl-stats`, sits in the
 `docker` group, and reads `/etc/wpbl/wpbl.env` through the `wpbl` group — the file stays
 `0640 root:wpbl`. It cannot read `/etc/wpbl/tls`, so the origin private key is outside
-the blast radius of a compromised deploy. The GitHub deploy key that clones the repo
-lives in `/home/deploy/.ssh`, not root's.
+the blast radius of a compromised deploy. The box holds no GitHub credential at all.
 
 Be clear-eyed about what that separation is worth: **membership of the `docker` group is
 root-equivalent**, because anyone who can reach the daemon can mount the host filesystem

@@ -180,7 +180,7 @@ rclone copy vault: $WPBL_DATA_ROOT/wpbl-only -P
 
 # 4. Then put the machine back the way it was: a checkout, and the wizard, which mints a
 #    fresh delete-less application key and rebuilds the cron line and the switch.
-git clone git@github.com:Kombuchelada/wpbl-stats.git && cd wpbl-stats
+git clone https://github.com/Kombuchelada/wpbl-stats.git && cd wpbl-stats
 ./scripts/wizard-vault.sh
 ```
 

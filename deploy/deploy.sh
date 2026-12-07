@@ -84,7 +84,7 @@ fi
 if [ "${WPBL_DEPLOY_REEXECED:-0}" != "1" ]; then
     cd "$REPO_DIR"
     log "fetching $SHA"
-    git fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
+    git fetch --quiet origin main || fail "git fetch failed — can the box reach github.com?"
     git rev-parse --quiet --verify "$SHA^{commit}" >/dev/null \
         || fail "$SHA is not a commit in this repository"
     git checkout --quiet --force -B main "$SHA" || fail "could not check out $SHA"
