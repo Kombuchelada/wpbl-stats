@@ -11,8 +11,10 @@
 # What the readers need from a verdict is two facts, and the description is
 # where they live, in one fixed shape that check.sh writes and this parses:
 #
-#   <host> · <N> tests · archive gate <M>        the gate ran, M tests
-#   <host> · <N> tests · archive gate skipped    no archive mirror on <host>
+#   <label> · <N> tests · archive gate <M>        the gate ran, M tests
+#   <label> · <N> tests · archive gate skipped    no archive mirror in this clone
+#
+# <label> is local_check_host_label below: a role, never a hostname.
 #
 # Change the shape, change local_check_archive_gate with it.
 

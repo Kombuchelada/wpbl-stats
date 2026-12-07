@@ -34,8 +34,8 @@ and dead ends that cost generations to find.
 Nothing runs on GitHub; the gate is local scripts and a commit status (ADR-0013,
 `deploy/README.md` § "The gate"). Run `scripts/setup-hooks.sh` once per clone (it turns on
 the pre-push hook that guards `main`). Run `scripts/check.sh` on your committed branch
-before opening a PR: it posts `local/check` on the commit, and only a run on Homelab
-includes the archive gate. Merge with `scripts/merge.sh <pr>...`, never `gh pr merge` or
+before opening a PR: it posts `local/check` on the commit, and only a run in the homelab's
+clone (the one with `git config wpbl.archiveGate` set) includes the archive gate. Merge with `scripts/merge.sh <pr>...`, never `gh pr merge` or
 `git push --no-verify`, which bypass the gate. The hook lives in the clone's own
 `.git/hooks`, not `core.hooksPath`: Claude Code rewrites that path whenever it makes an agent
 worktree, which once switched the gate off silently. A checkout from before #243 has no

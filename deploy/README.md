@@ -237,8 +237,8 @@ runs the script from the checkout it moves to. That is every commit since #42.
 
 [`scripts/check.sh`](../scripts/check.sh) runs on a clean checkout's HEAD — refusing a dirty
 tree, so the verdict belongs to a commit — and posts that verdict to GitHub as a **commit
-status** under the context `local/check`. Statuses are free on a private repository and
-show on the PR page, so a PR still carries a check; it just comes from a local run:
+status** under the context `local/check`. A status shows on the PR page, so a PR still carries a check; it just comes from a
+local run. The repository is public, so so is every status:
 
 ```sh
 ./scripts/check.sh                 # the gate
@@ -246,13 +246,21 @@ show on the PR page, so a PR still carries a check; it just comes from a local r
 ```
 
 It runs the full suite on the committed fixtures, then — where the archive mirror is on
-disk, which is Homelab (`$WPBL_DATA_ROOT/backups/wpbl-archive/archive`, or `WPBL_ARCHIVE_DIR`) —
+disk, which is the homelab's clone (named by `git config wpbl.archiveGate`, or for one run by
+`WPBL_ARCHIVE_DIR`) —
 the **archive gate**: ReconciliationTests re-deriving the last snapshot of every archived
 game (#18) rather than the handful of committed fixtures — last, because a final boxscore
 settles in stages over the following minutes and the snapshots inside that window carry
 provider errors already withdrawn (api-recon caveat 30). Its description says what ran:
 `homelab · 990 tests · archive gate 259`, or `… · archive gate skipped` on a machine
-without the mirror. A green that skipped the gate can merge but cannot ship. An archive
+without the mirror. It opens with a role, never a hostname: `homelab` only on the clone
+with `wpbl.archiveGate` set, `dev` anywhere else. A green that skipped the gate can merge
+but cannot ship, and neither can a gate run under `dev`, which compared the build to a copy
+the nightly pull does not keep current.
+
+Setting up the homelab's clone means two pieces of local config, neither of them committed:
+`git config wpbl.archiveGate <the mirror>` for the gate, and `WPBL_DATA_ROOT` in `.env`
+for the nightly scripts, which keep their data under it. An archive
 named by `WPBL_ARCHIVE_DIR` and then not found **fails the run** rather than quietly
 falling back to the fixtures, and a run that counted zero tests fails too: `dotnet test`
 exits 0 when a filter matches nothing, so a renamed ReconciliationTests would otherwise
