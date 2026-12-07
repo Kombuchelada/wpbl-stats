@@ -1,12 +1,12 @@
 # What watches what
 
-Twelve things can fail quietly enough that nobody would notice for days: the site, capture,
+Eleven things can fail quietly enough that nobody would notice for days: the site, capture,
 the nightly database dump, the nightly Archive pull, a game that has just started
 disagreeing on our account, a game that will never reconcile, a game this site may be
-misreading, the investigation a quarantine opens, the disk, the CPU, the nightly push
+misreading, the disk, the CPU, the nightly push
 of everything Homelab-only to the Vault, and the nightly pull of Cloudflare's edge
 analytics. Each has exactly one watcher, and every watcher
-but two is outside the thing it watches.
+but one is outside the thing it watches.
 
 | Failure | Watched by | Alerts how |
 | --- | --- | --- |
@@ -14,22 +14,19 @@ but two is outside the thing it watches.
 | Capture died, wedged, or cannot sync | Dead-man's switch, pinged every sync cycle | healthchecks.io, on silence |
 | The nightly `pg_dump` stopped running | Dead-man's switch, pinged on a verified upload | healthchecks.io, on silence |
 | The nightly Archive pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on silence |
-| A game has started disagreeing for a reason that may be this site's | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** — and [an investigation on Homelab](#a-quarantine-also-opens-an-investigation-on-homelab) |
+| A game has started disagreeing for a reason that may be this site's | The ingestor, on the transition it already logs | healthchecks.io, **on the change only** |
 | A game is still quarantined after its watch window closed | Dead-man's switch, pinged nightly by the reconciliation sweep | healthchecks.io, on silence **or on a finding** |
 | This site may be misreading a game, and nothing has established that it is | Dead-man's switch on **its own check**, pinged nightly by the same sweep | healthchecks.io, on silence **or on a finding** |
-| The investigation a quarantine opened is stuck, or never started | Claude Code's `Notification` hook inside the session, and the poller that launches it | healthchecks.io, **on a finding only** |
 | The disk is filling | DO agent alert, >80% for 5m | Email from DigitalOcean |
 | The CPU is pinned | DO agent alert, >80% for 30m | Email from DigitalOcean |
 | The nightly Vault push stopped, or stopped verifying | Dead-man's switch, pinged on a passing `cryptcheck` | healthchecks.io, on silence |
 | The nightly edge-analytics pull to Homelab stopped | Dead-man's switch, pinged on a verified pull | healthchecks.io, on **three** nights' silence — see [why](#the-edge-analytics-switch-waits-for-three-misses) |
 
-The fifth through eighth are the only ones that alert on something they *found* rather
-than only on silence, and the fifth and eighth are the two that watch from inside. Each
-has its own section below: [the quarantine
-switch](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose), [the reconciliation
-sweep](#the-reconciliation-sweep-has-two-findings-and-two-switches), and [the investigation a
-quarantine opens](#a-quarantine-also-opens-an-investigation-on-homelab), which carries its
-own watcher because nothing outside it can tell a stalled session from a thinking one.
+The fifth through seventh are the only ones that alert on something they *found* rather
+than only on silence, and the fifth is the one that watches from inside. Each has its own
+section below: [the quarantine
+switch](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose) and [the reconciliation
+sweep](#the-reconciliation-sweep-has-two-findings-and-two-switches).
 
 Rows six and seven are one script and two checks, which is the only place on this page
 where a watcher is split. That is deliberate and the reasoning is in the sweep's section:
@@ -98,13 +95,13 @@ disagreement `QuarantineCauses` does *not* lay at the league's own feed —
 unattributed ones (issue #171). The reason is that the transition it fires on no longer
 withholds anything. A game whose play-by-play the league published broken now publishes the
 league's figures for the lines involved, `/quarantine` names it and explains it, and there
-is nothing an email at midnight or a session on Homelab could establish that the classifier
+is nothing an email at midnight could establish that the classifier
 has not already said — `dtksss0az7dpa97f` and `mksw641s8uwrx6vp` are both that shape and
 both permanent. What is left is the half that may be ours: a parser defect blocks the
 release gate and is fixed by a commit here, and an unattributed shape is precisely the
-question the investigation exists to answer. So the switch's threshold is now the same
+question somebody has to answer. So the switch's threshold is now the same
 question the archive gate and the sweep's second switch ask, and the three answers differ
-only in what they do about it — block a release, open an investigation, tell somebody at
+only in what they do about it — block a release, alert at once, tell somebody at
 05:00.
 
 The site's own disclosure did not narrow with it. The footer of every page still counts
@@ -163,327 +160,6 @@ into `/health` would make UptimeRobot mail "the site is down" for a condition th
 heals itself within hours, without naming the game — see [the
 section on `/health`](#the-uptime-monitor-probes-health-not-) for why that endpoint stays
 shallow.
-
-## A quarantine also opens an investigation on Homelab
-
-`scripts/quarantine-watch.sh`, run by a **systemd user timer** on Homelab every five
-minutes (issue #105). It is the only thing on this page that reads a switch rather than
-pinging one, and the only one whose output is not an email.
-
-The gap it closes: the switch above says a game has started disagreeing on our account
-within seconds, into an inbox, and the finding then sits there until somebody sits down at
-the repo. Roughly half of all causes are this site's own parser defects, so the useful next
-step is nearly always the same — read the cause, look at the game's snapshots, work out
-whose fault it is, write it up. Since the switch stopped naming the feed's own defects
-(#171) every session it opens is about a question that is genuinely open, which is what the
-session is good at; nothing about this script changed, because it investigates whatever the
-switch names. So the same event now opens a Claude Code session on Homelab that has the
-repo, the second copy of the Archive (freshly pulled, see below) and `gh`, told to
-investigate from the cause classification, file an issue with what it finds, and push a
-notification to the phone.
-
-**Nothing in the polling path is a language model, and that is the design.** The timer runs
-deterministic shell: read the check, diff against a local state file, launch or don't. The
-obvious alternative — a session that wakes up and decides for itself whether anything
-happened — spends tokens on every quiet poll all season, and can talk itself into a finding
-on a day there is nothing to find. All the judgement is in the session it launches.
-
-**It polls because there is no inbound path.** The droplet pings outward only and Homelab
-is behind a home router; the droplet is on the tailnet and could call in, but that adds a
-listener and an open port for an event that is already durably recorded, with its body, at
-healthchecks.io. A few minutes of latency is nothing here — the provider revises
-play-by-play for days, and a game often reconciles by itself within hours.
-
-**The read needs the read-*write* key.** healthchecks.io's read-only keys can list checks
-but cannot fetch a ping's logged body, and the body is the only place the game ids and
-their causes appear. So this uses `HEALTHCHECKSIO_RW_API_KEY` from Homelab's `.env` — the
-key this page already documents for auditing the checks — and there is no lower-privilege
-key that would do. It reads `/api/v3/checks/`, `/api/v3/checks/<uuid>/pings/` and
-`/api/v3/checks/<uuid>/pings/<n>/body`, and nothing else; it never pings, and never writes.
-
-**What counts as new.** Every ping body states the *whole* set of games holding lines back,
-so a poll reads the latest ping, diffs that set against the one it last saw, and acts only
-on games that have appeared. Four consequences, each deliberate:
-
-- A game that stays quarantined across polls is investigated **once**, not every five
-  minutes.
-- A game that reconciled and later fell out again **is** investigated again. The dedupe is
-  scoped to one spell of quarantine rather than to the game for ever, because a game that
-  healed and re-broke is a different finding, and usually a more interesting one.
-- A game that quarantined *and recovered* while Homelab was asleep is **never**
-  investigated. Self-healing is the normal case here, and an investigation into a condition
-  that no longer exists is the same noise this page refuses everywhere else. The condition
-  is what gets investigated, not the history. (The timer is monotonic rather than
-  `OnCalendar=`, so `Persistent=` would not apply to it even if it were set — the
-  catch-up it asks for is the catch-up nothing here wants.)
-- The **first run records and launches nothing.** Without that, installing the timer on a
-  day two games are quarantined opens two sessions about conditions already known, and a
-  droplet rebuild replaying the whole Archive could open a dozen.
-
-**The re-arm is the trap.** When a game joins a set that already had one in it the switch
-pings green and then immediately red again, so a poll landing in that gap sees an empty set
-— and taken at face value would drop every known game and re-launch them all seconds later.
-The green half says "Nothing has been resolved" in its body, and the poller skips any poll
-that lands on it. There is a test for exactly this
-(`tests/WpblStats.Tests/QuarantineWatchTests.cs`), which runs the script for real against a
-stand-in API.
-
-**More than `QUARANTINE_WATCH_MAX` new games at once (default 3) get one session between
-them**, not one each. A parser regression can take the whole slate, and a dozen sessions
-investigating the same defect on one laptop is both expensive and blind to the one thing
-that matters — that they have it in common.
-
-**A poll with something to investigate pulls the Archive first.** The nightly pull runs at
-04:30 and a game quarantines within minutes of being ingested, usually the same evening —
-so at the moment a session is launched, the one game it is about is the one game the second
-copy has never held. That made the Archive half of an investigation structurally
-unavailable for every game newer than the last nightly, which is the half that separates
-"our parser misread the bytes" from "the provider sent something new" (#148 §1). So
-`quarantine-watch.sh` runs the whole of `scripts/archive-pull.sh` before it launches. It is
-minutes of latency on an alert that was not going to be read for hours, and the full pull is
-cheap enough since the Aug-14 migration that no scoped variant is needed. Three details,
-each of which would be a quiet failure if it went the other way:
-
-- **It does not ping `ARCHIVE_PULL_HEALTHCHECK_URL`** — the watcher empties it for the run.
-  That switch watches the *nightly*, and a success ping from here would hold it green
-  through a nightly that had stopped running, which is the believed-in-but-dead second copy
-  the switch exists to catch.
-- **A pull that does not finish cleanly does not stop the launch.** The copy lands even when
-  the verification errors, and an investigation against a nearly-current Archive beats none.
-- **A pull already running is waited for, not raced.** `archive-pull.sh` refuses a
-  concurrent run outright (exit 1, "a previous pull is still running"), so the watcher waits
-  on the same lock for up to `QUARANTINE_WATCH_PULL_WAIT` seconds and then takes its turn;
-  if it is still held it launches anyway, because a pull is happening either way.
-
-`TimeoutStartSec` on the service unit is sized for this — 40 minutes, well above the
-script's own `flock -w` and `timeout` bounds — because a unit killed partway through a pull
-is a session that never launches. The five-minute timer simply does not fire while a poll is
-still running.
-
-**The session is interactive, and that is a constraint rather than a preference.** Plain
-`claude -p` does not support Remote Control, and the `PushNotification` tool only reaches
-the phone over a live Remote Control connection — a headless session would notify Homelab's
-desktop, where nobody is sitting, and the feature would look like it worked. So the
-launcher is
-`tmux new-session -d -s quarantine-<game> "claude --remote-control '<prompt>'"`: it starts
-working immediately, holds the connection, and is still there to be steered from the phone
-when the notification is tapped. `tmux pipe-pane` keeps the transcript under
-`~/.local/state/wpbl-stats/quarantine-sessions/`, because an interactive session has no
-stdout to redirect and the run would otherwise be invisible to anyone who was not watching.
-
-### What that session is allowed to do, and what happens when it asks for more
-
-A session launched with nobody at the keyboard has a failure mode nothing else on this page
-has: it can *stop and wait*. A permission prompt in an unattended session looks exactly like
-a session thinking — tmux alive, transcript stopped mid-sentence, no notification ever sent
-— so the feature can be completely dead while every part of it anyone watches stays green.
-Two things answer that, and they are deliberately not the same thing (#133).
-
-**A tight allowlist, not a permission mode.** `deploy/claude/quarantine-investigation.settings.json`,
-passed to the launch with `--settings`, grants exactly what an investigation needs:
-
-- reading this checkout, and reading the second copy of the Archive under
-  `$WPBL_DATA_ROOT/backups/wpbl-archive/archive` — **not** the checkout's own `./archive`, which
-  froze when `capture.py` stopped on 2026-08-14 and therefore holds nothing for any game
-  worth investigating (#148 §1);
-- `ls`, `git ls-files` and `git grep`, which are how it finds anything (see below);
-- `gh issue create` and `gh issue comment`, plus the read-only `gh` verbs the [issue-tracker
-  conventions](../docs/agents/issue-tracker.md) ask for;
-- fetching `wpblstats.com` itself, so the site's own rendering of the game can be compared
-  with the snapshot behind it;
-- reading and writing scratch files under `/tmp`;
-- `PushNotification`.
-
-**Every absolute path in that file starts `//`, and the second slash is load-bearing.** A
-single leading slash is read as relative to the settings file's own directory, so
-`Read($WPBL_DATA_ROOT/...)` grants `deploy/claude$WPBL_DATA_ROOT/...` — a rule that looks exactly like
-the one meant and denies the Archive. `/$WPBL_DATA_ROOT/...` and `//tmp/...` are the real thing.
-
-**`/tmp` is granted by `Edit`, and that is not an oversight.** The last step of every
-session writes the issue body to `/tmp` and passes it as `--body-file`, so a permission
-prompt there is a finding that never gets filed — worth knowing exactly what holds it up
-(#148 §6). Claude Code matches every file-writing tool against `Edit(path)` rules; a
-`Write(path)` rule is not consulted at all, and adding one makes it say so at launch:
-"Write(//tmp/**) is not matched by file permission checks — only Edit(path) rules are. Use
-Edit(//tmp/**) instead". So `Edit(//tmp/**)` is the grant that covers the `Write` tool, and
-the explicit `Write` rule that would look reassuring here is refused by the harness.
-
-And it refuses, explicitly rather than by omission: reading `.env`, **any** edit inside the
-checkout, and `curl`/`wget`. The blunt alternative — `--permission-mode bypassPermissions`,
-one flag instead of a file — would hand all of that to an unattended session on the machine
-that holds the second copy of the Archive and the credentials that reach the bucket, the
-droplet and healthchecks.io. The mode is pinned to `default` in the same file, because
-`--settings` outranks user settings and a machine-wide `auto` set for somebody's own
-interactive work would otherwise quietly grant everything this file spends its time
-withholding.
-
-**There is deliberately no `jq`, and no other shell file reader.** A `Read` deny rule binds
-Claude's own file tools and the shell commands Claude Code recognises as file readers — `cat`,
-`head`, `sed` — and nothing else, so one allowed general-purpose reader is a way round the
-`.env` deny and back out through `gh issue create`, which posts in public. That is not a
-theoretical shape: this session reads provider JSON and site HTML, which is untrusted input
-by construction. An investigation that genuinely needs a shell is an alert, and a decision
-for a person.
-
-**So how it finds anything is three things, and `Grep` is not one of them.** This page and
-the prompt both used to say the Archive was read "with `Read` and `Grep`". It is not, and it
-never was: **this Claude Code build ships no `Grep` tool and no `Glob` tool at all** — probed
-directly on 2026-08-18 by asking a session started with this very settings file to list its
-own tools, and reported from inside the 2026-08-16 investigation before that (#148 §2). A
-settings file cannot grant a tool the binary does not have. What the session actually has:
-
-- **`Read`, by path**, for the contents of any file in the checkout or the Archive.
-- **`ls`**, for what is in a directory. It is the missing `Glob`, and it is safe in the sense
-  that matters here: it names files and never opens one. Without it the Archive grant is
-  close to useless, because a snapshot's filename is a capture timestamp nobody can guess.
-- **`git ls-files` and `git grep`**, for the source tree. `git ls-files '*GameDerivation*'`
-  is the whole of what the 2026-08-16 investigation could not do: it spent sixteen guesses
-  failing to find the class it was sent to reason about, gave up, and reconstructed the
-  finding from the issue tracker instead.
-
-**One caveat on `git grep`, and it is not a small one.** #148 §2 argued for it on the
-grounds that it "sees only tracked files" and so refuses `.env` *structurally* — a stronger
-guarantee than the deny rule. **That is not true of `Bash(git grep:*)` as granted.**
-`git grep --no-index -- .env` searches untracked files and prints their contents, and
-`git grep -O<cmd>` / `--open-files-in-pager=<cmd>` runs a command of its choosing; Claude
-Code does not recognise `git grep` as a file reader, so the `Read(.env)` deny does not bind
-it. Nor can a prefix rule fix it — a flag put second escapes any pin, which is the same
-reason `gh issue create` is not pinned to this repository two sections above. So `git grep`
-sits on the allowlist as a *guardrail against a session doing what it was not sent to do*,
-which is what the whole file is, and not as a sandbox. `git ls-files` carries no such flag
-and covers the failure that was actually reported; **if that trade is not wanted, `git grep`
-is the one line to delete.**
-
-`git grep` does not reach the Archive, which is not in git — that is what `ls` and `Read`
-are for, and it is why the prompt spells out the Archive's layout.
-
-**And `WebFetch` is not a reader either.** It is a small model answering a prompt over
-converted markdown, so the site is a *paraphrase* of the data and not a view of it: two
-fetches of the same box score disagreed with each other about play numbering (#148 §5).
-Nothing positional taken from it can be trusted, and anything load-bearing has to be asked
-for by content and corroborated against the Archive.
-
-**`gh issue create` is not pinned to this repository, and could not usefully be.** `gh`
-infers the repo from the checkout it runs in, so the default is right; the rules that would
-*enforce* it — a `--repo` prefix allow, or a `--repo` deny — are escaped by putting the flag
-second, which is what makes them worse than nothing. The allowlist is a guardrail against a
-session doing what it was not sent to do, and the switch below is what covers the rest.
-
-Two consequences worth stating. The session **cannot write to the repository**, so the rule
-in `CLAUDE.md` about recording a new feed quirk in `docs/api-recon.md` in the same pass
-bends here: the session quotes the paragraph in the issue instead, and a human lands it.
-And this is not a project `.claude/settings.json` — those rules would apply to every
-interactive session anybody opens in this repo, granting them quietly and alerting
-healthchecks.io every time one of them was asked a question. `--settings` is per-launch.
-
-**A `Notification` hook as the safety net.** Whatever the allowlist turns out to be missing,
-Claude Code fires its `Notification` hook when a session starts waiting on a human, and the
-same settings file wires that to `scripts/quarantine-stall-alert.sh`: it creates (upsert, so
-it converges on one) and raises the switch **wpbl quarantine session**, with the tmux session
-name, what is being waited on, and the transcript path in the body. It re-arms — green, then
-red — because healthchecks.io notifies on a change of status, so a second stall against a
-check that is already down would mail nobody. The same script is what
-`scripts/quarantine-watch.sh` pipes a notification of its own making into when it cannot
-*start* a session at all, latched to one alert per spell rather than one every five minutes:
-a quarantine nothing could be launched at is the same failure a step earlier.
-
-It deliberately does **not** fire on `idle_prompt`. The session is told to investigate, write
-it up and *wait*, so it idles at the end of every good run; alerting on that would page a
-human every time the feature worked, and the push notification is what says the work is done.
-
-**The one prompt this cannot catch is the workspace trust dialog.** Claude Code asks whether
-you trust a folder before it loads anything from that folder, including the hook that would
-report the stall — verified on 2026-08-15, when a session launched into an untrusted checkout
-sat at the dialog for a minute and a half without sending anything anywhere, and moved only
-when a human answered it. So it is a precondition rather than a safety
-net: the poller reads Claude Code's own record of it, refuses to launch into a checkout it
-can see is untrusted, and raises the same switch to say so. Unknown is not untrusted — a
-missing or reshaped `~/.claude.json` lets the launch go ahead, because grounding the feature
-over a renamed JSON key would be the worse failure.
-
-### Standing it up
-
-```sh
-./scripts/quarantine-watch.sh install    # writes the user units, enables the timer
-./scripts/quarantine-watch.sh status     # timer, trust, state file, open investigations
-DRY_RUN=1 ./scripts/quarantine-watch.sh  # one poll that launches nothing
-./scripts/quarantine-watch.sh remove
-```
-
-**Accept the trust dialog in this checkout once**, or nothing above matters:
-`claude` in the repo, answer "Yes, I trust this folder", quit. `status` says which state it
-is in. To exercise the stall alert by hand without waiting for one:
-
-```sh
-printf '%s' '{"notification_type":"permission_prompt","message":"a drill"}' \
-  | ./scripts/quarantine-stall-alert.sh
-```
-
-`install` copies `deploy/systemd/wpbl-quarantine-watch.{service,timer}` into
-`~/.config/systemd/user`, substituting this checkout's path. It needs only
-`HEALTHCHECKSIO_RW_API_KEY` in Homelab's `.env`, which is already there.
-
-Two things in the service unit that look like clutter and are not. `KillMode=process`,
-because a `Type=oneshot` unit's cgroup is torn down when `ExecStart` returns and a tmux
-server started by the poll would be inside it — the investigation would be killed seconds
-after being launched. And an explicit `PATH` including `%h/.local/bin`, because a systemd
-user manager's environment need not have it, and that is where `claude` lives.
-
-**Deliberately no `loginctl enable-linger`.** The session it launches uses your Claude Code
-credentials, your tmux and your home directory, and on Homelab that home is an encrypted
-mount that only exists while you are logged in. A poll while logged out would have nothing
-to launch into. Missing a window costs nothing: the switch's record is durable and the
-first poll after login reads the current set.
-
-### What has been proved on this, and what has not
-
-Proved on 2026-08-15, on Homelab, against the real healthchecks.io account:
-
-- **The allowlist decides what it says it decides.** A session started with this settings
-  file ran `gh issue create --help` and `gh issue list`, read the Archive, and wrote a file
-  under `/tmp` and read it back, with nothing to approve — and was refused `.env`, `curl`,
-  `jq` and a write inside the checkout. The probe ran in print mode, where an unmatched rule
-  denies rather than prompts, so what it proves is which rules match; and it ran under
-  `--permission-mode acceptEdits`, which auto-approves edits in the working directory, so the
-  refusal of a write into the checkout is the `Edit(./**)` deny rule and not the absence of a
-  grant. The interactive half is the drill below.
-- **A stalled session raises the alarm.** A session left sitting at a real permission prompt
-  fired the `Notification` hook within ten seconds; *wpbl quarantine session* was
-  created with the account's email integration attached, went red, and its body named the
-  tmux session to attach to and the transcript to read.
-- **The matcher is honoured, so a good run stays quiet.** The same session, launched with the
-  matcher changed to a type that does not match, sat at the same prompt for fifty seconds and
-  the hook never ran — which is what the exclusion of `idle_prompt` rests on.
-- **The trust dialog is not covered by any of that**, which is why it is a precondition —
-  see above. That finding came out of this drill rather than out of the design.
-- **The push notification reaches the phone, and the session it opens can be steered
-  (#134).** Proved not by the drill but by the real thing: the quarantine of 2026-08-15
-  opened a session unattended — `scripts/quarantine-watch.sh`, Remote Control connecting on
-  its own, nobody at the terminal — and its `PushNotification` arrived on the phone; tapping
-  the notification opened the session and it took steering. This was the poller's own launch
-  path end to end, not a synthetic prompt, so it retires the "watcher nobody has seen fire"
-  standard the capture switch and the uptime monitor were held to. Transcript:
-  `~/.local/state/wpbl-stats/quarantine-sessions/quarantine-20f8lv4g5kfttfg1.log`.
-- **A whole investigation, start to finish (#133).** The same 2026-08-15 session, read end
-  to end afterward, did the whole path with no prompt anywhere in it, reached a real
-  finding, and filed it as #140 — the steal-of-home scoring bug that became spec #141 and
-  the fix that followed. The one tool it lacked, `gh issue comment`, it handled the designed
-  way: it wrote the addition into its verdict rather than stalling on a prompt for it.
-
-  This bullet used to say the session "listed `archive/rest/boxscore` and read the game's
-  snapshots with Read and Grep". Both halves were wrong, and finding out how wrong is what
-  #148 is: there is no `Grep` tool in this build, and `20f8lv4g5kfttfg1` — the game it was
-  investigating — has never been in the checkout's frozen `./archive` at all. Whatever that
-  session read, it was not that game's snapshots from there. What is proved is the path and
-  the finding, not the Archive half of the method; the Archive half is proved by the next
-  investigation to run under the pull and the paths above.
-
-Nothing on this watcher is believed-rather-than-seen any longer: both halves that once
-were — a real quarantine investigated start to finish, and its notification reaching a
-phone that could then steer the session — fired on the 2026-08-15 quarantine, whose
-transcript is the one named above. What still wants a person is only the standing habit of
-reading each real investigation's transcript, so anything it had to ask for lands in the
-settings file rather than in an answer.
 
 ## The reconciliation sweep has two findings and two switches
 
@@ -554,9 +230,8 @@ This was the open question in #169. `heartbeat /fail` holds a switch down until 
 finds nothing, which is right for both findings taken alone — neither condition clears by
 itself. The problem is that **healthchecks.io notifies on a change of *status*, not on a
 ping**: a `/fail` against a check that is already down mails nobody. This project has been
-bitten by that twice, once on the quarantine switch and once badly enough that
-`scripts/quarantine-stall-alert.sh` re-arms green-then-red on every alert to work around
-it.
+bitten by that twice, once on the quarantine switch and once badly enough that a
+since-retired stall alert had to re-arm green-then-red on every alert to work around it.
 
 Share one switch and the arithmetic is: a past-window game is a standing condition that can
 sit there for weeks — `dtksss0az7dpa97f` and `mksw641s8uwrx6vp` sat there for most of
@@ -565,8 +240,7 @@ silent. That inverts the two in exactly the wrong direction. Past the window is 
 one: the provider has stopped correcting a game, which is a curation decision nobody has to
 make tonight. Unattributed is the loud one, and after ADR-0011 nothing else says it.
 
-Re-arming a single switch (green, then red, on every finding, the way
-`quarantine-stall-alert.sh` does) was the alternative that keeps one switch and dodges the
+Re-arming a single switch (green, then red, on every finding) was the alternative that keeps one switch and dodges the
 masking. It was rejected: this sweep's findings are standing conditions rather than events,
 so re-arming would mail every night about the same unfixable game — and a switch that mails
 nightly about something nobody can act on today is how people learn to ignore the ones that
@@ -1050,10 +724,8 @@ at all. The uptime monitor below is the opposite direction, which is why it coul
 created until the site was public.
 
 1. **healthchecks.io** — the account exists, and so do nine checks. Eight are wired and
-   reporting. *wpbl quarantine session* is not wired to anything and is not meant to be:
-   `scripts/quarantine-stall-alert.sh` creates it through the API the first time an
-   investigation needs a human, so on a season where none does it sits in `new`, which is
-   correct. *wpbl unattributed disagreement* was created and wired on 2026-08-31 —
+   reporting. The ninth, *wpbl quarantine session*, belonged to the retired quarantine
+   investigation and nothing raises it any more. *wpbl unattributed disagreement* was created and wired on 2026-08-31 —
    see its entry below.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
@@ -1128,14 +800,6 @@ created until the site was public.
      all-clear now reads `No game disagrees for a reason that may be this site's.`, #171),
      so a `/fail` body naming games will be quoted in the notification. See [its
      section](#the-quarantine-switch-is-inside-the-thing-it-watches-on-purpose).
-   - *wpbl quarantine session* — ✅ created by `scripts/quarantine-stall-alert.sh` on first
-     use, period and grace at the maximum for the same reason as the check above: it only
-     ever has something to *say*, and silence from it is a season in which every
-     investigation ran unattended to the end. It is the only check here nobody has to wire,
-     because the thing that raises it also creates it — a switch that needed a dashboard
-     step before an unattended feature worked is a switch that would be missing on the night
-     it was needed. See [the section on the investigation
-     itself](#a-quarantine-also-opens-an-investigation-on-homelab).
 
    **Each check's timezone must match the box its cron runs on**, which is not the same
    box twice: the droplet is UTC, Homelab is `America/Los_Angeles`. A nightly check set to
@@ -1171,13 +835,6 @@ created until the site was public.
    set -a; . .env; set +a
    curl -fsS -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" https://healthchecks.io/api/v3/checks/
    ```
-
-   That key has a second reader now: `scripts/quarantine-watch.sh` polls the *wpbl
-   quarantine* check through the same API and launches an investigation into anything new
-   — see [its section](#a-quarantine-also-opens-an-investigation-on-homelab). Rotating the
-   key therefore stops that too, silently, since a poller with a rejected key looks exactly
-   like a season in which nothing goes wrong. It fails loudly on a key that cannot see the
-   check, which is what makes the difference visible in `journalctl --user`.
 
    The key is read-**write**, and the verb to be careful with is not delete but **pause**:
    a paused check goes quiet exactly the way a healthy one does, so pausing one silently

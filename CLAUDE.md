@@ -51,23 +51,8 @@ A dev site is running infrastructure like any other, so `land` tears it down wit
 `.claude/skills/host/SKILL.md` for the rest, including the `save` step that keeps the next
 stand-up at 40 seconds.
 
-### Unattended windows
-
-`scripts/overnight-loop.sh` runs a fixed wall-clock window of work with no one
-watching — one headless `claude -p` per unit, serially, onto one branch, riding out
-usage limits. The brief that decides *what* to work on is a file in
-`scripts/overnight/`, picked with `MODE`. See `.claude/skills/overnight/SKILL.md`
-before starting or changing one; it carries the traps, including the two that cost
-real damage (never edit the script while it runs, never add `git clean`).
-
 ### Provider quirks
 
 Facts and edge cases about the Presto feed live in `docs/api-recon.md` § "Data quality
 caveats" — the living registry. When you discover a new quirk of the upstream data,
 record it there in the same pass as the code that handles it.
-
-One exception, and only one: a **quarantine investigation session** launched by
-`scripts/quarantine-watch.sh` cannot write to this checkout at all (its allowlist is in
-`deploy/claude/quarantine-investigation.settings.json`, and the reasons are in
-`deploy/MONITORING.md`). It ships no code either, so there is no "same pass" to be in — it
-quotes the paragraph in the issue it files, and whoever picks that up lands it here.

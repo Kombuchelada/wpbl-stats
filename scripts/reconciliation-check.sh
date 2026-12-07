@@ -44,9 +44,9 @@
 #   is right for both findings on their own: neither condition clears by itself.
 #   But healthchecks.io notifies on a *change of status*, not on a ping — a
 #   /fail against a check that is already down mails nobody. This project has
-#   been bitten by that twice already: the quarantine switch hit it, and
-#   `quarantine-stall-alert.sh` re-arms green-then-red on every alert because of
-#   it.
+#   been bitten by that twice already: the quarantine switch hit it, and a
+#   since-retired stall alert had to re-arm green-then-red on every alert
+#   because of it.
 #
 #   Share one switch and the arithmetic is: a past-window game is a standing
 #   condition that can sit there for weeks (`dtksss0az7dpa97f` and
@@ -58,8 +58,7 @@
 #   it says a parser bug may have shipped, and after ADR-0011 nothing else in
 #   the system is going to say it.
 #
-#   Re-arming a single switch (green, then red, on every finding, the way
-#   quarantine-stall-alert.sh does) was the alternative that keeps one switch
+#   Re-arming a single switch (green, then red, on every finding) was the alternative that keeps one switch
 #   and dodges the masking. Rejected: this sweep's findings are standing
 #   conditions rather than events, so re-arming would mail every night about the
 #   same unfixable game, and a switch that mails nightly about something nobody

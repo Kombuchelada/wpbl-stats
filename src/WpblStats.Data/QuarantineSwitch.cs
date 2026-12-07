@@ -181,14 +181,6 @@ public sealed class QuarantineSwitch(
     /// seconds before the "is DOWN" that follows it. It says why, so the pair reads as one
     /// event rather than as a switch that flapped.
     /// </summary>
-    /// <remarks>
-    /// The first six words are a wire protocol, not prose: <c>scripts/quarantine-watch.sh</c>
-    /// matches on <c>Clearing to report a new quarantine</c> to know that a green ping is
-    /// the half of a re-arm and not an all-clear. The two deploy to different machines, so
-    /// rewording this without the poller means one poll reads the re-arm as "nothing is
-    /// quarantined", wipes its state file, and re-investigates every open game on the next
-    /// one.
-    /// </remarks>
     private static string ReArmBody(IReadOnlyList<QuarantinedGame> quarantined) =>
         $"Clearing to report a new quarantine — {quarantined.Count} games now disagree for a " +
         "reason that may be this site's, and the alert that follows this one names them. " +
@@ -211,9 +203,8 @@ public sealed class QuarantineSwitch(
         var games = string.Join("\n", quarantined.Select(g =>
             $"{g.ProviderId} — {g.Cause} https://wpblstats.com/games/{g.ProviderId}"));
 
-        // No " — " anywhere but on a game's own line: that separator is how
-        // scripts/quarantine-watch.sh picks the games out of this body, so a dash in the
-        // prose above them would be read as a game id and investigated.
+        // No " — " anywhere but on a game's own line: that separator is what marks a game
+        // in this body, so a dash in the prose above them would read as a game id.
         var count = quarantined.Count == 1 ? "1 game disagrees" : $"{quarantined.Count} games disagree";
         return $"""
                 {count} with the official box score for a reason that may be this site's

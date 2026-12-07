@@ -30,7 +30,7 @@ override.tf.json
 # OS / editor
 .DS_Store
 
-# Logs from scripts/epic-34-loop.sh
+# Local script logs
 logs/
 
 # The trx the archive gate reads its own test count back out of

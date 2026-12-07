@@ -67,7 +67,7 @@ public static class QuarantineCauses
     /// disagreeing at all, and false for the league's own defect.
     ///
     /// <para>
-    /// This is the quarantine switch's threshold and the investigation session's (#171).
+    /// This is the quarantine switch's threshold (#171).
     /// Before ADR-0011 every disagreement held stat lines back, so every one of them was
     /// worth an email within seconds and a session on Homelab. Now a defect in the league's
     /// play-by-play costs a reader nothing — the lines it names publish the league's own

@@ -171,26 +171,6 @@ verify_holds() {
     return 1
 }
 
-# The healthchecks.io *management* API, which is a different thing from pinging:
-# it is authenticated with the read-write key and it is how the two quarantine
-# scripts read the switch (quarantine-watch.sh) and stand one up
-# (quarantine-stall-alert.sh). One home for the base URL, the header and the
-# timeouts, because a script that quietly talked to a different account, or gave
-# up after a shorter wait, would look exactly like a season with nothing wrong.
-#
-# $1 is the path under the base; anything after it is passed to curl, which is
-# how a caller POSTs. Resolved per call rather than at source time: settings are
-# read after .env (see quarantine-watch.sh's `settings`), and a value fixed here
-# would be fixed before the file that configures it had been read.
-hc_api_base() { printf '%s' "${QUARANTINE_WATCH_API_BASE:-https://healthchecks.io/api/v3}"; }
-
-hc_api() {
-    local path="$1"
-    shift
-    curl -fsS -m 30 --retry 2 -H "X-Api-Key: $HEALTHCHECKSIO_RW_API_KEY" \
-        ${@+"$@"} "$(hc_api_base)/$path"
-}
-
 # Pings a dead-man's switch, if one is configured. Never fatal: an unreachable
 # healthchecks.io must not turn a good pull into a failed one — the switch's own
 # alert covers the case where the ping genuinely never lands.
