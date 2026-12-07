@@ -95,10 +95,8 @@ fi
 
 # --- Half one: the stack file, from the commit -------------------------------
 # Git runs as `deploy` even though the rest of this script is root: the checkout
-# belongs to that user and so does the read-only GitHub deploy key
-# (deploy/README.md). Root holds no GitHub identity on this box, deliberately —
-# so a root git fetch would fail on authentication even if it were not refused
-# for the ownership mismatch first.
+# belongs to that user (deploy/README.md), and a root git fetch would be refused
+# for the ownership mismatch.
 git_repo() {
     if [ "$(id -un)" = deploy ]; then
         git -C "$REPO_DIR" "$@"
@@ -108,7 +106,7 @@ git_repo() {
 }
 
 log "fetching $SHA"
-git_repo fetch --quiet origin main || fail "git fetch failed — is the deploy key still on this box?"
+git_repo fetch --quiet origin main || fail "git fetch failed — can the box reach github.com?"
 # Expanded, not just validated. Everything below addresses the commit by its full hash,
 # because ship.sh tags images with the full sha while git resolves a short one
 # happily: an abbreviated argument would otherwise pass every check here and then fail at
