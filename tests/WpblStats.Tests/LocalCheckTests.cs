@@ -76,8 +76,6 @@ public sealed class LocalCheckTests : IDisposable
 
     private string Head => Git(_repo, "rev-parse", "HEAD").Trim();
 
-    private static string Host => System.Net.Dns.GetHostName().Split('.')[0];
-
     // ---------------------------------------------------------------- check.sh
 
     [Theory]
@@ -100,14 +98,22 @@ public sealed class LocalCheckTests : IDisposable
         Assert.Empty(Calls());
     }
 
-    [Fact]
-    public void ACleanRun_PostsPendingThenSuccess_WithBothCounts()
+    // A commit status is public, so the verdict opens with a role and never a hostname.
+    // "homelab" is what ship.sh trusts, and only the clone that names its mirror in
+    // `git config wpbl.archiveGate` may write it. A mirror named any other way is a
+    // gate run on some other machine's copy, and says "dev".
+    [Theory]
+    [InlineData(false, "dev")]
+    [InlineData(true, "homelab")]
+    public void ACleanRun_PostsPendingThenSuccess_WithBothCounts(bool gateClone, string label)
     {
         Known();
         Answer("suite", executed: 990);
         Answer("gate", executed: 259);
+        if (gateClone)
+            Git(_repo, "config", "wpbl.archiveGate", _archive);
 
-        var (exit, output) = Check();
+        var (exit, output) = Check(archive: gateClone ? "" : null);
 
         Assert.True(exit == 0, output);
         Assert.Equal(
@@ -115,7 +121,7 @@ public sealed class LocalCheckTests : IDisposable
             Statuses().Select(s => (s.State, s.Context)));
         // The shape local-check-lib.sh parses: ship.sh and the hook read "archive gate 259"
         // back out of this exact string.
-        Assert.Equal($"{Host} · 990 tests · archive gate 259", Statuses()[^1].Description);
+        Assert.Equal($"{label} · 990 tests · archive gate 259", Statuses()[^1].Description);
 
         // The suite runs on the fixtures and the gate on the archive, as the two CI jobs
         // did: same tests, different corpus, and the archive named only for the gate.
@@ -161,7 +167,7 @@ public sealed class LocalCheckTests : IDisposable
         Assert.NotEqual(0, code);
         var last = Statuses()[^1];
         Assert.Equal(("failure", "local/check"), (last.State, last.Context));
-        Assert.StartsWith($"{Host} · ", last.Description);
+        Assert.StartsWith("dev · ", last.Description);
         Assert.Contains(reason, last.Description);
         Assert.Contains(reason, output);
         if (gate is null)

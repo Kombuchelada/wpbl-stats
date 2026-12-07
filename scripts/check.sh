@@ -18,7 +18,7 @@
 #   scripts/check.sh --few-cores   the canary: the full suite on two cores
 #
 #   WPBL_ARCHIVE_DIR=<dir>  read the archive gate's corpus from <dir> rather
-#                           than LOCAL_CHECK_DEFAULT_ARCHIVE. A named directory
+#                           than `git config wpbl.archiveGate`. A named directory
 #                           that does not exist is refused, never skipped.
 #
 #   Runs from any checkout of this repo, on its HEAD, which may be detached.
@@ -80,7 +80,7 @@ if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
 fi
 
 sha="$(git rev-parse HEAD)"
-host="$(hostname -s)"
+host="$(local_check_host_label)"
 
 if [ "$few_cores" = 1 ]; then
     context=local/few-cores

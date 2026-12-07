@@ -79,7 +79,7 @@ if [ "${ARCHIVE_PULL_LOCKED:-0}" != "1" ]; then
     exit "$status"
 fi
 
-DEST="${ARCHIVE_PULL_DEST:-$WPBL_DATA_ROOT/backups/wpbl-archive/archive}"
+DEST="${ARCHIVE_PULL_DEST:-${WPBL_DATA_ROOT:?set WPBL_DATA_ROOT in .env}/backups/wpbl-archive/archive}"
 
 command -v rclone >/dev/null || fail "rclone not found — sudo apt-get install rclone"
 

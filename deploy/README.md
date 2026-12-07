@@ -295,8 +295,8 @@ it is a step outside the repo:
 - **The self-hosted runners on Homelab** (`homelab`, `homelab-2`: services
   `actions.runner.Kombuchelada-wpbl-stats.homelab{,-2}.service` under
   `/opt/actions-runner{,-2}`, run by a `github-runner` user in the `docker` group): removed
-  2026-11-16 with `./scripts/homelab-runner.sh remove`. Units, directories, the user and
-  both registrations are gone; `./scripts/homelab-runner.sh status` reports none.
+  2026-11-16 by a one-off script since deleted. Units, directories, the user and both
+  registrations are gone.
 - **Actions secrets** `RUNNER_PROBE_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`:
   deleted 2026-11-15 (`gh secret delete <name>`); `gh secret list` should print nothing.
 - **The fine-grained PAT behind `RUNNER_PROBE_TOKEN`** ("wpbl-stats runner probe",

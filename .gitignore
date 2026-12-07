@@ -4,8 +4,11 @@ obj/
 *.user
 .vs/
 
-# Local data — raw archive is backed up to DO Spaces, not committed
-archive/
+# Local data — raw archive is backed up to DO Spaces, not committed. On a
+# machine that keeps a copy elsewhere, these are symlinks to it, and each
+# machine makes its own.
+/archive
+/archive.local-capture
 archive-bucket/
 capture.env
 
@@ -16,6 +19,9 @@ dev-seed.dump.part
 
 # Environment / secrets
 .env
+
+# Machine-specific notes for Claude Code, never committed
+CLAUDE.local.md
 *.local.json
 
 # Terraform

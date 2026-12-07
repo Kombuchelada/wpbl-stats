@@ -20,10 +20,30 @@
 # check's green.
 LOCAL_CHECK_CONTEXT=local/check
 
-# Where the archive gate reads the corpus: Homelab's nightly mirror of the
-# bucket. ARCHIVE_PULL_DEST in scripts/archive-pull.sh; change one, change the
-# other. A machine without it skips the gate, and says so in the verdict.
-LOCAL_CHECK_DEFAULT_ARCHIVE=$WPBL_DATA_ROOT/backups/wpbl-archive/archive
+# Where the archive gate reads the corpus: the homelab's nightly mirror of the
+# bucket (ARCHIVE_PULL_DEST in scripts/archive-pull.sh). The clone on that
+# machine says where it is in its own git config, never in the tree:
+#
+#   git config wpbl.archiveGate /path/to/the/mirror
+#
+# Git config is shared by every worktree of a clone and is never committed. A
+# clone without it skips the gate, and says so in the verdict.
+local_check_gate_archive() {
+    git config --get wpbl.archiveGate 2>/dev/null || true
+}
+
+# local_check_host_label
+#   The name a verdict opens with. A commit status is visible to anyone who can
+#   see the repository, so this is a role and never a hostname: "homelab" on the
+#   clone with wpbl.archiveGate set, the one whose mirror the nightly pull keeps
+#   current, and "dev" anywhere else.
+local_check_host_label() {
+    if [ -n "$(local_check_gate_archive)" ]; then
+        printf 'homelab\n'
+    else
+        printf 'dev\n'
+    fi
+}
 
 # local_check_archive_dir
 #   Prints the archive mirror this machine has, or nothing when it has none.
@@ -40,8 +60,15 @@ local_check_archive_dir() {
             return 1
         fi
         printf '%s\n' "$WPBL_ARCHIVE_DIR"
-    elif [ -d "$LOCAL_CHECK_DEFAULT_ARCHIVE" ]; then
-        printf '%s\n' "$LOCAL_CHECK_DEFAULT_ARCHIVE"
+    else
+        local gate
+        gate="$(local_check_gate_archive)"
+        [ -n "$gate" ] || return 0
+        if [ ! -d "$gate" ]; then
+            printf 'git config wpbl.archiveGate names %s, which does not exist\n' "$gate" >&2
+            return 1
+        fi
+        printf '%s\n' "$gate"
     fi
 }
 
@@ -100,11 +127,11 @@ local_check_judge() {
             "$LOCAL_CHECK_CONTEXT" "$1" "$description"
         return 1
     fi
-    # The gate counts only on Homelab, the one machine whose mirror the nightly pull
-    # refreshes. The devbox holds a one-off copy at the same path (taken 2026-11-15, never
-    # refreshed), so its "archive gate N" compared the build to stale data (#244 review).
-    # check.sh writes `hostname -s` first, and Homelab's is capitalised; compare folded.
-    if [ "$2" = 1 ] && [ "$(printf '%s' "${description%% ·*}" | tr '[:upper:]' '[:lower:]')" != homelab ]; then
+    # The gate counts only on the homelab, the one machine whose mirror the nightly
+    # pull refreshes. Another machine can hold a one-off copy, and its "archive gate N"
+    # would compare the build to stale data (#244 review). check.sh opens the
+    # description with local_check_host_label.
+    if [ "$2" = 1 ] && [ "${description%% ·*}" != homelab ]; then
         printf '%s on %s ran the archive gate, but it was not run on Homelab, whose mirror is the only one kept current (%s)\n' \
             "$LOCAL_CHECK_CONTEXT" "$1" "$description"
         return 1

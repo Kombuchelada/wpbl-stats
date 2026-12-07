@@ -171,7 +171,8 @@ TOTAL_STAGES=7
 cd "$(dirname "$0")/.."
 
 REPO="$PWD"
-VAULT_ROOT="${VAULT_SOURCE:-$WPBL_DATA_ROOT/wpbl-only}"
+WPBL_DATA_ROOT="${WPBL_DATA_ROOT:-$(_existing WPBL_DATA_ROOT || true)}"
+VAULT_ROOT="${VAULT_SOURCE:-${WPBL_DATA_ROOT:?set WPBL_DATA_ROOT in .env}/wpbl-only}"
 FROZEN_SRC="$REPO/archive.local-capture"
 ACCESS_OLD="$WPBL_DATA_ROOT/backups/wpbl-access"
 B2_API="https://api.backblazeb2.com/b2api/v2"

@@ -89,7 +89,7 @@ DRY_RUN="${DRY_RUN:-0}"
 # The droplet answers to wpbl-stats-1, not wpbl-stats: an earlier, since-deleted
 # node holds the unsuffixed name and Tailscale does not hand a name back.
 SRC="${ACCESS_LOG_PULL_SRC:-deploy@wpbl-stats-1:/var/log/wpbl/caddy/}"
-DEST="${ACCESS_LOG_PULL_DEST:-$WPBL_DATA_ROOT/wpbl-only/wpbl-access}"
+DEST="${ACCESS_LOG_PULL_DEST:-${WPBL_DATA_ROOT:?set WPBL_DATA_ROOT in .env}/wpbl-only/wpbl-access}"
 
 # --- Single instance --------------------------------------------------------
 if [ "${ACCESS_LOG_PULL_LOCKED:-0}" != "1" ]; then
@@ -114,7 +114,7 @@ command -v rsync >/dev/null || fail "rsync not found — sudo apt-get install rs
 # ACCESS_LOG_PULL_DEST has said where it wants the bytes, and refusing that
 # because an unrelated directory exists would break every by-hand run and every
 # test the moment the migration is done.
-LEGACY_DEST=$WPBL_DATA_ROOT/backups/wpbl-access
+LEGACY_DEST="${WPBL_DATA_ROOT:-/nonexistent}/backups/wpbl-access"
 if [ -z "${ACCESS_LOG_PULL_DEST:-}" ] && [ ! -d "$DEST" ] && [ -d "$LEGACY_DEST" ] && [ ! -L "$LEGACY_DEST" ]; then
     fail "$DEST does not exist but $LEGACY_DEST does — the long copy has not been moved into the Vault's directory yet; run scripts/wizard-vault.sh (#114, ADR-0009)"
 fi

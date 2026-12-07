@@ -292,7 +292,7 @@ DRY_RUN="${DRY_RUN:-0}"
 
 # Under the Vault's contract directory, which is what enrols the store off-site —
 # see WHERE THE STORE LIVES above before changing this.
-DEST="${EDGE_ANALYTICS_DEST:-$WPBL_DATA_ROOT/wpbl-only/wpbl-edge}"
+DEST="${EDGE_ANALYTICS_DEST:-${WPBL_DATA_ROOT:?set WPBL_DATA_ROOT in .env}/wpbl-only/wpbl-edge}"
 DAYS="${EDGE_ANALYTICS_DAYS:-7}"
 REDO="${EDGE_ANALYTICS_REDO:-0}"
 ZONE="${EDGE_ANALYTICS_ZONE:-82db33ccc719a5413dbb5be2c4f8e86f}"

@@ -153,13 +153,13 @@ if [ "${VAULT_PUSH_LOCKED:-0}" != "1" ]; then
     exit "$status"
 fi
 
-SRC="${VAULT_SOURCE:-$WPBL_DATA_ROOT/wpbl-only}"
+SRC="${VAULT_SOURCE:-${WPBL_DATA_ROOT:?set WPBL_DATA_ROOT in .env}/wpbl-only}"
 
 # How much of the backlog one night is allowed to prove. Under B2's free tier
 # the whole day's Class B allowance is 2,500 and this job is not the only thing
 # that might want some, so the default leaves headroom rather than filling the
 # budget to the brim and 403ing on the last file.
-STATE_DIR="${VAULT_PUSH_STATE_DIR:-$WPBL_DATA_ROOT/backups/vault-verify}"
+STATE_DIR="${VAULT_PUSH_STATE_DIR:-${WPBL_DATA_ROOT:?set WPBL_DATA_ROOT in .env}/backups/vault-verify}"
 VERIFY_BUDGET="${VERIFY_BUDGET:-2000}"
 VERIFIED_LIST="$STATE_DIR/verified.lst"
 LAST_GREEN_FILE="$STATE_DIR/last-green"
