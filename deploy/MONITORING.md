@@ -51,7 +51,7 @@ DigitalOcean first, then `TF_VAR_alert_email`.
 The deciding argument for healthchecks.io was not its free tier but that it is open
 source and self-hostable. This is a watcher for a system meant to run unattended for
 years, and every free tier eventually gets squeezed; if the hosted one changes terms, the
-ping URLs are the only thing a move touches. The free tier being sufficient (nine checks
+ping URLs are the only thing a move touches. The free tier being sufficient (eight checks
 against a limit of twenty) is convenience, not the reason.
 
 The rest of the shortlist, for whoever revisits this: **Dead Man's Snitch** is the closest
@@ -723,10 +723,9 @@ origin — which is why Homelab, behind a home router with no public address, ca
 at all. The uptime monitor below is the opposite direction, which is why it could not be
 created until the site was public.
 
-1. **healthchecks.io** — the account exists, and so do nine checks. Eight are wired and
-   reporting. The ninth, *wpbl quarantine session*, belonged to the retired quarantine
-   investigation and nothing raises it any more. *wpbl unattributed disagreement* was created and wired on 2026-08-31 —
-   see its entry below.
+1. **healthchecks.io** — the account exists, and so do eight checks, all wired and
+   reporting. *wpbl unattributed disagreement* was created and wired on 2026-08-31 — see its
+   entry below.
    - *wpbl capture* — ✅ wired, period 5 minutes, grace 10 minutes.
      `Capture__HeartbeatUrl` in `/etc/wpbl/capture.env` on the droplet. Capture pings
      after every sync cycle (60s), so this is the fastest alert in the system, which is
