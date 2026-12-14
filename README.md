@@ -144,6 +144,14 @@ Prove that works before you need it. An untested recovery path is a hypothesis.
 - **Reference depth over recency:** the value is in the aggregate view — leaderboards, splits, career lines — not in being first to post a final score.
 - **Clean by construction:** no ads, no third-party trackers, no notification prompts, no interstitials. The bar is a page you'd send to a friend without warning them first.
 
+## Support
+
+- **Questions and ideas:** ask in [Discussions](https://github.com/Kombuchelada/kombuchelada.github.io/discussions), one forum for all my projects.
+- **Bugs:** [open an issue](https://github.com/Kombuchelada/wpbl-stats/issues/new/choose).
+- **No GitHub account:** the [about page](https://wpblstats.com/about) says how to reach me, including how to report a wrong number.
+
+If WPBL Stats is useful to you, you can [support my work on Ko-fi](https://ko-fi.com/captain_dan).
+
 ---
 
 *Unofficial fan project — not affiliated with or endorsed by the Women's Pro Baseball League.*
