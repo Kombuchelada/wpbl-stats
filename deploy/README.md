@@ -503,6 +503,54 @@ restoring is [RECOVERY.md](RECOVERY.md). What is on the box:
   restores the latest dump into a scratch database and renders pages from it. It refuses
   to touch the live database, so it is safe while the site is serving.
 
+## Rotating the Spaces keys
+
+The three scoped keys in `terraform/spaces.tf` are rotated by replacing them in Terraform
+and carrying the new values by hand, the same way they arrived. Do it between games:
+capture restarts.
+
+```sh
+# on the Terraform machine
+terraform -chdir=terraform apply \
+  -replace=digitalocean_spaces_key.capture \
+  -replace=digitalocean_spaces_key.ingest \
+  -replace=digitalocean_spaces_key.homelab
+./scripts/tf-sync.sh                    # rewrites the managed block in .env
+```
+
+Then, on the droplet as root, put the new values into the three files that hold them, and
+recreate the two containers that read them:
+
+| Key | File | Variables |
+|---|---|---|
+| ingest | `/etc/wpbl/wpbl.env` | `Archive__AccessKey`, `Archive__SecretKey` |
+| capture | `/etc/wpbl/capture.env` | `Archive__AccessKey`, `Archive__SecretKey` |
+| capture | `/etc/wpbl/backup.env` | `CAPTURE_SPACES_ACCESS_KEY_ID`, `CAPTURE_SPACES_SECRET_KEY` |
+| homelab | the homelab's `.env` only | `HOMELAB_SPACES_*` (tf-sync writes it there when the homelab is the Terraform machine) |
+
+```sh
+WPBL_WEB_IMAGE=$(docker inspect -f '{{.Config.Image}}' wpbl-web-1) \
+  docker compose --env-file /etc/wpbl/wpbl.env -f /opt/wpbl-stats/deploy/docker-compose.prod.yml \
+  up -d --no-deps --force-recreate web
+WPBL_CAPTURE_IMAGE=$(docker inspect -f '{{.Config.Image}}' wpbl-capture-capture-1) \
+  docker compose --env-file /etc/wpbl/capture.env -f /var/lib/wpbl/capture-deploy/docker-compose.capture.yml \
+  up -d --force-recreate
+```
+
+- **Pin the image you are already running.** The stack files take the image from
+  `WPBL_WEB_IMAGE` / `WPBL_CAPTURE_IMAGE`, which only `deploy.sh` and `capture.sh` set.
+  Without it, web falls back to `wpbl-web:local` and capture refuses to start. A key
+  rotation should not also be a deploy.
+- **Prove each key before trusting it:** the site answers and `docker logs wpbl-web-1`
+  shows no access-denied errors; capture's log shows its sync ledger loading; one manual
+  run of `pg-backup.sh` writes a dump; one run of `scripts/archive-pull.sh` on the homelab
+  verifies.
+- **When Terraform cannot run** (its state backend is down, as during the HCP Terraform
+  outage of December 2026), make interim keys with the same grants in the DigitalOcean
+  console, swap them in as above, and delete the old ones. When Terraform is back, its plan
+  shows the three keys as deleted and recreates them: run tf-sync, swap once more, and
+  delete the interim keys. Do not run tf-sync before then; it would write the dead keys.
+
 ## Reboot
 
 ```sh
