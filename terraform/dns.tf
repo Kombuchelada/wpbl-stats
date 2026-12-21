@@ -30,3 +30,17 @@ resource "cloudflare_dns_record" "www" {
   proxied = true
   ttl     = 1
 }
+
+# Bing Webmaster Tools' ownership check for https://wpblstats.com/ (added
+# 2026-12-21, so the site's crawl and search figures can be read alongside the
+# Kombuchelada projects'). Bing looks for this CNAME once and then whenever it
+# rechecks; removing it unverifies the site. Not proxied: Bing has to see the
+# target, and nothing is served from this name.
+resource "cloudflare_dns_record" "bing_site_verification" {
+  zone_id = cloudflare_zone.wpblstats.id
+  name    = "b50c8f7b01c1f9a0df6d97e1f82e4138.${cloudflare_zone.wpblstats.name}"
+  type    = "CNAME"
+  content = "verify.bing.com"
+  proxied = false
+  ttl     = 1
+}
